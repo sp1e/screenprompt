@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using ScreenPrompt.Media;
+using ScreenPrompt.Capture;
 
 namespace ScreenPrompt;
 
@@ -76,5 +78,88 @@ public static class Diagnostics
         form.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
         bitmap.Save(path, ImageFormat.Png);
         form.Hide();
+    }
+
+    public static void WriteVideoUiProof(string source, string directory)
+    {
+        Directory.CreateDirectory(directory);
+        var original = AppSettings.Load();
+        try
+        {
+            foreach (var choice in new[] { ThemeChoice.Light, ThemeChoice.Dark })
+            {
+                new AppSettings { Theme = choice }.Save();
+                var engine = new MediaEngine();
+                var info = Pump(engine.ProbeAsync(source));
+                using var session = new WorkSession(Path.Combine(directory, "sessions"));
+                var project = new VideoProject { SourcePath = source, DurationSeconds = info.DurationSeconds, Width = info.Width, Height = info.Height, TrimEnd = info.DurationSeconds };
+                using var review = new VideoReviewForm(project, session) { DiagnosticMode = true, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new(-30000, -30000), Opacity = 0 };
+                review.Show();
+                Pump(review.WaitForPreviewAsync());
+                RenderForm(review, Path.Combine(directory, $"review-{choice.ToString().ToLowerInvariant()}.png"));
+                review.Close();
+                var catalog = new CatalogResult { Displays = [new("display", "Syntetisk skärm", X: 0, Y: 0, Width: 1920, Height: 1080)], Microphones = [new("test-mic", "Exempelmikrofon", true)], SystemAudio = [new("test-system", "Exempelhögtalare", true)] };
+                using var setup = new RecordingSetupForm(catalog) { DiagnosticMode = true };
+                RenderForm(setup, Path.Combine(directory, $"recording-setup-{choice.ToString().ToLowerInvariant()}.png"));
+            }
+        }
+        finally { original.Save(); }
+    }
+
+    private static T Pump<T>(Task<T> task)
+    {
+        var timer = Stopwatch.StartNew();
+        while (!task.IsCompleted)
+        {
+            if (timer.Elapsed > TimeSpan.FromSeconds(45)) throw new TimeoutException("Gränssnittsprovet tog för lång tid.");
+            Application.DoEvents(); Thread.Sleep(10);
+        }
+        return task.GetAwaiter().GetResult();
+    }
+    private static void Pump(Task task) => Pump(Wait(task));
+    private static async Task<bool> Wait(Task task) { await task; return true; }
+
+    public static async Task ExerciseWorkflowAsync(string reportPath)
+    {
+        var parent = Path.GetDirectoryName(Path.GetFullPath(reportPath))!;
+        var results = new List<object>();
+        var initial = GuiResources();
+        for (int cycle = 0; cycle < 3; cycle++)
+        {
+            using var session = new WorkSession(Path.Combine(parent, "workflow-sessions"));
+            var captureDirectory = Path.Combine(session.DirectoryPath, "capture");
+            var start = new ProcessStartInfo(CaptureClient.WorkerPath) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden, RedirectStandardOutput = true, RedirectStandardError = true };
+            start.ArgumentList.Add("--synthetic-proof"); start.ArgumentList.Add(captureDirectory); start.ArgumentList.Add("4"); start.ArgumentList.Add("software-lowlatency");
+            using var process = Process.Start(start) ?? throw new IOException("Provets inspelningsprocess kunde inte starta.");
+            var stdout = process.StandardOutput.ReadToEndAsync(); var stderr = process.StandardError.ReadToEndAsync();
+            try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(45)); }
+            finally { if (!process.HasExited) { process.Kill(true); await process.WaitForExitAsync(); } }
+            await stdout; await stderr;
+            if (process.ExitCode != 0) throw new IOException("Inspelningsprovet misslyckades.");
+            var engine = new MediaEngine(); var source = Path.Combine(captureDirectory, "recording.mp4");
+            var info = await engine.ProbeAsync(source);
+            var project = new VideoProject { SourcePath = source, DurationSeconds = info.DurationSeconds, Width = info.Width, Height = info.Height, TrimStart = .2, TrimEnd = info.DurationSeconds - .2, IncludeMicrophone = false, IncludeSystemAudio = false };
+            project.Redactions.Add(new(.5, 1.5, 20, 20, 80, 60));
+            project.Cuts.Add(new(1.8, 2.1));
+            var export = Path.Combine(session.DirectoryPath, "edited.mp4");
+            await engine.ExportAsync(project, export);
+            var edited = await engine.ProbeAsync(export);
+            var exportedProject = new VideoProject { SourcePath = export, DurationSeconds = edited.DurationSeconds, Width = edited.Width, Height = edited.Height, TrimEnd = edited.DurationSeconds };
+            var framePath = Path.Combine(session.DirectoryPath, "export-quality.png");
+            await engine.ExtractFrameAsync(exportedProject, .5, framePath);
+            using (var frame = new Bitmap(framePath))
+            {
+                int black = 0, points = 0;
+                for (int y = 15; y < frame.Height - 15; y += 17) for (int x = 15; x < frame.Width - 15; x += 17)
+                { var color = frame.GetPixel(x, y); points++; if (color.R + color.G + color.B < 20) black++; }
+                if (black > points * .05) throw new IOException("Exportens bildkvalitet klarade inte pixelprovet.");
+            }
+            using (var review = new VideoReviewForm(project, session) { DiagnosticMode = true, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new(-30000, -30000), Opacity = 0 })
+            {
+                review.Show(); await review.WaitForPreviewAsync(); review.Close();
+            }
+            results.Add(new { cycle = cycle + 1, inputSeconds = info.DurationSeconds, outputSeconds = edited.DurationSeconds, encoder = engine.LastEncoder, workerExit = process.ExitCode, resources = GuiResources() });
+        }
+        WriteJson(reportPath, new { method = "3 own synthetic occluded-window capture / edited export / hidden review / close cycles, audio off, no forced GC", before = initial, after = GuiResources(), cycles = results });
     }
 }

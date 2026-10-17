@@ -1,0 +1,146 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using ScreenPrompt.Media;
+
+namespace ScreenPrompt;
+
+public sealed class RecordingInkOverlay : Form
+{
+    private readonly AnnotationDocument document;
+    private readonly Func<double> time;
+    private readonly string directory;
+    private readonly List<TimedOverlay> layers = [];
+    private readonly List<PointF> pending = [];
+    private bool drawing;
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public AnnotationTool Tool { get; set; } = AnnotationTool.Pen;
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Color StrokeColor { get; set; } = Color.Crimson;
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public float StrokeWidth { get; set; } = 4;
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool CanExcludeFromCapture { get; private set; }
+    protected override bool ShowWithoutActivation => true;
+
+    public RecordingInkOverlay(Rectangle bounds, string directory, Func<double> time)
+    {
+        this.directory = directory; this.time = time;
+        document = new(new Bitmap(bounds.Width, bounds.Height));
+        AutoScaleMode = AutoScaleMode.None; Bounds = bounds;
+        FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual;
+        ShowInTaskbar = false; TopMost = true; BackColor = Color.Magenta; TransparencyKey = Color.Magenta;
+        DoubleBuffered = true;
+        AccessibleName = "Markeringar under inspelning";
+    }
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        CanExcludeFromCapture = RecordingWindows.ExcludeFromCapture(Handle);
+        ApplyDrawingMode();
+    }
+    public void SetDrawing(bool enabled)
+    {
+        drawing = enabled; pending.Clear(); Capture = false;
+        ApplyDrawingMode(); Invalidate();
+    }
+    private void ApplyDrawingMode()
+    {
+        if (!IsHandleCreated) return;
+        RecordingWindows.SetClickThrough(Handle, !drawing);
+        // A light tint supplies hit targets in draw mode; transparent pixels otherwise pass clicks.
+        TransparencyKey = drawing ? Color.Empty : Color.Magenta;
+        BackColor = drawing ? Color.FromArgb(36, 40, 44) : Color.Magenta;
+        Opacity = drawing ? 0.45 : 1;
+        Cursor = drawing ? Cursors.Cross : Cursors.Default;
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        document.Draw(e.Graphics, pending.Count > 0 ? new Annotation(Tool, pending.ToArray(), StrokeColor, StrokeWidth) : null);
+    }
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        if (!drawing || e.Button != MouseButtons.Left || layers.Count >= 48) return;
+        if (Tool == AnnotationTool.Text)
+        {
+            var text = TextDialog.Ask(this, "Text i inspelningen", "Text att visa:");
+            if (!string.IsNullOrWhiteSpace(text)) { document.Add(new(Tool, [e.Location], StrokeColor, StrokeWidth, text)); SaveState(); }
+            return;
+        }
+        pending.Clear(); pending.Add(e.Location); Capture = true;
+    }
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        if (!Capture || pending.Count == 0) return;
+        var point = new PointF(Math.Clamp(e.X, 0, Width), Math.Clamp(e.Y, 0, Height));
+        if (Tool == AnnotationTool.Pen) pending.Add(point);
+        else if (pending.Count == 1) pending.Add(point);
+        else pending[1] = point;
+        Invalidate();
+    }
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        if (!Capture || pending.Count == 0 || e.Button != MouseButtons.Left) return;
+        OnMouseMove(e); var completed = new Annotation(Tool, pending.ToArray(), StrokeColor, StrokeWidth);
+        pending.Clear(); Capture = false; document.Add(completed); SaveState();
+    }
+    protected override void OnMouseCaptureChanged(EventArgs e) { base.OnMouseCaptureChanged(e); if (!Capture) { pending.Clear(); Invalidate(); } }
+    private void EndLayer(double now)
+    {
+        if (layers.Count > 0 && layers[^1].End == 300) layers[^1] = layers[^1] with { End = Math.Max(layers[^1].Start + .001, now) };
+    }
+    private void SaveState()
+    {
+        var now = Math.Clamp(time(), 0, 299.99); EndLayer(now);
+        var path = Path.Combine(directory, $"ink-{Guid.NewGuid():N}.png");
+        using var image = document.Render(); image.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+        layers.Add(new(now, 300, path)); Invalidate();
+    }
+    public void ClearInk()
+    {
+        EndLayer(time());
+        while (document.Count > 0) document.Undo();
+        Invalidate();
+    }
+    public Bitmap CurrentInk() => document.Render();
+    public List<TimedOverlay> Seal(double duration, Size outputSize)
+    {
+        EndLayer(duration);
+        var result = new List<TimedOverlay>();
+        foreach (var layer in layers.Where(l => l.Start < duration && l.End > l.Start))
+        {
+            var destination = Path.Combine(directory, $"layer-{Guid.NewGuid():N}.png");
+            using var source = Image.FromFile(layer.ImagePath);
+            using var output = new Bitmap(outputSize.Width, outputSize.Height);
+            using (var graphics = Graphics.FromImage(output)) graphics.DrawImage(source, new Rectangle(Point.Empty, outputSize));
+            output.Save(destination, System.Drawing.Imaging.ImageFormat.Png);
+            result.Add(layer with { End = Math.Min(layer.End, duration), ImagePath = destination });
+        }
+        return result;
+    }
+    protected override void Dispose(bool disposing) { if (disposing) document.Dispose(); base.Dispose(disposing); }
+}
+
+internal static class RecordingWindows
+{
+    [DllImport("user32.dll")] private static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern IntPtr SetWindowLongPtr(IntPtr window, int index, IntPtr value);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out RECT rectangle);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr window, uint attribute, out RECT rectangle, int size);
+    [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
+    public static bool ExcludeFromCapture(IntPtr window) => SetWindowDisplayAffinity(window, 0x11);
+    public static void SetClickThrough(IntPtr window, bool enabled)
+    {
+        var style = GetWindowLongPtr(window, -20).ToInt64();
+        style = enabled ? style | 0x20 : style & ~0x20;
+        SetWindowLongPtr(window, -20, new IntPtr(style));
+    }
+    public static Rectangle Bounds(long window)
+    {
+        // Match CaptureWorker's physical GetWindowRect source coordinate system.
+        if (!GetWindowRect(new(window), out var rect))
+            throw new IOException("Fönstret finns inte längre.");
+        return Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
+    }
+}

@@ -1,21 +1,28 @@
 param(
     [int]$WarmupSeconds = 15,
     [int]$SampleSeconds = 60,
-    [switch]$ExerciseEditor
+    [switch]$ExerciseEditor,
+    [switch]$ExerciseWorkflow,
+    [string]$ApplicationDirectory = 'artifacts\release\win-x64'
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Support.ps1')
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$executable = Join-Path $projectRoot 'artifacts\release\win-x64\ScreenPrompt.exe'
+$executable = Join-Path (Join-Path $projectRoot $ApplicationDirectory) 'ScreenPrompt.exe'
 $verificationRoot = Join-Path $projectRoot 'artifacts\verification'
 New-Item -ItemType Directory -Path $verificationRoot -Force | Out-Null
 if (-not (Test-Path -LiteralPath $executable)) { throw 'Run Build.ps1 first.' }
 if (Get-Process -Name ScreenPrompt -ErrorAction SilentlyContinue) { throw 'ScreenPrompt is already running. Close it before measurement.' }
-$mode = if ($ExerciseEditor) { 'after-editor-cycles' } else { 'fresh-tray' }
+$mode = if ($ExerciseWorkflow) { 'after-workflow-cycles' } elseif ($ExerciseEditor) { 'after-editor-cycles' } else { 'fresh-tray' }
 $argumentText = '--tray'
 if ($ExerciseEditor) {
     $cycleReport = Join-Path $verificationRoot 'editor-cycles.json'
     $argumentText += ' --exercise-editor --exercise-report "' + $cycleReport + '"'
+}
+if ($ExerciseWorkflow) {
+    $workflowReport = Join-Path $verificationRoot 'workflow-cycles.json'
+    if (Test-Path -LiteralPath $workflowReport) { Remove-Item -LiteralPath $workflowReport }
+    $argumentText += ' --exercise-workflow --exercise-report "' + $workflowReport + '"'
 }
 $ownedProcess = Start-Process -FilePath $executable -ArgumentList $argumentText -WindowStyle Hidden -PassThru
 $samples = [System.Collections.Generic.List[object]]::new()
@@ -25,6 +32,15 @@ $logicalProcessors = [Environment]::ProcessorCount
 $lastCpu = [TimeSpan]::Zero
 $cpuByProcess = @{}
 try {
+    if ($ExerciseWorkflow) {
+        $workflowWait = [Diagnostics.Stopwatch]::StartNew()
+        while (-not (Test-Path -LiteralPath $workflowReport)) {
+            if ($ownedProcess.HasExited -or $workflowWait.Elapsed.TotalSeconds -gt 180) { throw 'Workflow did not finish normally.' }
+            Start-Sleep -Milliseconds 500
+        }
+        $workflow = Get-Content -LiteralPath $workflowReport -Raw | ConvertFrom-Json
+        if ($workflow.failed -or $workflow.cycles.Count -ne 3) { throw 'Workflow cycle verification failed.' }
+    }
     # Sampling runs outside the application and introduces no product polling loop.
     Start-Sleep -Seconds $WarmupSeconds
     $ownedProcess.Refresh()

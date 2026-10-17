@@ -11,11 +11,12 @@ internal static class Program
         try
         {
             if (args.Length == 2 && args[0] == "--ui-proof") { Diagnostics.WriteUiProof(args[1]); return 0; }
+            if (args.Length == 3 && args[0] == "--video-ui-proof") { Diagnostics.WriteVideoUiProof(args[1], args[2]); return 0; }
             if (args.Length == 1 && args[0] is "--enable-autostart" or "--disable-autostart")
             { StartupRegistration.SetEnabled(Environment.ProcessPath!, args[0] == "--enable-autostart"); return 0; }
             if (args.Length == 2 && args[0] == "--status")
             {
-                Diagnostics.WriteJson(args[1], new { version = "0.1.0", executable = Environment.ProcessPath, autoStartEnabled = StartupRegistration.IsEnabled(Environment.ProcessPath!), theme = AppSettings.Load().Theme.ToString(), cache = AppPaths.ClipboardCache });
+                Diagnostics.WriteJson(args[1], new { version = "0.2.0", executable = Environment.ProcessPath, autoStartEnabled = StartupRegistration.IsEnabled(Environment.ProcessPath!), theme = AppSettings.Load().Theme.ToString(), cache = AppPaths.ClipboardCache });
                 return 0;
             }
             if (args.Contains("--shutdown")) { SendCommand("exit"); return 0; }
@@ -26,7 +27,7 @@ internal static class Program
                 string? report = null;
                 var reportIndex = Array.IndexOf(args, "--exercise-report");
                 if (reportIndex >= 0 && reportIndex + 1 < args.Length) report = args[reportIndex + 1];
-                using var context = new TrayContext(!args.Contains("--tray"), args.Contains("--exercise-editor"), report, args.Contains("--exercise-once"));
+                using var context = new TrayContext(!args.Contains("--tray"), args.Contains("--exercise-editor"), report, args.Contains("--exercise-once"), args.Contains("--exercise-workflow"));
                 Application.Run(context);
             }
             finally { mutex.ReleaseMutex(); }

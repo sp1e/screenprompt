@@ -1,4 +1,7 @@
 <Solution>
   <Project Path="src/ScreenPrompt.Windows/ScreenPrompt.Windows.csproj" />
+  <Project Path="src/ScreenPrompt.Media/ScreenPrompt.Media.csproj" />
+  <Project Path="src/ScreenPrompt.CaptureContract/ScreenPrompt.CaptureContract.csproj" />
+  <Project Path="src/ScreenPrompt.CaptureWorker/ScreenPrompt.CaptureWorker.csproj" />
   <Project Path="tests/ScreenPrompt.Verification/ScreenPrompt.Verification.csproj" />
 </Solution>

@@ -13,11 +13,11 @@ public sealed class HomeForm : Form
     private bool syncingTheme;
     private readonly Label feedback = new() { AutoSize = true, MaximumSize = new(740, 0), Margin = new(0, 14, 0, 8), AccessibleName = "Status" };
 
-    public HomeForm(Action capture, string hotkeyStatus)
+    public HomeForm(Action capture, string hotkeyStatus, Action? record = null, Action? openVideo = null, Action? openProject = null)
     {
         Text = "ScreenPrompt";
-        ClientSize = new(840, 650);
-        MinimumSize = new(700, 570);
+        ClientSize = new(840, 740);
+        MinimumSize = new(700, 620);
         StartPosition = FormStartPosition.CenterScreen;
         var body = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new(30) };
         body.Controls.Add(new Label { Text = "ScreenPrompt", AutoSize = true, Font = headingFont, Margin = new(0, 0, 0, 4) });
@@ -30,6 +30,11 @@ public sealed class HomeForm : Form
         actions.Controls.Add(Button("Kopiera prompttext…", CopyPrompt));
         actions.Controls.Add(Button("Kopiera videofil…", CopyVideo));
         body.Controls.Add(actions);
+        var videoActions = new FlowLayoutPanel { AutoSize = true, MaximumSize = new(740, 0), Margin = new(0, 0, 0, 10), WrapContents = true };
+        videoActions.Controls.Add(Button("Spela in video…", record ?? (() => { })));
+        videoActions.Controls.Add(Button("Öppna video…", openVideo ?? (() => { })));
+        videoActions.Controls.Add(Button("Öppna projekt…", openProject ?? (() => { })));
+        body.Controls.Add(videoActions);
         body.Controls.Add(Paragraph(hotkeyStatus));
         body.Controls.Add(Paragraph("I bildeditorn: penna, inringning, ruta, pil, text och täckning. Ctrl+C kopierar den färdiga bilden. Ctrl+Z ångrar."));
 
@@ -56,7 +61,7 @@ public sealed class HomeForm : Form
         };
         body.Controls.Add(startup);
         body.Controls.Add(feedback);
-        body.Controls.Add(Paragraph("Windows-grund 0.1 · Skärmbilder och urklipp fungerar i denna etapp. Videoinspelning, videoredigering, transkribering och automatiska promptförslag återstår i nästa etapper."));
+        body.Controls.Add(Paragraph("Windows 0.2 · Spela in, rita, ta bilder och redigera videon efter stopp. Ctrl+Alt+Shift+R startar eller stoppar. Transkribering och promptförslag kommer i nästa fas."));
         body.Controls.Add(Paragraph("Stäng fönstret för att fortsätta i bakgrunden. Avsluta programmet via ikonen vid klockan."));
         Controls.Add(body);
         body.SizeChanged += (_, _) =>
@@ -64,6 +69,7 @@ public sealed class HomeForm : Form
             var width = Math.Max(350, body.ClientSize.Width - body.Padding.Horizontal - 24);
             foreach (var label in body.Controls.OfType<Label>()) label.MaximumSize = new(width, 0);
             actions.MaximumSize = new(width, 0);
+            videoActions.MaximumSize = new(width, 0);
         };
         Palette.Apply(this, AppSettings.Load().Theme);
     }

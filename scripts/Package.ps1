@@ -1,20 +1,23 @@
+param([string]$ApplicationDirectory = 'artifacts\release\win-x64')
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Support.ps1')
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$releaseRoot = Join-Path $projectRoot 'artifacts\release\win-x64'
+$releaseRoot = Join-Path $projectRoot $ApplicationDirectory
 $destinationRoot = Join-Path $projectRoot 'artifacts\packages'
 New-Item -ItemType Directory -Path $destinationRoot -Force | Out-Null
-$archive = Join-Path $destinationRoot 'ScreenPrompt-0.1.0-win-x64.zip'
+$archive = Join-Path $destinationRoot 'ScreenPrompt-0.2.0-win-x64.zip'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive }
 [IO.Compression.ZipFile]::CreateFromDirectory($releaseRoot, $archive)
-$files = foreach ($file in Get-ChildItem -LiteralPath $releaseRoot -File) {
-    [pscustomobject]@{ name=$file.Name; bytes=$file.Length; sha256=(Get-ScreenPromptSha256 $file.FullName) }
+$files = foreach ($file in Get-ChildItem -LiteralPath $releaseRoot -File -Recurse) {
+    $relativeName = $file.FullName.Substring($releaseRoot.Length + 1).Replace('\','/')
+    [pscustomobject]@{ name=$relativeName; bytes=$file.Length; sha256=(Get-ScreenPromptSha256 $file.FullName) }
 }
 $zip = [IO.Compression.ZipFile]::OpenRead($archive)
 try {
-    if ($zip.Entries.Count -ne @($files).Count) { throw 'Archive file count differs from release.' }
-    foreach ($entry in $zip.Entries) {
+    $entries = @($zip.Entries | Where-Object { -not $_.FullName.EndsWith('/') })
+    if ($entries.Count -ne @($files).Count) { throw 'Archive file count differs from release.' }
+    foreach ($entry in $entries) {
         $expected = @($files | Where-Object name -eq $entry.FullName)
         if ($expected.Count -ne 1 -or $expected[0].bytes -ne $entry.Length) { throw 'Unexpected archive entry.' }
         $stream = $entry.Open()
@@ -27,7 +30,7 @@ try {
 $sourceCommit = & git -C $projectRoot rev-parse HEAD
 if ($LASTEXITCODE -ne 0) { throw 'Unable to resolve source commit.' }
 $manifest = [ordered]@{
-    version='0.1.0'; packagedAtUtc=[DateTime]::UtcNow.ToString('O'); sourceCommit=$sourceCommit
+    version='0.2.0'; packagedAtUtc=[DateTime]::UtcNow.ToString('O'); sourceCommit=$sourceCommit
     platform='Windows x64'; requiredRuntime='.NET 10 Windows Desktop Runtime'; selfContained=$false
     archive=$archive; archiveSha256=(Get-ScreenPromptSha256 $archive); archiveEntriesVerified=$true; files=@($files)
 }

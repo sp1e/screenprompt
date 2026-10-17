@@ -30,11 +30,15 @@ public sealed class CaptureOverlay : Form
     private Point start;
     private Point end;
     private bool dragging;
+    private readonly bool regionOnly;
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Bitmap? Selection { get; private set; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Rectangle SelectionBounds { get; private set; }
 
-    public CaptureOverlay()
+    public CaptureOverlay(bool regionOnly = false)
     {
+        this.regionOnly = regionOnly;
         AutoScaleMode = AutoScaleMode.None;
         virtualScreen = SystemInformation.VirtualScreen;
         desktop = new Bitmap(virtualScreen.Width, virtualScreen.Height);
@@ -74,7 +78,8 @@ public sealed class CaptureOverlay : Form
         end = e.Location;
         var rectangle = CaptureGeometry.LocalSelectionToScreen(virtualScreen, start, end);
         if (rectangle.Width < 8 || rectangle.Height < 8) { Invalidate(); return; }
-        Selection = CaptureGeometry.Crop(desktop, virtualScreen, rectangle);
+        SelectionBounds = rectangle;
+        if (!regionOnly) Selection = CaptureGeometry.Crop(desktop, virtualScreen, rectangle);
         DialogResult = DialogResult.OK;
         Close();
     }

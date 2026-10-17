@@ -15,9 +15,11 @@ public sealed class EditorForm : Form
     private readonly List<ToolStripButton> toolButtons = [];
     private readonly ToolStripComboBox themes = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 115, AccessibleName = "Ljust eller mörkt tema" };
     private bool syncingTheme;
+    private readonly Action<Bitmap>? acceptedImage;
 
-    public EditorForm(AnnotationDocument document)
+    public EditorForm(AnnotationDocument document, Action<Bitmap>? acceptedImage = null)
     {
+        this.acceptedImage = acceptedImage;
         this.document = document;
         Text = "ScreenPrompt · Granska skärmbild";
         ClientSize = new(1160, 760);
@@ -97,12 +99,12 @@ public sealed class EditorForm : Form
 
     public void CopyImage()
     {
-        try { using var rendered = document.Render(); ClipboardService.CopyImage(rendered); message.Text = "Bilden är kopierad med dina markeringar. Klistra in med Ctrl+V."; }
-        catch (ExternalException) { ShowError("Urklipp används av ett annat program. Försök kopiera igen."); }
+        try { using var rendered = document.Render(); ClipboardService.CopyImage(rendered); acceptedImage?.Invoke(rendered); message.Text = "Bilden är kopierad med dina markeringar. Klistra in med Ctrl+V."; }
+        catch (Exception e) when (e is ExternalException or IOException or UnauthorizedAccessException) { ShowError("Bilden kunde inte kopieras. Försök igen."); }
     }
     private void CopyFile()
     {
-        try { using var rendered = document.Render(); ClipboardService.CopyImageFile(rendered); message.Text = "PNG-filen är redo att klistras in. Du behöver inte spara projektet."; }
+        try { using var rendered = document.Render(); ClipboardService.CopyImageFile(rendered); acceptedImage?.Invoke(rendered); message.Text = "PNG-filen är redo att klistras in. Du behöver inte spara projektet."; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ExternalException) { ShowError("Bilden kunde inte kopieras som fil. Kontrollera utrymme och försök igen."); }
     }
     private void SaveImage()

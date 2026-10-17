@@ -1,0 +1,742 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using ScreenPrompt.Media;
+
+namespace ScreenPrompt;
+
+public sealed class VideoReviewForm : Form
+{
+    private VideoProject project;
+    private readonly WorkSession session;
+    private readonly MediaEngine media = new();
+    private readonly CancellationTokenSource lifetime = new();
+    private CancellationTokenSource? previewCancellation;
+    private CancellationTokenSource? operationCancellation;
+    private Task previewTask = Task.CompletedTask;
+    private Task operationTask = Task.CompletedTask;
+    private readonly System.Windows.Forms.Timer seekDelay = new() { Interval = 220 };
+    private readonly PreviewCanvas preview = new() { Dock = DockStyle.Fill, AccessibleName = "Videobild. Dra för att välja ett område att täcka över." };
+    private readonly TrackBar seek = new() { Dock = DockStyle.Fill, Minimum = 0, Maximum = 100000, TickStyle = TickStyle.None, AccessibleName = "Sök i originalvideon" };
+    private readonly NumericUpDown current = TimeControl("Bildrutans tid i originalvideon");
+    private readonly NumericUpDown trimStart = TimeControl("Behåll från, sekunder i originalvideon");
+    private readonly NumericUpDown trimEnd = TimeControl("Behåll till, sekunder i originalvideon");
+    private readonly NumericUpDown rangeStart = TimeControl("Markerat intervall från, sekunder i originalvideon");
+    private readonly NumericUpDown rangeEnd = TimeControl("Markerat intervall till, sekunder i originalvideon");
+    private readonly NumericUpDown coverX = CoordinateControl("Övertäckning X");
+    private readonly NumericUpDown coverY = CoordinateControl("Övertäckning Y");
+    private readonly NumericUpDown coverWidth = CoordinateControl("Övertäckning bredd");
+    private readonly NumericUpDown coverHeight = CoordinateControl("Övertäckning höjd");
+    private readonly ListBox cuts = new() { Height = 88, Dock = DockStyle.Top, AccessibleName = "Borttagna mittavsnitt" };
+    private readonly ListBox covers = new() { Height = 88, Dock = DockStyle.Top, AccessibleName = "Tidsatta övertäckningar" };
+    private readonly ListBox bookmarks = new() { Height = 80, Dock = DockStyle.Top, AccessibleName = "Manuellt markerade bilder under inspelningen" };
+    private readonly CheckBox microphone = new() { Text = "Mikrofon i videoexporten", AutoSize = true };
+    private readonly CheckBox systemAudio = new() { Text = "Datorljud i videoexporten", AutoSize = true };
+    private readonly CheckBox transcribeMicrophone = new() { Text = "Mikrofon till senare transkribering", AutoSize = true };
+    private readonly CheckBox transcribeSystem = new() { Text = "Datorljud till senare transkribering", AutoSize = true };
+    private readonly ComboBox themes = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 125, AccessibleName = "Ljust eller mörkt tema" };
+    private readonly Label timing = new() { AutoSize = true, Padding = new(8, 6, 8, 2) };
+    private readonly Label rectangleStatus = new() { AutoSize = true, MaximumSize = new(340, 0), Text = "Dra i videobilden eller ange rektangelns pixlar." };
+    private readonly ToolStripStatusLabel message = new() { Spring = true, TextAlign = ContentAlignment.MiddleLeft };
+    private readonly List<Control> actions = [];
+    private readonly Button cancelOperation = new() { Text = "Avbryt jobb", AutoSize = true, Enabled = false };
+    private readonly Stack<string> undo = [];
+    private readonly Stack<string> redo = [];
+    private readonly List<FrameEditorSession> frameEditors = [];
+    private readonly Dictionary<string, string> exportEncoders = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Panel editPanel;
+    private bool syncing;
+    private bool busy;
+    private bool dirty;
+    private bool closing;
+    private bool allowClose;
+    private bool disposed;
+    private string? savedProjectPath;
+    private TaskCompletionSource<bool>? applicationExit;
+    private string encoderNotice = "";
+
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal bool DiagnosticMode { get; set; }
+    protected override bool ShowWithoutActivation => DiagnosticMode;
+
+    public VideoReviewForm(VideoProject project, WorkSession session)
+    {
+        this.project = project;
+        this.session = session;
+        dirty = true;
+        Text = "ScreenPrompt · Granska och redigera video";
+        ClientSize = new(1280, 880);
+        MinimumSize = new(1020, 690);
+        StartPosition = FormStartPosition.CenterScreen;
+        KeyPreview = true;
+
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new(8) };
+        root.RowStyles.Add(new(SizeType.AutoSize));
+        root.RowStyles.Add(new(SizeType.Percent, 100));
+        root.RowStyles.Add(new(SizeType.AutoSize));
+        root.RowStyles.Add(new(SizeType.AutoSize));
+        var toolbar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Padding = new(0, 0, 0, 8) };
+        toolbar.Controls.Add(ActionButton("Kopiera video  Ctrl+C", () => StartOperationAsync("Renderar video för urklipp…", CopyVideoAsync)));
+        toolbar.Controls.Add(ActionButton("Spara video…", SaveVideoAsync));
+        toolbar.Controls.Add(ActionButton("Spela upp redigerad video", () => StartOperationAsync("Förbereder uppspelning…", PlayVideoAsync)));
+        toolbar.Controls.Add(ActionButton("Bildruta till bildeditor", () => StartOperationAsync("Hämtar markerad bildruta…", OpenFrameAsync)));
+        toolbar.Controls.Add(ActionButton("Spara projekt…", SaveProjectAsync));
+        toolbar.Controls.Add(ActionButton("Ångra", () => { Undo(); return Task.CompletedTask; }));
+        toolbar.Controls.Add(ActionButton("Gör om", () => { Redo(); return Task.CompletedTask; }));
+        cancelOperation.Click += (_, _) => operationCancellation?.Cancel();
+        toolbar.Controls.Add(cancelOperation);
+        themes.Items.AddRange(["Systemtema", "Ljust tema", "Mörkt tema"]);
+        themes.SelectedIndex = (int)AppSettings.Load().Theme;
+        themes.SelectedIndexChanged += (_, _) =>
+        {
+            if (syncing || themes.SelectedIndex < 0) return;
+            try { new AppSettings { Theme = (ThemeChoice)themes.SelectedIndex }.Save(); ApplyTheme(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { ShowError("Temavalet kunde inte sparas."); }
+        };
+        toolbar.Controls.Add(themes);
+        root.Controls.Add(toolbar, 0, 0);
+
+        var split = new SplitContainer { Size = new(1240, 640), Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel2, Panel1MinSize = 420, Panel2MinSize = 360, SplitterWidth = 8 };
+        split.SplitterDistance = 840;
+        var imagePanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        imagePanel.RowStyles.Add(new(SizeType.Percent, 100));
+        imagePanel.RowStyles.Add(new(SizeType.AutoSize));
+        imagePanel.Controls.Add(preview, 0, 0);
+        var previewHelp = new Label { Text = "Stillbild med dina redigeringar. Alla tider till höger gäller originalvideon.\nUppspelning öppnar den redigerade filen i din videospelare.", AutoSize = true, Dock = DockStyle.Fill, Padding = new(6) };
+        imagePanel.Controls.Add(previewHelp, 0, 1);
+        split.Panel1.Controls.Add(imagePanel);
+        editPanel = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new(8) };
+        var options = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Padding = new(0, 0, 12, 8) };
+        options.ColumnStyles.Add(new(SizeType.Percent, 100));
+        void Add(Control control) { control.Margin = new(0, 3, 0, 3); options.Controls.Add(control); }
+        Add(Heading("Trimma början och slutet"));
+        Add(TimeRow("Behåll från", trimStart, "till", trimEnd));
+        Add(Heading("Markerat tidsintervall"));
+        Add(TimeRow("Från", rangeStart, "till", rangeEnd));
+        Add(InlineButton("Sätt från till bildrutans tid", () => rangeStart.Value = current.Value));
+        Add(InlineButton("Sätt till till bildrutans tid", () => rangeEnd.Value = current.Value));
+        Add(InlineButton("Ta bort markerat mittavsnitt", AddCut));
+        Add(cuts);
+        Add(InlineButton("Återställ valt mittavsnitt", RemoveCut));
+        Add(Heading("Täck över under markerat intervall"));
+        Add(rectangleStatus);
+        Add(CoordinateRow("X", coverX, "Y", coverY));
+        Add(CoordinateRow("Bredd", coverWidth, "Höjd", coverHeight));
+        Add(InlineButton("Lägg till svart övertäckning", AddCover));
+        Add(covers);
+        Add(InlineButton("Ta bort vald övertäckning", RemoveCover));
+        Add(Heading("Ljud"));
+        Add(microphone); Add(systemAudio);
+        Add(new Label { AutoSize = true, MaximumSize = new(335, 0), Text = "Separata ljudval kräver inspelade källfiler. Grundmixen följer inspelningens ljudreglage." });
+        Add(transcribeMicrophone); Add(transcribeSystem);
+        Add(new Label { AutoSize = true, MaximumSize = new(335, 0), Text = "Transkriberingsvalen sparas för fas 3. Ingen transkribering körs här." });
+        Add(Heading("Bilder markerade under inspelningen"));
+        Add(bookmarks);
+        Add(InlineButton("Öppna markerad bild i bildeditorn", () =>
+        {
+            if (bookmarks.SelectedIndex >= 0 && bookmarks.SelectedIndex < this.project.Bookmarks.Count)
+                SetPosition(this.project.Bookmarks[bookmarks.SelectedIndex]);
+            _ = StartOperationAsync("Hämtar markerad bildruta…", OpenFrameAsync);
+        }));
+        Add(new Label { AutoSize = true, MaximumSize = new(335, 0), Text = "Sparade projekt innehåller originalvideo och källjud för fortsatt redigering. Kopierad/exporterad video innehåller dina färdiga redigeringar." });
+        editPanel.Controls.Add(options);
+        split.Panel2.Controls.Add(editPanel);
+        root.Controls.Add(split, 0, 1);
+
+        var timePanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, AutoSize = true };
+        timePanel.ColumnStyles.Add(new(SizeType.Percent, 100));
+        timePanel.ColumnStyles.Add(new(SizeType.AutoSize));
+        timePanel.ColumnStyles.Add(new(SizeType.AutoSize));
+        timePanel.Controls.Add(seek, 0, 0);
+        timePanel.Controls.Add(new Label { Text = "Originaltid, sekunder", AutoSize = true, Anchor = AnchorStyles.Left }, 1, 0);
+        timePanel.Controls.Add(current, 2, 0);
+        timing.Dock = DockStyle.Fill;
+        timePanel.Controls.Add(timing, 0, 1);
+        timePanel.SetColumnSpan(timing, 3);
+        root.Controls.Add(timePanel, 0, 2);
+        var status = new StatusStrip { Dock = DockStyle.Fill, SizingGrip = false };
+        status.Items.Add(message);
+        root.Controls.Add(status, 0, 3);
+        Controls.Add(root);
+
+        foreach (var time in new[] { current, trimStart, trimEnd, rangeStart, rangeEnd })
+            time.Maximum = (decimal)Math.Max(0, Math.Min(project.DurationSeconds, 86400));
+        rangeEnd.Value = Clamp((decimal)project.TrimEnd, rangeEnd);
+        coverX.Maximum = coverWidth.Maximum = Math.Max(1, project.Width);
+        coverY.Maximum = coverHeight.Maximum = Math.Max(1, project.Height);
+        preview.SelectionMade += rectangle =>
+        {
+            coverX.Value = rectangle.X; coverY.Value = rectangle.Y;
+            coverWidth.Value = rectangle.Width; coverHeight.Value = rectangle.Height;
+            rectangleStatus.Text = $"Valt område: {rectangle.Width} × {rectangle.Height} px vid {rectangle.X}, {rectangle.Y}.";
+        };
+        seek.ValueChanged += (_, _) => { if (!syncing) SetPosition(project.DurationSeconds * seek.Value / seek.Maximum); };
+        current.ValueChanged += (_, _) => { if (!syncing) SetPosition((double)current.Value); };
+        trimStart.ValueChanged += (_, _) => { if (!syncing) ApplyEdit(() => this.project.TrimStart = (double)trimStart.Value); };
+        trimEnd.ValueChanged += (_, _) => { if (!syncing) ApplyEdit(() => this.project.TrimEnd = (double)trimEnd.Value); };
+        microphone.CheckedChanged += (_, _) => { if (!syncing) ApplyEdit(() => this.project.IncludeMicrophone = microphone.Checked); };
+        systemAudio.CheckedChanged += (_, _) => { if (!syncing) ApplyEdit(() => this.project.IncludeSystemAudio = systemAudio.Checked); };
+        transcribeMicrophone.CheckedChanged += (_, _) => { if (!syncing) ApplyEdit(() => this.project.TranscribeMicrophone = transcribeMicrophone.Checked); };
+        transcribeSystem.CheckedChanged += (_, _) => { if (!syncing) ApplyEdit(() => this.project.TranscribeSystemAudio = transcribeSystem.Checked); };
+        bookmarks.SelectedIndexChanged += (_, _) =>
+        {
+            if (!syncing && bookmarks.SelectedIndex >= 0 && bookmarks.SelectedIndex < this.project.Bookmarks.Count)
+                SetPosition(this.project.Bookmarks[bookmarks.SelectedIndex]);
+        };
+        seekDelay.Tick += (_, _) => { seekDelay.Stop(); BeginPreview(); };
+        SyncControls();
+        SetMessage("Granska videon. Ctrl+C kopierar den redigerade filen. Ctrl+S sparar projektet.");
+        ApplyTheme();
+    }
+
+    private static NumericUpDown TimeControl(string name) => new() { DecimalPlaces = 3, Increment = 0.1m, Width = 94, Maximum = 86400, AccessibleName = name };
+    private static NumericUpDown CoordinateControl(string name) => new() { Width = 82, Maximum = 32768, AccessibleName = name };
+    private static Label Heading(string text) => new() { Text = text, AutoSize = true, Padding = new(0, 8, 0, 0) };
+    private static FlowLayoutPanel TimeRow(string firstText, Control first, string secondText, Control second) => CoordinateRow(firstText, first, secondText, second);
+    private static FlowLayoutPanel CoordinateRow(string firstText, Control first, string secondText, Control second)
+    {
+        var row = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Top, WrapContents = true };
+        row.Controls.Add(new Label { Text = firstText, AutoSize = true, Padding = new(0, 5, 0, 0) });
+        row.Controls.Add(first);
+        row.Controls.Add(new Label { Text = secondText, AutoSize = true, Padding = new(3, 5, 0, 0) });
+        row.Controls.Add(second);
+        return row;
+    }
+    private Button ActionButton(string text, Func<Task> action)
+    {
+        var button = new Button { Text = text, AutoSize = true, AccessibleName = text, Padding = new(4), Margin = new(2) };
+        button.Click += async (_, _) => await action();
+        actions.Add(button);
+        return button;
+    }
+    private static Button InlineButton(string text, Action action)
+    {
+        var button = new Button { Text = text, AutoSize = true, Dock = DockStyle.Top, AccessibleName = text };
+        button.Click += (_, _) => action();
+        return button;
+    }
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        if (!DiagnosticMode) SetPosition(project.TrimStart);
+    }
+    private void SyncControls()
+    {
+        syncing = true;
+        try
+        {
+            trimStart.Value = Clamp((decimal)project.TrimStart, trimStart);
+            trimEnd.Value = Clamp((decimal)project.TrimEnd, trimEnd);
+            microphone.Checked = project.IncludeMicrophone;
+            systemAudio.Checked = project.IncludeSystemAudio;
+            transcribeMicrophone.Checked = project.TranscribeMicrophone;
+            transcribeSystem.Checked = project.TranscribeSystemAudio;
+            microphone.Enabled = project.AudioTracks.Any(track => track.Name == "microphone");
+            systemAudio.Enabled = project.AudioTracks.Any(track => track.Name == "system");
+            transcribeMicrophone.Enabled = microphone.Enabled;
+            transcribeSystem.Enabled = systemAudio.Enabled;
+            cuts.Items.Clear();
+            foreach (var cut in project.Cuts) cuts.Items.Add($"{FormatTime(cut.Start)} – {FormatTime(cut.End)}");
+            covers.Items.Clear();
+            foreach (var cover in project.Redactions) covers.Items.Add($"{FormatTime(cover.Start)} – {FormatTime(cover.End)} · {cover.Width}×{cover.Height} px");
+            bookmarks.Items.Clear();
+            foreach (var bookmark in project.Bookmarks) bookmarks.Items.Add(FormatTime(bookmark));
+        }
+        finally { syncing = false; }
+        preview.SourceSize = new(project.Width, project.Height);
+        timing.Text = $"Original: {FormatTime(project.DurationSeconds)}  ·  {project.Width} × {project.Height} px  ·  Export: {FormatTime(EditedDuration())}  ·  {project.Cuts.Count} mittklipp, {project.Redactions.Count} övertäckningar";
+        Text = $"ScreenPrompt · Granska och redigera video{(dirty ? " *" : "")}";
+    }
+    private static decimal Clamp(decimal value, NumericUpDown control) => Math.Clamp(value, control.Minimum, control.Maximum);
+    private static string FormatTime(double value) => TimeSpan.FromSeconds(Math.Max(0, value)).ToString(@"mm\:ss\.fff");
+    private double EditedDuration()
+    {
+        var start = Math.Clamp(project.TrimStart, 0, project.DurationSeconds);
+        var end = Math.Clamp(project.TrimEnd, start, project.DurationSeconds);
+        double removed = 0, previousEnd = start;
+        foreach (var cut in project.Cuts.OrderBy(x => x.Start))
+        {
+            var cutStart = Math.Max(previousEnd, Math.Max(start, cut.Start));
+            var cutEnd = Math.Min(end, cut.End);
+            if (cutEnd <= cutStart) continue;
+            removed += cutEnd - cutStart;
+            previousEnd = cutEnd;
+        }
+        return Math.Max(0, end - start - removed);
+    }
+    private void SetPosition(double value)
+    {
+        if (busy || closing) return;
+        var seconds = Math.Clamp(value, 0, Math.Max(0, project.DurationSeconds - 0.001));
+        syncing = true;
+        try
+        {
+            current.Value = Clamp((decimal)seconds, current);
+            seek.Value = project.DurationSeconds > 0 ? Math.Clamp((int)Math.Round(seconds / project.DurationSeconds * seek.Maximum), 0, seek.Maximum) : 0;
+        }
+        finally { syncing = false; }
+        QueuePreview();
+    }
+    private void QueuePreview()
+    {
+        if (DiagnosticMode || disposed || closing || busy) return;
+        previewCancellation?.Cancel();
+        seekDelay.Stop(); seekDelay.Start();
+    }
+    private void BeginPreview()
+    {
+        if (disposed || closing || busy) return;
+        previewCancellation?.Cancel();
+        var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        previewCancellation = cancellation;
+        var previous = previewTask;
+        previewTask = LoadPreviewAsync(previous, (double)current.Value, cancellation);
+    }
+    private async Task LoadPreviewAsync(Task previous, double seconds, CancellationTokenSource cancellation)
+    {
+        var path = Path.Combine(session.DirectoryPath, $"preview-{Guid.NewGuid():N}.png");
+        try
+        {
+            // Chaining cancelled seeks keeps at most one decoder process active.
+            await previous;
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (Timeline.SourceToOutput(project, seconds) is null)
+            {
+                preview.ClearImage();
+                SetMessage("Den här tidpunkten är bortklippt. Sök till en del som finns kvar i exporten.");
+                return;
+            }
+            await media.ExtractFrameAsync(project, seconds, path, cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
+            using var file = new Bitmap(path);
+            var bitmap = new Bitmap(file);
+            if (disposed || closing || cancellation.IsCancellationRequested) { bitmap.Dispose(); return; }
+            preview.SetImage(bitmap);
+            SetMessage($"Bildruta vid {FormatTime(seconds)}. Dra en rektangel för en ny övertäckning.");
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or ExternalException or Win32Exception)
+        {
+            if (!disposed && !closing && !cancellation.IsCancellationRequested)
+            {
+                preview.ClearImage();
+                SetMessage("Bildrutan kunde inte visas. Kontrollera videofilen och att medieverktyget finns tillgängligt.");
+            }
+        }
+        finally
+        {
+            TryDeletePreview(path);
+            if (ReferenceEquals(previewCancellation, cancellation)) previewCancellation = null;
+            cancellation.Dispose();
+        }
+    }
+    private void ApplyEdit(Action edit)
+    {
+        if (busy || syncing || closing) return;
+        var previous = JsonSerializer.Serialize(project);
+        edit();
+        try { _ = Timeline.KeepRanges(project); }
+        catch (ArgumentException)
+        {
+            project = JsonSerializer.Deserialize<VideoProject>(previous)!;
+            SyncControls();
+            ShowError("Redigeringen lämnar inget giltigt videoavsnitt. Behåll minst en del och kontrollera tiderna.");
+            return;
+        }
+        undo.Push(previous);
+        if (undo.Count > 40)
+        {
+            var recent = undo.Take(40).Reverse().ToArray();
+            undo.Clear(); foreach (var snapshot in recent) undo.Push(snapshot);
+        }
+        redo.Clear();
+        dirty = true;
+        SyncControls();
+        QueuePreview();
+    }
+    private void Undo()
+    {
+        if (busy || undo.Count == 0) return;
+        redo.Push(JsonSerializer.Serialize(project));
+        var selectedImages = project.SelectedImagePaths;
+        project = JsonSerializer.Deserialize<VideoProject>(undo.Pop()) ?? throw new InvalidOperationException("Projektet kunde inte återställas.");
+        project.SelectedImagePaths = selectedImages;
+        dirty = true; SyncControls(); QueuePreview();
+    }
+    private void Redo()
+    {
+        if (busy || redo.Count == 0) return;
+        undo.Push(JsonSerializer.Serialize(project));
+        var selectedImages = project.SelectedImagePaths;
+        project = JsonSerializer.Deserialize<VideoProject>(redo.Pop()) ?? throw new InvalidOperationException("Projektet kunde inte återställas.");
+        project.SelectedImagePaths = selectedImages;
+        dirty = true; SyncControls(); QueuePreview();
+    }
+    private bool ValidRange(out double start, out double end)
+    {
+        start = (double)rangeStart.Value; end = (double)rangeEnd.Value;
+        if (end > start && start >= 0 && end <= project.DurationSeconds) return true;
+        ShowError("Välj ett tidsintervall där Till är större än Från och ligger inom originalvideon.");
+        return false;
+    }
+    private void AddCut()
+    {
+        if (ValidRange(out var start, out var end)) ApplyEdit(() => project.Cuts.Add(new(start, end)));
+    }
+    private void RemoveCut()
+    {
+        var index = cuts.SelectedIndex;
+        if (index >= 0) ApplyEdit(() => project.Cuts.RemoveAt(index));
+    }
+    private void AddCover()
+    {
+        if (!ValidRange(out var start, out var end)) return;
+        var x = (int)coverX.Value; var y = (int)coverY.Value;
+        var width = (int)coverWidth.Value; var height = (int)coverHeight.Value;
+        if (width <= 0 || height <= 0 || x + width > project.Width || y + height > project.Height)
+        {
+            ShowError("Välj en rektangel med bredd och höjd inom videobilden."); return;
+        }
+        ApplyEdit(() => project.Redactions.Add(new(start, end, x, y, width, height)));
+    }
+    private void RemoveCover()
+    {
+        var index = covers.SelectedIndex;
+        if (index >= 0) ApplyEdit(() => project.Redactions.RemoveAt(index));
+    }
+    private async Task StartOperationAsync(string text, Func<CancellationToken, Task> operation)
+    {
+        if (busy || closing || disposed) return;
+        seekDelay.Stop(); previewCancellation?.Cancel();
+        var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        operationCancellation = cancellation;
+        SetBusy(true); SetMessage(text);
+        operationTask = RunOperationAsync(operation, cancellation);
+        await operationTask;
+    }
+    private async Task RunOperationAsync(Func<CancellationToken, Task> operation, CancellationTokenSource cancellation)
+    {
+        try { await previewTask; cancellation.Token.ThrowIfCancellationRequested(); await operation(cancellation.Token); }
+        catch (OperationCanceledException) { if (!disposed) SetMessage("Jobbet avbröts. Dina redigeringar finns kvar."); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or ExternalException or Win32Exception or JsonException)
+        {
+            if (!disposed && !closing) ShowError("Jobbet kunde inte slutföras. Kontrollera ledigt utrymme, filerna och medieverktyget. Dina redigeringar finns kvar.");
+        }
+        finally
+        {
+            if (ReferenceEquals(operationCancellation, cancellation)) operationCancellation = null;
+            cancellation.Dispose();
+            if (!disposed) { SetBusy(false); if (!closing) QueuePreview(); }
+        }
+    }
+    private void SetBusy(bool value)
+    {
+        busy = value;
+        foreach (var action in actions) action.Enabled = !value;
+        editPanel.Enabled = seek.Enabled = current.Enabled = preview.Enabled = !value;
+        cancelOperation.Enabled = value;
+        UseWaitCursor = value;
+    }
+    private async Task<string> EnsureExportAsync(CancellationToken token)
+    {
+        if (project.TrimEnd <= project.TrimStart || EditedDuration() <= 0)
+            throw new InvalidOperationException("Ingen video återstår efter klippen.");
+        var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(project))));
+        var path = Path.Combine(session.DirectoryPath, $"edited-{fingerprint}.mp4");
+        if (!File.Exists(path))
+        {
+            await media.ExportAsync(project, path, token);
+            exportEncoders[path] = media.LastEncoder ?? "okänd";
+        }
+        token.ThrowIfCancellationRequested();
+        encoderNotice = EncoderStatus(path);
+        return path;
+    }
+    private string EncoderStatus(string path)
+    {
+        if (!exportEncoders.TryGetValue(path, out var encoder)) return "Tidigare renderad export.";
+        return encoder.StartsWith("libx264", StringComparison.OrdinalIgnoreCase)
+            ? $"CPU-kodning: {encoder}. Exporten kan använda mer CPU."
+            : $"Videokodare: {encoder}.";
+    }
+    private async Task CopyVideoAsync(CancellationToken token)
+    {
+        var path = await EnsureExportAsync(token);
+        token.ThrowIfCancellationRequested();
+        ClipboardService.CopyFile(path);
+        SetMessage("Videofilen är kopierad och finns kvar efter stängning.");
+    }
+    private async Task PlayVideoAsync(CancellationToken token)
+    {
+        var path = await EnsureExportAsync(token);
+        token.ThrowIfCancellationRequested();
+        Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        SetMessage("Den redigerade videon öppnades i din videospelare.");
+    }
+    private async Task OpenFrameAsync(CancellationToken token)
+    {
+        var path = Path.Combine(session.DirectoryPath, $"frame-{Guid.NewGuid():N}.png");
+        bool retained = false;
+        try
+        {
+            await media.ExtractFrameAsync(project, (double)current.Value, path, token);
+            token.ThrowIfCancellationRequested();
+            using var file = new Bitmap(path);
+            var document = new AnnotationDocument(new Bitmap(file));
+            var editor = new EditorForm(document);
+            var frame = new FrameEditorSession(editor, document, path);
+            frameEditors.Add(frame);
+            project.SelectedImagePaths.Add(path); dirty = true; retained = true;
+            editor.FormClosing += (_, e) =>
+            {
+                if (e.Cancel) return;
+                try
+                {
+                    PersistFrameEditor(frame);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or ExternalException)
+                {
+                    e.Cancel = true;
+                    ShowError("Bildens markeringar kunde inte sparas i arbetsprojektet. Försök igen eller kopiera bilden innan du stänger.");
+                }
+            };
+            editor.FormClosed += (_, _) => frameEditors.Remove(frame);
+            editor.Show(this);
+            SetMessage("Bildrutan är öppen i bildeditorn. Ctrl+C där kopierar bilden med dina markeringar.");
+        }
+        finally { if (!retained) TryDeletePreview(path); }
+    }
+    private async Task SaveVideoAsync()
+    {
+        if (busy || closing) return;
+        using var dialog = new SaveFileDialog { Filter = "MP4-video|*.mp4", FileName = $"ScreenPrompt-{DateTime.Now:yyyyMMdd-HHmmss}.mp4", InitialDirectory = AppPaths.Root };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        await StartOperationAsync("Renderar och sparar redigerad video…", async token =>
+        {
+            var export = await EnsureExportAsync(token);
+            token.ThrowIfCancellationRequested();
+            var temporary = dialog.FileName + $".{Guid.NewGuid():N}.tmp";
+            try
+            {
+                await using (var source = new FileStream(export, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true))
+                await using (var destination = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true))
+                    await source.CopyToAsync(destination, token);
+                token.ThrowIfCancellationRequested();
+                File.Move(temporary, dialog.FileName, true);
+            }
+            finally { TryDeletePreview(temporary); }
+            SetMessage("Den redigerade videon är sparad.");
+        });
+    }
+    private async Task SaveProjectAsync()
+    {
+        if (busy || closing) return;
+        var destination = ChooseProjectPath();
+        if (destination is null) return;
+        await StartOperationAsync("Sparar redigerbart projekt…", async token => await SaveProjectToAsync(destination, token));
+    }
+    private string? ChooseProjectPath()
+    {
+        using var dialog = new SaveFileDialog { Filter = "ScreenPrompt-projekt|*.screenprompt", FileName = savedProjectPath is null ? $"ScreenPrompt-{DateTime.Now:yyyyMMdd-HHmmss}.screenprompt" : Path.GetFileName(savedProjectPath), InitialDirectory = savedProjectPath is null ? AppPaths.Root : Path.GetDirectoryName(savedProjectPath), Title = "Spara projekt med originalvideo och separata ljudkällor" };
+        return dialog.ShowDialog(this) == DialogResult.OK ? dialog.FileName : null;
+    }
+    private async Task SaveProjectToAsync(string path, CancellationToken token)
+    {
+        foreach (var frame in frameEditors.ToArray())
+            if (!frame.Editor.IsDisposed) PersistFrameEditor(frame);
+        await ProjectStore.SaveAsync(project, path, token);
+        token.ThrowIfCancellationRequested();
+        savedProjectPath = path; dirty = false; SyncControls();
+        SetMessage("Projektet är sparat med originalmaterial och redigeringar. Exportera video när du vill dela enbart slutresultatet.");
+    }
+    private void PersistFrameEditor(FrameEditorSession frame)
+    {
+        using var rendered = frame.Document.Render();
+        var flattenedPath = Path.Combine(session.DirectoryPath, $"annotated-{Guid.NewGuid():N}.png");
+        rendered.Save(flattenedPath, System.Drawing.Imaging.ImageFormat.Png);
+        var index = project.SelectedImagePaths.IndexOf(frame.Path);
+        if (index >= 0) project.SelectedImagePaths[index] = flattenedPath;
+        frame.Path = flattenedPath;
+        dirty = true; SyncControls();
+    }
+    public void MarkSaved(string path) { savedProjectPath = path; dirty = false; SyncControls(); }
+    internal Task<bool> CloseForApplicationExitAsync()
+    {
+        if (disposed || IsDisposed) return Task.FromResult(true);
+        if (applicationExit is { Task.IsCompleted: false }) return applicationExit.Task;
+        var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        applicationExit = pending;
+        if (!closing) Close();
+        return pending.Task;
+    }
+    internal async Task WaitForPreviewAsync()
+    {
+        bool pending = seekDelay.Enabled;
+        seekDelay.Stop();
+        if (pending || (previewTask.IsCompleted && !preview.HasImage)) BeginPreview();
+        await previewTask;
+    }
+    private void RejectApplicationExit()
+    {
+        applicationExit?.TrySetResult(false);
+        applicationExit = null;
+    }
+    private void SetMessage(string text) { if (!disposed) message.Text = encoderNotice.Length == 0 ? text : $"{text}  ·  {encoderNotice}"; }
+    private void ShowError(string text) => MessageBox.Show(this, text, "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    private void ApplyTheme()
+    {
+        var theme = AppSettings.Load().Theme;
+        syncing = true;
+        try { themes.SelectedIndex = (int)theme; }
+        finally { syncing = false; }
+        Palette.Apply(this, theme);
+        preview.Invalidate();
+    }
+    protected override void OnActivated(EventArgs e) { base.OnActivated(e); ApplyTheme(); }
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        // NumericUpDown's edit field and ordinary text boxes keep their native copy/undo behavior.
+        bool editingText = ContainsFocusedTextEditor(this);
+        if (keyData == (Keys.Control | Keys.C) && !editingText) { _ = StartOperationAsync("Renderar video för urklipp…", CopyVideoAsync); return true; }
+        if (keyData == (Keys.Control | Keys.S)) { _ = SaveProjectAsync(); return true; }
+        if (keyData == (Keys.Control | Keys.Z) && !editingText) { Undo(); return true; }
+        if ((keyData == (Keys.Control | Keys.Y) || keyData == (Keys.Control | Keys.Shift | Keys.Z)) && !editingText) { Redo(); return true; }
+        if (keyData == Keys.Escape && busy) { operationCancellation?.Cancel(); return true; }
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+    private static bool ContainsFocusedTextEditor(Control root)
+    {
+        foreach (Control control in root.Controls)
+        {
+            if (control.Focused && control is TextBoxBase) return true;
+            if (control.ContainsFocus && ContainsFocusedTextEditor(control)) return true;
+        }
+        return false;
+    }
+    protected override async void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (allowClose || DiagnosticMode)
+        {
+            base.OnFormClosing(e);
+            if (e.Cancel) { allowClose = false; closing = false; RejectApplicationExit(); }
+            else lifetime.Cancel();
+            return;
+        }
+        e.Cancel = true;
+        if (closing) return;
+        closing = true;
+        seekDelay.Stop(); previewCancellation?.Cancel(); operationCancellation?.Cancel();
+        try
+        {
+            await operationTask; await previewTask;
+            if (dirty)
+            {
+                var answer = MessageBox.Show(this, "Vill du spara ett redigerbart projekt innan du stänger? Projektet innehåller originalvideo och källjud. En redan kopierad videofil påverkas inte.", "Osparade redigeringar", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                if (answer == DialogResult.Cancel) { closing = false; RejectApplicationExit(); QueuePreview(); return; }
+                if (answer == DialogResult.Yes)
+                {
+                    var destination = ChooseProjectPath();
+                    if (destination is null) { closing = false; RejectApplicationExit(); QueuePreview(); return; }
+                    SetBusy(true); SetMessage("Sparar projekt innan stängning…");
+                    await SaveProjectToAsync(destination, lifetime.Token);
+                }
+            }
+            allowClose = true;
+            BeginInvoke((Action)Close);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or OperationCanceledException or JsonException or ExternalException or Win32Exception)
+        {
+            closing = false; RejectApplicationExit(); SetBusy(false);
+            ShowError("Projektet kunde inte sparas. Granskningen är kvar så att du kan välja en annan plats eller kasta ändringarna.");
+        }
+    }
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        base.OnFormClosed(e);
+        applicationExit?.TrySetResult(true);
+    }
+    private static void TryDeletePreview(string path)
+    {
+        try { File.Delete(path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* Own temporary media is eligible for session cache cleanup. */ }
+    }
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && !disposed)
+        {
+            disposed = true;
+            applicationExit?.TrySetResult(true);
+            lifetime.Cancel(); previewCancellation?.Cancel(); operationCancellation?.Cancel();
+            seekDelay.Dispose();
+            preview.ClearImage();
+            session.Dispose();
+            lifetime.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+
+    private sealed class PreviewCanvas : Control
+    {
+        private Bitmap? bitmap;
+        private Point? dragStart;
+        private Point dragEnd;
+        public event Action<Rectangle>? SelectionMade;
+        public bool HasImage => bitmap is not null;
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public Size SourceSize { get; set; }
+        public PreviewCanvas() { DoubleBuffered = true; ResizeRedraw = true; TabStop = true; }
+        public void SetImage(Bitmap image) { var previous = bitmap; bitmap = image; previous?.Dispose(); Invalidate(); }
+        public void ClearImage() { bitmap?.Dispose(); bitmap = null; Invalidate(); }
+        private RectangleF Fit()
+        {
+            if (SourceSize.Width <= 0 || SourceSize.Height <= 0) return RectangleF.Empty;
+            var scale = Math.Min((float)ClientSize.Width / SourceSize.Width, (float)ClientSize.Height / SourceSize.Height);
+            return new((ClientSize.Width - SourceSize.Width * scale) / 2, (ClientSize.Height - SourceSize.Height * scale) / 2, SourceSize.Width * scale, SourceSize.Height * scale);
+        }
+        private Point ToSource(Point point)
+        {
+            var fit = Fit();
+            return fit.Width <= 0 ? Point.Empty : new(Math.Clamp((int)Math.Round((point.X - fit.X) * SourceSize.Width / fit.Width), 0, SourceSize.Width), Math.Clamp((int)Math.Round((point.Y - fit.Y) * SourceSize.Height / fit.Height), 0, SourceSize.Height));
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            var fit = Fit();
+            if (bitmap is not null) e.Graphics.DrawImage(bitmap, fit);
+            else TextRenderer.DrawText(e.Graphics, "Sök till en bildruta för att granska videon", Font, ClientRectangle, ForeColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
+            if (dragStart is { } start)
+            {
+                using var pen = new Pen(Color.OrangeRed, 2) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash };
+                e.Graphics.DrawRectangle(pen, Math.Min(start.X, dragEnd.X), Math.Min(start.Y, dragEnd.Y), Math.Abs(start.X - dragEnd.X), Math.Abs(start.Y - dragEnd.Y));
+            }
+        }
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left || bitmap is null || !Fit().Contains(e.Location)) return;
+            Focus(); dragStart = e.Location; dragEnd = e.Location; Capture = true;
+        }
+        protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); if (dragStart is not null) { dragEnd = e.Location; Invalidate(); } }
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (e.Button != MouseButtons.Left || dragStart is not { } first) return;
+            var start = ToSource(first); var end = ToSource(e.Location);
+            dragStart = null; Capture = false; Invalidate();
+            var rectangle = Rectangle.FromLTRB(Math.Min(start.X, end.X), Math.Min(start.Y, end.Y), Math.Max(start.X, end.X), Math.Max(start.Y, end.Y));
+            if (rectangle.Width > 0 && rectangle.Height > 0) SelectionMade?.Invoke(rectangle);
+        }
+        protected override void OnMouseCaptureChanged(EventArgs e) { base.OnMouseCaptureChanged(e); if (!Capture) { dragStart = null; Invalidate(); } }
+        protected override void Dispose(bool disposing) { if (disposing) { bitmap?.Dispose(); bitmap = null; } base.Dispose(disposing); }
+    }
+
+    private sealed class FrameEditorSession(EditorForm editor, AnnotationDocument document, string path)
+    {
+        public EditorForm Editor { get; } = editor;
+        public AnnotationDocument Document { get; } = document;
+        public string Path { get; set; } = path;
+    }
+}

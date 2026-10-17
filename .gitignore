@@ -7,6 +7,12 @@ artifacts/
 *.tmp
 *.mp4
 *.wav
+*.pcm
+*.webm
+*.mov
+*.mkv
+*.screenprompt
+*.spproj
 *.png
 .env*
 !.env.example
