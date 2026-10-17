@@ -29,6 +29,7 @@ public sealed class TrayContext : ApplicationContext
     private bool exiting, exitApproved;
     private CancellationTokenSource? startingLifetime;
     private readonly HashSet<Task> imports = [];
+    private bool importing;
 
     public TrayContext(bool showHome, bool exerciseEditor, string? exerciseReport, bool exerciseOnce = false, bool exerciseWorkflow = false)
     {
@@ -318,13 +319,14 @@ public sealed class TrayContext : ApplicationContext
         var text = e is OperationCanceledException ? "Åtgärden avbröts." : e.Message;
         MessageBox.Show(text, "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
-    private void OpenVideo() { if (!exiting && !disposed) TrackImport(OpenVideoAsync()); }
-    private void OpenProject() { if (!exiting && !disposed) TrackImport(OpenProjectAsync()); }
+    private void OpenVideo() { if (!exiting && !disposed && !importing) { importing = true; TrackImport(OpenVideoAsync()); } }
+    private void OpenProject() { if (!exiting && !disposed && !importing) { importing = true; TrackImport(OpenProjectAsync()); } }
     private async void TrackImport(Task task)
     {
         imports.Add(task);
         try { await task; }
-        finally { imports.Remove(task); }
+        catch (Exception e) when (IsCaptureFailure(e)) { if (!exiting && !disposed) ShowCaptureError(e); }
+        finally { imports.Remove(task); importing = false; }
     }
     private async Task OpenVideoAsync()
     {

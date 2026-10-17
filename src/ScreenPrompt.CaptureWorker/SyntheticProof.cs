@@ -86,6 +86,7 @@ internal static class SyntheticProof
                     HardwareEncodingVerified = false,
                     SnapshotPath = File.Exists(snapshotPath) ? snapshotPath : null,
                     OcclusionMaintained = true,
+                    OcclusionPolicy = "Original visible client rectangle contains the owned target; original HWND remains above target in z-order. Foreground identity may change.",
                     DecodeAndPixelVerificationRequired = true,
                     ExitCode = exitCode,
                 }, CaptureJson.Options));
@@ -105,6 +106,7 @@ internal static class SyntheticProof
         private readonly Stopwatch clock = Stopwatch.StartNew();
         private readonly ProofPlacement placement;
         private bool coverageFailed;
+        private bool targetShown;
         public event Action? CoverageLost;
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public int FramesPainted { get; private set; }
@@ -141,9 +143,11 @@ internal static class SyntheticProof
             if (!SetWindowPos(handle, new IntPtr(1), placement.Target.X, placement.Target.Y,
                 placement.Target.Width, placement.Target.Height, 0x0010 | 0x0040 | 0x0200))
                 throw new InvalidOperationException("Provfönstret kunde inte placeras bakom förgrundsfönstret.");
+            targetShown = true;
+            if (!EnsureCoverage()) throw new InvalidOperationException("Provfönstret täcks inte av det ursprungliga fönstret.");
         }
 
-        public bool HasCoverage() => !coverageFailed && placement.StillCovered();
+        public bool HasCoverage() => !coverageFailed && placement.StillCovered(targetShown && IsHandleCreated ? Handle : IntPtr.Zero);
 
         public void HideNative()
         {
@@ -203,10 +207,25 @@ internal static class SyntheticProof
             return new ProofPlacement(handle, target);
         }
 
-        public bool StillCovered()
+        public bool StillCovered(IntPtr targetHandle)
         {
-            if (GetForegroundWindow() != Foreground) return false;
-            try { return ForegroundClient(Foreground).Contains(Target); }
+            try
+            {
+                if (!ForegroundClient(Foreground).Contains(Target)) return false;
+                // Before our first atomic bottom/show operation the target is hidden.
+                if (targetHandle == IntPtr.Zero) return true;
+                // Focus may change while the original covering window stays in place.
+                // Require actual z-order above our target, rather than foreground identity.
+                IntPtr above = GetWindow(targetHandle, 3); // GW_HWNDPREV
+                for (int index = 0; index < 2048 && above != IntPtr.Zero; index++)
+                {
+                    if (above == Foreground) return true;
+                    IntPtr next = GetWindow(above, 3);
+                    if (next == above) return false;
+                    above = next;
+                }
+                return false;
+            }
             catch (InvalidOperationException) { return false; }
         }
 
@@ -229,6 +248,8 @@ internal static class SyntheticProof
     private struct NativePoint { public int X, Y; }
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetWindow(IntPtr handle, uint command);
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetClientRect(IntPtr handle, out NativeRect rectangle);
