@@ -4,12 +4,12 @@ Definierade: 2026-10-17. Avtalade krav från intervjun.
 
 ## v1 Requirements
 - [ ] **WIN-01**: Windows-appen startar i lätt bakgrundsläge, har en instans och kortkommandon med konflikthantering.
-- [ ] **WIN-02**: Autostart kan aktiveras och avaktiveras för aktuell användare.
+- [x] **WIN-02**: Autostart kan aktiveras och avaktiveras för aktuell användare.
 - [ ] **CAP-01**: Ta fristående skärmbild av valt område och kopiera den utan spara-dialog.
 - [ ] **CAP-02**: Rita frihand, ringa in och komplettera skärmbilder med Lightshot som förebild.
-- [ ] **CLIP-01**: Kopierad bild innehåller granskade markeringar och övertäckningar.
+- [x] **CLIP-01**: Kopierad bild innehåller granskade markeringar och övertäckningar.
 - [ ] **CLIP-02**: Kopiera text och verklig videofil separat. Videofilen överlever stängd granskningsvy. Inklistring måste verifieras separat per mottagare.
-- [ ] **PERF-01**: Mät CPU och RAM för hela egna processträdet. Mål i vila: CPU <0,5 %, RAM <100 MB. Redovisa mätmetod.
+- [x] **PERF-01**: Mät CPU och RAM för hela egna processträdet. Mål i vila: CPU <0,5 %, RAM <100 MB. Redovisa mätmetod.
 - [ ] **REC-01**: Spela in område, valt fönster eller vald skärm, normalt 30 sekunder till 5 minuter.
 - [ ] **REC-02**: Mikrofon och datorljud på som standard med separata reglage. Välj ljudkällor för transkribering per inspelning.
 - [ ] **REC-03**: Rita under inspelningen och ta manuella skärmbilder med knapp/kortkommando. Hämta även valfri videobild vid granskning.
@@ -23,7 +23,8 @@ Definierade: 2026-10-17. Avtalade krav från intervjun.
 ## Traceability
 | Krav | Fas | Status |
 |---|---|---|
-| WIN-01, WIN-02, CAP-01, CAP-02, CLIP-01, CLIP-02, PERF-01, UI-01 | 1 | Pågår; endast Windows-grund |
+| WIN-02, CLIP-01, PERF-01 | 1 | Tekniskt verifierat i Windows-grund 0.1 |
+| WIN-01, CAP-01, CAP-02, CLIP-02, UI-01 | 1 | Implementerat och internt provat; fysisk användaracceptans återstår |
 | REC-01, REC-02, REC-03, EDIT-01, SAVE-01 | 2 | Planerad |
 | STT-01, PROMPT-01 | 3 | Planerad |
 | WEB-01 | 4 | Planerad |

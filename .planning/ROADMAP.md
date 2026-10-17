@@ -2,7 +2,7 @@
 
 ## Phase 1: Windows-grund och tekniska verifieringar
 Mål: körbar native tray-app, manuell skärmbild, annotering, bild/text/fil-urklipp, autostart och verklig prestandarapport. Separat videoartefakt för att verifiera filkopiering. Mottagarnas faktiska inklistring redovisas separat.
-- [ ] 01-01-PLAN.md: genomför grund och verifieringar.
+- [x] 01-01-PLAN.md: grund implementerad och tekniskt verifierad; fysisk användaracceptans återstår.
 
 ## Phase 2: Inspelning och videoredigering
 Mål: hårdvarukodning där provad, område/fönster/skärm, separata ljudkällor, live-markeringar, manuella bilder, tidslinje, klipp, övertäckningar och frivillig projektlagring.
