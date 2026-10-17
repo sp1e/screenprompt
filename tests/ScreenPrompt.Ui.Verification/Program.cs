@@ -1,0 +1,137 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text.Json;
+using ScreenPrompt;
+using ScreenPrompt.Media;
+
+internal static class Program
+{
+    private static readonly List<Check> checks = [];
+
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        var root = Path.GetFullPath(Argument(args, "--data-root") ?? "artifacts/verification/ui-close");
+        var source = Path.GetFullPath(Argument(args, "--source") ?? "artifacts/verification/samples/video-probe.mp4");
+        var report = Path.GetFullPath(Argument(args, "--report") ?? "artifacts/verification/ui-close-tests.json");
+        Directory.CreateDirectory(root);
+        Directory.CreateDirectory(Path.GetDirectoryName(report)!);
+        string? originalDataRoot = Environment.GetEnvironmentVariable("SCREENPROMPT_DATA_ROOT");
+        var testRoot = Path.Combine(root, "run-" + Guid.NewGuid().ToString("N"));
+        Environment.SetEnvironmentVariable("SCREENPROMPT_DATA_ROOT", testRoot);
+        VideoReviewForm? review = null;
+        WorkSession? session = null;
+        FormClosingEventHandler? reject = null;
+        var foregroundBefore = Native.GetForegroundWindow();
+        try
+        {
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Require(File.Exists(source), "Det redan genererade syntetiska videoprovet saknas.");
+            session = new WorkSession(Path.Combine(testRoot, "work"));
+            var leasePath = Path.Combine(session.DirectoryPath, ".active");
+            var project = new VideoProject { SourcePath = source, DurationSeconds = 2, Width = 1280, Height = 720, TrimEnd = 2 };
+            review = new VideoReviewForm(project, session)
+            {
+                ShowInTaskbar = false, StartPosition = FormStartPosition.Manual,
+                Location = new(-30000, -30000), Opacity = 0,
+            };
+            var diagnostic = typeof(VideoReviewForm).GetProperty("DiagnosticMode", BindingFlags.Instance | BindingFlags.NonPublic)
+                ?? throw new InvalidOperationException("DiagnosticMode saknas.");
+            Require(diagnostic.GetValue(review) is false, "Close-provet måste använda produktens vanliga stängflöde.");
+            var handle = review.Handle;
+            long style = Native.GetWindowLongPtr(handle, -20).ToInt64();
+            Native.SetWindowLongPtr(handle, -20, new(style | 0x08000000L | 0x00000080L));
+            Require((Native.GetWindowLongPtr(handle, -20).ToInt64() & 0x08000000L) != 0, "WS_EX_NOACTIVATE kunde inte aktiveras.");
+            review.MarkSaved(Path.Combine(testRoot, "already-saved.screenprompt"));
+            review.Show();
+            // Request close before pumping messages: OnShown's 220 ms preview timer
+            // is stopped by the real close flow before any media child can start.
+            reject = (_, e) => { if (!e.Cancel) e.Cancel = true; };
+            review.FormClosing += reject;
+            var rejected = RequestClose(review);
+            PumpUntil(rejected, TimeSpan.FromSeconds(10));
+            Record("Application exit respects a cancelled final FormClosing pass", !rejected.GetAwaiter().GetResult());
+            Record("Cancelled review stays alive", !review.IsDisposed && review.Visible);
+            Record("Cancelled close preserves the active work-session lease", IsLocked(leasePath));
+            Record("Hidden verification does not activate its form", Native.GetForegroundWindow() == foregroundBefore);
+
+            review.FormClosing -= reject; reject = null;
+            var accepted = RequestClose(review);
+            PumpUntil(accepted, TimeSpan.FromSeconds(10));
+            Record("A second application-exit request succeeds after cancellation", accepted.GetAwaiter().GetResult());
+            PumpUntil(() => review.IsDisposed, TimeSpan.FromSeconds(3));
+            Record("Accepted exit disposes the review", review.IsDisposed);
+            Record("Accepted exit releases the work-session lease", !IsLocked(leasePath));
+            Record("Accepted exit keeps the user's foreground window", Native.GetForegroundWindow() == foregroundBefore);
+            Record("No review windows remain in the verification process", !Application.OpenForms.OfType<VideoReviewForm>().Any());
+        }
+        catch (Exception error)
+        {
+            checks.Add(new("Close-flow setup or completion", false, error.GetType().Name + ": " + error.Message));
+        }
+        finally
+        {
+            if (review is not null)
+            {
+                if (reject is not null) review.FormClosing -= reject;
+                review.Dispose();
+            }
+            session?.Dispose();
+            Environment.SetEnvironmentVariable("SCREENPROMPT_DATA_ROOT", originalDataRoot);
+        }
+        using var subject = File.OpenRead(typeof(VideoReviewForm).Assembly.Location);
+        var summary = new
+        {
+            TimestampUtc = DateTimeOffset.UtcNow,
+            ProductAssemblyPath = typeof(VideoReviewForm).Assembly.Location,
+            ProductAssemblySha256 = Convert.ToHexString(SHA256.HashData(subject)),
+            Method = "STA WinForms close-flow test with opacity-zero offscreen WS_EX_NOACTIVATE/TOOLWINDOW review. DiagnosticMode false, MarkSaved avoids prompts. No clipboard, capture, playback, or user media access. Close requested before the preview timer can fire.",
+            Passed = checks.Count(c => c.Passed), Failed = checks.Count(c => !c.Passed), Checks = checks,
+        };
+        File.WriteAllText(report, JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true }));
+        Console.WriteLine($"UI close checks: {summary.Passed} passed, {summary.Failed} failed.");
+        foreach (var check in checks.Where(c => !c.Passed)) Console.Error.WriteLine(check.Name + ": " + check.Detail);
+        return summary.Failed == 0 ? 0 : 1;
+    }
+
+    private static Task<bool> RequestClose(VideoReviewForm review)
+    {
+        var method = typeof(VideoReviewForm).GetMethod("CloseForApplicationExitAsync", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("CloseForApplicationExitAsync saknas.");
+        return (Task<bool>)(method.Invoke(review, null) ?? throw new InvalidOperationException("Stängflödet returnerade ingen uppgift."));
+    }
+    private static void PumpUntil(Task task, TimeSpan timeout) => PumpUntil(() => task.IsCompleted, timeout);
+    private static void PumpUntil(Func<bool> finished, TimeSpan timeout)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!finished())
+        {
+            if (clock.Elapsed > timeout) throw new TimeoutException("Stängflödet överskred provets tidsgräns.");
+            Application.DoEvents();
+            Thread.Sleep(5);
+        }
+    }
+    private static bool IsLocked(string path)
+    {
+        try { using var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return false; }
+        catch (IOException) { return true; }
+    }
+    private static void Record(string name, bool passed) => checks.Add(new(name, passed, passed ? null : "Kontrollen gav oväntat resultat."));
+    private static void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
+    private static string? Argument(string[] args, string name)
+    {
+        var index = Array.IndexOf(args, name);
+        return index < 0 ? null : index + 1 < args.Length ? args[index + 1] : throw new ArgumentException("Argumentet saknar värde: " + name);
+    }
+    private sealed record Check(string Name, bool Passed, string? Detail = null);
+    private static class Native
+    {
+        [DllImport("user32.dll")] internal static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] internal static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] internal static extern IntPtr SetWindowLongPtr(IntPtr window, int index, IntPtr value);
+    }
+}

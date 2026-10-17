@@ -82,6 +82,22 @@ internal static class Program
             var blue = Enumerable.Range(0, times.Length).First(i => colors[i * 12 + 2] > 170);
             Require(Math.Abs(times[green] - .57) <= 1d / 30 + .003 && Math.Abs(times[blue] - 1.15) <= 1d / 30 + .003, "Video transitions accumulated cut rounding instead of exact source-time mapping");
         });
+        foreach (var irregular in new[] { false, true }) await Run(irregular ? "vfr.irregular-held-frame-cut-and-privacy" : "vfr.one-fps-held-frame-cut-and-privacy", async () =>
+        {
+            var lowSource = Path.Combine(root, irregular ? "irregular-five-seconds.mp4" : "one-fps-five-seconds.mp4");
+            var filters = "drawbox=x=0:y=0:w=iw:h=ih:color=blue:t=fill:enable='gte(t,3)'" + (irregular ? ",select='not(eq(n,1)+eq(n,3))'" : "");
+            await Tool("ffmpeg", ["-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=160x96:r=1:d=5", "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=48000:duration=5", "-vf", filters, "-fps_mode:v", "vfr", "-c:v", "libx264", "-g", "1", "-threads", "2", "-c:a", "aac", lowSource]);
+            var p = new VideoProject { SourcePath = lowSource, DurationSeconds = 5, Width = 160, Height = 96, TrimStart = .2, TrimEnd = 4.8, Cuts = [new(1.8, 2.1)], Redactions = [new(4.4, 4.8, 60, 20, 30, 30)] };
+            var target = Path.Combine(root, irregular ? "irregular-edited.mp4" : "one-fps-edited.mp4"); await Engine.ExportAsync(p, target);
+            var info = await Engine.ProbeAsync(target); Require(Math.Abs(info.DurationSeconds - 4.3) < .04, "Sparse/VFR export failed requested4.3s duration");
+            var last = Path.Combine(root, irregular ? "irregular-last.png" : "one-fps-last.png");
+            await Engine.ExtractFrameAsync(p, 4.7, last);
+            using (var image = new Bitmap(last)) { Require(IsDark(image.GetPixel(70, 30)), "Held-last-frame source-time redaction missing"); Require(image.GetPixel(10, 10).B > 170, "Wrong held-last frame extracted"); }
+            await Engine.ExtractFrameAsync(p, 4.3, last);
+            using (var image = new Bitmap(last)) Require(image.GetPixel(70, 30).B > 170, "Earlier unredacted held frame changed");
+            using var masked = await Frame(target, 4.1); Require(IsDark(masked.GetPixel(70, 30)), "Privacy mask changed between sparse source frames but export did not update");
+            using var first = await Frame(target, .1); Require(IsRed(first.GetPixel(70, 30)), "Sparse trim selected a future frame");
+        });
         await Run("audio.sidecars-source-choice-offset-and-silence", async () =>
         {
             var p = Model(); p.AudioTracks = [new("microphone", Path.Combine(root, "microphone.wav")), new("system", Path.Combine(root, "system.wav"), .5)];
@@ -206,6 +222,15 @@ internal static class Program
             var unrelated = Path.Combine(cache, "session-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(unrelated); File.WriteAllText(Path.Combine(unrelated, "unowned.txt"), "keep");
             WorkSession.Cleanup(cache, TimeSpan.Zero, 0);
             Require(Directory.Exists(active.DirectoryPath) && !Directory.Exists(inactive) && Directory.Exists(unrelated), "Cache ownership/active protection failed");
+            return Task.CompletedTask;
+        });
+        await Run("workcache-new-session-cleans-expired-work", () =>
+        {
+            var cache = Path.Combine(root, "constructor-cache"); string stale;
+            using (var session = new WorkSession(cache)) { stale = session.DirectoryPath; File.WriteAllText(Path.Combine(stale, "old.mp4"), "synthetic stale content"); }
+            Directory.SetLastWriteTimeUtc(stale, DateTime.UtcNow.AddDays(-8));
+            using var next = new WorkSession(cache);
+            Require(!Directory.Exists(stale) && Directory.Exists(next.DirectoryPath), "New session did not clean expired inactive work");
             return Task.CompletedTask;
         });
         await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new { timestampUtc = DateTimeOffset.UtcNow, source = "Generated color segments, PNG layers and PCM sine waves only; no user audio or screen capture", mediaAssemblySha256 = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(typeof(MediaEngine).Assembly.Location))), checks = Checks, fixtureDirectory = root }, new JsonSerializerOptions { WriteIndented = true }));

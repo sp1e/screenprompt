@@ -40,14 +40,15 @@ public sealed class MediaEngine
         // The decoded frame starts at t=0, so active effects are rebased to that single frame.
         p.Overlays = p.Overlays.Where(o => o.Start <= sourceSeconds && sourceSeconds < o.End).Select(o => o with { Start = 0, End = 1 }).ToList();
         p.Redactions = p.Redactions.Where(r => r.Start <= sourceSeconds && sourceSeconds < r.End).Select(r => r with { Start = 0, End = 1 }).ToList();
+        var seek = Math.Max(0, sourceSeconds - 2);
         RequireDistinctOutput(p, outputPng);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPng))!);
         var temporary = TemporaryNear(outputPng, ".png");
         var script = TemporaryNear(outputPng, ".filters");
         try
         {
-            List<string> args = ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-threads", "2", "-filter_complex_threads", "2", "-ss", N(sourceSeconds), "-protocol_whitelist", "file,pipe", "-i", p.SourcePath];
-            var graph = AddVideoEffects(p, args, out var video, out _);
+            List<string> args = ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-threads", "2", "-filter_complex_threads", "2", "-ss", N(seek), "-noaccurate_seek", "-protocol_whitelist", "file,pipe", "-i", p.SourcePath];
+            var graph = AddVideoEffects(p, args, out var video, out _, frameOffset: sourceSeconds - seek);
             graph.Append($"[{video}]null[vout]");
             await File.WriteAllTextAsync(script, graph.ToString(), cancellationToken);
             args.AddRange(["-filter_complex_script", script, "-map", "[vout]", "-frames:v", "1", "-an", "-map_metadata", "-1", "-threads", "2", temporary]);
@@ -118,9 +119,14 @@ public sealed class MediaEngine
         actual.Add(output); return RunAsync(ffmpeg, actual, JobTimeout, token);
     }
 
-    private static StringBuilder AddVideoEffects(VideoProject p, List<string> args, out string label, out int nextInput, string? sequencePath = null)
+    private static StringBuilder AddVideoEffects(VideoProject p, List<string> args, out string label, out int nextInput, string? sequencePath = null, double? frameOffset = null)
     {
-        var graph = new StringBuilder("[0:v:0]setpts=PTS-STARTPTS[vbase];"); label = "vbase";
+        // Native recording stays sparse/VFR. Normalize only this on-demand rendering job
+        // so a static held frame exists at every cut, layer and privacy-mask boundary.
+        var initial = frameOffset is { } offset
+            ? $"[0:v:0]fps=30:start_time=0,tpad=stop_mode=clone:stop_duration=2,trim=start={N(offset)},setpts=PTS-STARTPTS[vbase];"
+            : $"[0:v:0]fps=30:start_time=0,tpad=stop_mode=clone:stop_duration={N(p.DurationSeconds)},trim=duration={N(p.DurationSeconds)},setpts=PTS-STARTPTS[vbase];";
+        var graph = new StringBuilder(initial); label = "vbase";
         var input = 1;
         if (sequencePath is not null)
         {

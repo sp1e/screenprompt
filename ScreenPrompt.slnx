@@ -4,4 +4,7 @@
   <Project Path="src/ScreenPrompt.CaptureContract/ScreenPrompt.CaptureContract.csproj" />
   <Project Path="src/ScreenPrompt.CaptureWorker/ScreenPrompt.CaptureWorker.csproj" />
   <Project Path="tests/ScreenPrompt.Verification/ScreenPrompt.Verification.csproj" />
+  <Project Path="tests/ScreenPrompt.Media.Verification/ScreenPrompt.Media.Verification.csproj" />
+  <Project Path="tests/ScreenPrompt.Capture.Verification/ScreenPrompt.Capture.Verification.csproj" />
+  <Project Path="tests/ScreenPrompt.Ui.Verification/ScreenPrompt.Ui.Verification.csproj" />
 </Solution>

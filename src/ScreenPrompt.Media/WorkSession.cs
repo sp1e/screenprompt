@@ -8,6 +8,7 @@ public sealed class WorkSession : IDisposable
     public WorkSession(string root)
     {
         root = Path.GetFullPath(root); Directory.CreateDirectory(root); EnsureNoLinks(root);
+        Cleanup(root);
         DirectoryPath = Path.Combine(root, "session-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(DirectoryPath);
         File.WriteAllText(Path.Combine(DirectoryPath, ".screenprompt-session"), "ScreenPrompt work session v1");
@@ -21,6 +22,7 @@ public sealed class WorkSession : IDisposable
         GC.SuppressFinalize(this);
     }
 
+    /// <summary>The size budget is soft while active leases alone exceed it; live work is never evicted.</summary>
     public static void Cleanup(string root, TimeSpan? maxAge = null, long maxBytes = 5L * 1024 * 1024 * 1024)
     {
         var age = maxAge ?? TimeSpan.FromDays(7);
