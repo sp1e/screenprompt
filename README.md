@@ -1,42 +1,61 @@
 # ScreenPrompt
 
-Ett personligt verktyg för att visa och förklara uppgifter för Claude Desktop och Codex Desktop. Windows-appen börjar med skärmbilder, annotering och kopiering utan manuell sparning.
+Ett personligt Windows-verktyg för att förklara uppgifter för Claude Desktop och Codex Desktop med skärmbilder, markeringar och korta inspelningar.
 
-**Version 0.1 är Windows-grunden.** Den kan ta områdesskärmbilder, öppna bilder, rita, ringa in, lägga till pilar och text, täcka över innehåll, ångra/göra om och kopiera den färdiga bilden. Text och befintliga videofiler kan kopieras separat. Videoinspelning, videoredigering, transkribering, promptförslag och webbversionen finns i roadmapen och är ännu inte implementerade.
+Version 0.2 innehåller skärmbildsverktyget från fas 1 samt videoinspelning, mikrofon/datorljud, videoredigering och frivilligt sparade projekt. Transkribering, automatiska promptförslag och webbversion återstår.
 
-**Användning**
+## Använda
 
-1. Starta `artifacts/release/win-x64/ScreenPrompt.exe`.
-2. Välj **Ny skärmbild** eller tryck **Ctrl+Alt+Shift+S**. Dra ett område; Escape avbryter. Lightshots PrintScreen ändras inte.
-3. Markera i editorn. Verktyg 1–6 väljer penna, ellips, ruta, pil, text och opak täckning.
-4. Tryck **Ctrl+C** och klistra in bilden i mottagaren. **Kopiera som PNG-fil** är ett separat filurklippsalternativ. **Spara PNG** sparar bara när du väljer det.
-5. Stäng fönstret för att fortsätta i bakgrunden. Dubbelklicka på ikonen vid Windows-klockan för att öppna appen. Välj **Avsluta** i ikonens meny för att stänga programmet.
+Starta `artifacts/release/win-x64/ScreenPrompt.exe`. Appen fortsätter i bakgrunden när huvudfönstret stängs. Dubbelklicka på ikonen vid Windows-klockan för att öppna den igen. Avsluta i ikonens meny stänger appen med spara/kasta/avbryt-val för osparad videoredigering.
 
-Autostart kan ändras i appen eller med `scripts/Install-Startup.ps1`. En andra start öppnar den befintliga instansen. Systemtema är standard; explicit ljust/mörkt val sparas.
+- **Ctrl+Alt+Shift+S** tar en områdesskärmbild. Under inspelning tar det en bild från videokällan.
+- **Ctrl+Alt+Shift+R** öppnar inspelningsvalet eller stoppar inspelningen.
+- **Ctrl+C** kopierar den färdiga bilden i bildeditorn och den renderade videofilen i videogranskningen. Ingen manuell sparning krävs.
+- Lightshots PrintScreen ändras inte. Knappar finns också om kortkommandot är upptaget.
 
-**Bygga och verifiera**
+Välj område, fönster eller skärm. Ett område måste rymmas på en skärm. Mikrofon och datorljud är på från början när enheterna finns och har separata reglage och enhetsval. Välj också ljudunderlaget för kommande transkribering; själva transkriberingen är ännu inte byggd.
 
-Kräver Windows och .NET 10 SDK. Den färdiga appen kräver .NET 10 Desktop Runtime, som finns på den första måldatorn. För videokodarprovet krävs FFmpeg och ffprobe. Produktgrunden har inga NuGet-beroenden utöver Windows/.NET.
+Snål kvalitet, högst 720p/20 bilder per sekund, är standard. Normal ger högst 1080p/30; Originalstorlek behåller större bildmått. Ritläge erbjuder penna, inringning, ruta, pil, text och täckning. Slå av ritläget för att klicka i programmen igen. Högst 48 ritändringar sparas per inspelning. Ta bild sparar en bild från videokällan; granska och markera bilder efter stopp. Inspelningen stannar efter fem minuter.
 
-Från reporoten:
+## Redigera och kopiera
+
+Sök i originalvideon med tidslinjen. Behåll från/till trimmar ändarna. Det markerade tidsintervallet används för att ta bort ett mittavsnitt eller täcka en del av bilden med en svart ruta. Rita rektangeln i förhandsvisningen eller ange dess pixlar. Tiderna gäller originalvideon, även efter klippning.
+
+Öppna valfri bildruta i bildeditorn för markering och kopiering. Manuella bildbokmärken från inspelningen finns i granskningen. Ljudval kan ändras när separata källor finns. Uppspelning förbereder den redigerade filen och öppnar den i din vanliga videospelare. Kopiera video och Spara video använder också den renderade versionen.
+
+**Ett sparat projekt behåller redigerbart originalmaterial.** Det kan innehålla innehåll som du täckt över eller klippt bort i videoexporten. Projektfilen innehåller originalvideo, separata ljudfiler, markeringar, klipp och valda bilder. Öppna projekt återställer dessa. En kopierad/exporterad MP4 innehåller renderad video och valt ljud, utan projektets originalbilagor.
+
+## Belastning och arbetsfiler
+
+Tray-läget håller ingen inspelningsmotor, videodekoder eller AI-modell igång. Inspelningsprocessen avslutas efter stopp. Ljud skrivs till disk. Förhandsvisningen håller en bildruta och avbryter gamla sökjobb. Export körs vid behov med två FFmpeg-arbetstrådar. Samordnade ritlager behandlas som en bildsekvens.
+
+Inspelning använder provad programvarukodning med liten kodningskö på den första måldatorn. Media Foundations hårdvarukodning gav bildfel på Radeon-konfigurationen och är därför avstängd som standard. Exportens separata FFmpeg-kodare använder grafikkort när det fungerar och visar eventuell CPU-reserv i status. Se `docs/VERIFIERING-FAS-2.md` för prov och mätgränser.
+
+Arbetsfiler finns i den godkända Codex OUTPUTS-mappen under `ScreenPrompt/artifacts/user-data`. Detta är användarens OneDrive-skrivbordsmapp; eventuell synkning styrs av OneDrive-inställningarna. `SCREENPROMPT_DATA_ROOT` kan ange en annan datamapp.
+
+Inget permanent projektbibliotek sparas automatiskt. Temporära sessioner städas vid appstart och när en ny session skapas, efter sju dagar eller när arbetscachen överstiger 5 GiB. Aktiva sessioner skyddas av lås och kan tillfälligt överskrida utrymmesgränsen. Sparade användarprojekt städas inte. En separat kopierad fil överlever stängd granskning och avslutad app; aktuellt filurklipp undantas från sjudagarsstädningen.
+
+## Bygga och verifiera
+
+Kräver Windows x64 och .NET 10 SDK vid byggning. Appen kräver .NET 10 Windows Desktop Runtime, VC++ x64 Runtime och Media Foundation. Videobearbetning kräver lokalt installerade `ffmpeg` och `ffprobe` på PATH. De finns på måldatorn men ingår inte i ZIP och laddas inte ned av appen. ScreenRecorderLib 7.0.1 är versionslåst och MIT-texten följer med inspelningsmotorn. Se `docs/BEROENDEN.md`.
 
 ```powershell
 rtk proxy powershell -NoProfile -File scripts/Build.ps1
-rtk proxy powershell -NoProfile -File scripts/Verify-Windows.ps1
+rtk proxy powershell -NoProfile -File scripts/Install-Startup.ps1 -StartNow
 ```
 
-Verifieringen tar drygt två och en halv minut plus byggtid. Den använder syntetiskt innehåll, provar Windows-urklipp och återställer tidigare material när det fortfarande är säkert. Om urklippet ändras av användaren avstår den från fortsatt ändring och återställning. Gränssnittet renderas dolt med syntetiska bilder i båda teman. Verkligt regionval provas separat av användaren.
+Bygg en separat kandidat och verifiera dess exakta DLL-filer innan den används:
 
-Prestandamålen är CPU under 0,5 procent och RAM under 100 MB i vila, inklusive observerade egna hjälpprocesser. Mätningen använder 15 sekunders uppvärmning och 60 prov under cirka en minut; både Working Set och Private Bytes redovisas. Den upprepas efter tolv editorcykler. Under aktiv bildredigering gäller andra arbetsmängder; inspelningsprestanda är ännu inte mätt.
+```powershell
+rtk proxy powershell -NoProfile -File scripts/Build.ps1 -OutputDirectory artifacts/candidate/win-x64
+rtk proxy powershell -NoProfile -File scripts/Verify-Phase2.ps1
+rtk proxy powershell -NoProfile -File scripts/Measure-Capture.ps1 -Seconds 300
+rtk proxy powershell -NoProfile -File scripts/Measure-Idle.ps1 -ApplicationDirectory artifacts/candidate/win-x64
+rtk proxy powershell -NoProfile -File scripts/Measure-Idle.ps1 -ApplicationDirectory artifacts/candidate/win-x64 -ExerciseWorkflow
+```
 
-**Arbetsdata**
+Stäng den körande tray-appen inför viloproven. `Measure-Export.ps1 -SyntheticSource <relativ sökväg till testvideo under artifacts/verification>` mäter redigerad export av det långa provet. `Package.ps1 -ApplicationDirectory artifacts/candidate/win-x64` skapar ZIP och verifierar varje fil mot kandidaten. Bygg inte över en körande installation.
 
-Standardplatsen är den godkända Codex OUTPUTS-mappen, under `ScreenPrompt/artifacts/user-data`. Den ligger i användarens befintliga OneDrive-skrivbordsmapp; eventuell synkning styrs av OneDrive-inställningarna. Miljövariabeln `SCREENPROMPT_DATA_ROOT` kan ange en annan datamapp.
+Tester använder konstruerade filmer, ljudsignaler och ett eget täckt testfönster. Automatiska captureprov fångar endast detta HWND med ljud av. De spelar inte in användarskrivbord eller mikrofon. Faktiska ljudenheter, skärmlägen/DPI och mottagarinklistrning provas enligt `docs/MANUELL-VERIFIERING-FAS-2.md`.
 
-En kopierad fil får en egen tillfällig kopia som behålls när editorn eller programmet stängs. Filer äldre än sju dagar städas vid start eller kopiering; filer som urklippet fortfarande hänvisar till undantas. Ingen bild kopieras med det oredigerade originalet som reservformat. Projektbibliotek och sparbara redigeringsprojekt kommer i senare fas.
-
-**Verifieringsgränser**
-
-Interna urklippskontroller bevisar inte faktisk inklistring i Claude eller Codex. Videofiler är bara avsedda för mottagare som stöder dem. Fysiskt regionval, bildkvalitet vid blandad DPI och autostart efter ny Windows-inloggning behöver provas på datorn. Ett syntetiskt hårdvarukodarprov är inte bevis för en fungerande skärm-/ljudinspelare.
-
-Krav och fortsatt arbete finns i `.planning/PROJECT.md`, `REQUIREMENTS.md`, `ROADMAP.md` och `STATE.md`. Mätdata och gränssnittsbilder genereras i `artifacts/verification/` och spåras inte i Git.
+Krav och fortsatta faser finns i `.planning/`. Binärer, inspelningar, projekt och rapportunderlag ligger i ignorerade `artifacts/` och publiceras inte med källkoden.

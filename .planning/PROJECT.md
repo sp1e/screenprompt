@@ -31,9 +31,11 @@ Datorn har Ryzen AI 7 PRO 350, cirka 64 GB RAM, Radeon 860M och .NET SDK 10.0.40
 ## Key Decisions
 | Beslut | Skäl | Status |
 |---|---|---|
-| Native Windows Forms och .NET 10 för Windows-grunden | Befintliga byggverktyg, Windows-urklipp, händelsestyrt bakgrundsläge | Ska mätas |
+| Native Windows Forms och .NET 10 för Windows-grunden | Befintliga byggverktyg, Windows-urklipp, händelsestyrt bakgrundsläge | Vilomålen verifierade före/efter arbetsomgångar i 0.2 |
 | Windows först, fristående webbfunktioner i senare fas | Användarens uttryckliga byggordning | Fastlagt |
 | Prompt + manuella annoterade bilder är AI-underlag | Verifierbar överlämning utan krav på videostöd i AI-apparna | Fastlagt |
 | Efterstopp-transkribering som standard, live som tillval | Begränsa samtidiga tunga arbetssteg | Fastlagt |
+| Separat inspelningsprocess och FFmpeg vid behov | Frigör motor/ljudenheter efter jobb och håll förhandsvisningen till en bildruta | Implementerat i 0.2, tekniskt verifierat |
+| Programvarukodning med låg latens för inspelning på måldatorn | Media Foundations hårdvaruväg gav bildfel; programvaruvägen klarade femminutersprov | Provad standard; FFmpeg-exportens AMD-väg verifierad separat |
 
 Senast uppdaterad: 2026-10-17.

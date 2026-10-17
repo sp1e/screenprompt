@@ -2,17 +2,25 @@ param([string]$ApplicationDirectory = 'artifacts\release\win-x64')
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Support.ps1')
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$releaseRoot = Join-Path $projectRoot $ApplicationDirectory
+$releaseRoot = [IO.Path]::GetFullPath((Join-Path $projectRoot $ApplicationDirectory)).TrimEnd([char[]]'\/')
 $destinationRoot = Join-Path $projectRoot 'artifacts\packages'
 New-Item -ItemType Directory -Path $destinationRoot -Force | Out-Null
 $archive = Join-Path $destinationRoot 'ScreenPrompt-0.2.0-win-x64.zip'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
+Add-Type -AssemblyName System.IO.Compression
 if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive }
-[IO.Compression.ZipFile]::CreateFromDirectory($releaseRoot, $archive)
 $files = foreach ($file in Get-ChildItem -LiteralPath $releaseRoot -File -Recurse) {
     $relativeName = $file.FullName.Substring($releaseRoot.Length + 1).Replace('\','/')
     [pscustomobject]@{ name=$relativeName; bytes=$file.Length; sha256=(Get-ScreenPromptSha256 $file.FullName) }
 }
+# Windows PowerShell's legacy ZipFile can emit backslash entries. Name each
+# entry explicitly so nested capture files use standard ZIP path separators.
+$createdZip = [IO.Compression.ZipFile]::Open($archive, [IO.Compression.ZipArchiveMode]::Create)
+try {
+    foreach ($file in $files) {
+        [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($createdZip, (Join-Path $releaseRoot $file.name), $file.name, [IO.Compression.CompressionLevel]::Optimal)
+    }
+} finally { $createdZip.Dispose() }
 $zip = [IO.Compression.ZipFile]::OpenRead($archive)
 try {
     $entries = @($zip.Entries | Where-Object { -not $_.FullName.EndsWith('/') })

@@ -13,20 +13,25 @@ Definierade: 2026-10-17. Avtalade krav från intervjun.
 - [ ] **REC-01**: Spela in område, valt fönster eller vald skärm, normalt 30 sekunder till 5 minuter.
 - [ ] **REC-02**: Mikrofon och datorljud på som standard med separata reglage. Välj ljudkällor för transkribering per inspelning.
 - [ ] **REC-03**: Rita under inspelningen och ta manuella skärmbilder med knapp/kortkommando. Hämta även valfri videobild vid granskning.
-- [ ] **EDIT-01**: Trimma, ta bort mittavsnitt och täck bildinnehåll under valda tidsintervall. Export ska spegla redigeringen.
+- [x] **EDIT-01**: Trimma, ta bort mittavsnitt och täck bildinnehåll under valda tidsintervall. Export ska spegla redigeringen.
 - [ ] **STT-01**: Lokal transkribering efter stopp som standard; live och extern tjänst är aktiva tillval. Svenska och engelska, även blandat.
 - [ ] **PROMPT-01**: Visa originaltranskript, separat redigerbart promptförslag och manuellt valda annoterade bilder före kopiering.
-- [ ] **SAVE-01**: Spara redigerbara projekt endast på begäran; hantera tillfälliga filer och avbrott utan obegränsad cache.
+- [x] **SAVE-01**: Spara redigerbara projekt endast på begäran; hantera tillfälliga filer och avbrott utan obegränsad cache.
 - [ ] **WEB-01**: Fristående webbversion med inspelning, granskning och export där webbläsaren stöder det. Visa funktioner som saknas.
 - [ ] **UI-01**: Tangentbordsstöd samt läsbart ljust och mörkt tema med systemstandard och sparat val.
 
 ## Traceability
 | Krav | Fas | Status |
 |---|---|---|
-| WIN-02, CLIP-01, PERF-01 | 1 | Tekniskt verifierat i Windows-grund 0.1 |
-| WIN-01, CAP-01, CAP-02, CLIP-02, UI-01 | 1 | Implementerat och internt provat; fysisk användaracceptans återstår |
-| REC-01, REC-02, REC-03, EDIT-01, SAVE-01 | 2 | Planerad |
+| WIN-02, CLIP-01 | 1–2 | Tekniskt verifierat och regressionstestat i 0.2; mottagar-/inloggningsprov separat |
+| PERF-01 | 1–2 | Hela egna processträdet klarade båda vilomålen; aktiv inspelning/export mätt separat |
+| WIN-01, CAP-01, CAP-02, CLIP-02, UI-01 | 1–2 | Implementerat och internt provat; båda teman granskade och FileDrop beständigt, fysisk användaracceptans återstår |
+| REC-01 | 2 | Implementerat; femminutersprov av eget fönster passerade med ljud av. Faktiska område/skärm/DPI återstår |
+| REC-02 | 2 | Implementerat med separata ljudfiler och transkriberingsval som metadata; konstruerade PCM-/mixprov passerade. Faktiska ljudenheter och synk återstår |
+| REC-03 | 2 | Implementerat; ritlager, bilduttag och exportpixlar internt provade. Live-overlay och manuella bilder i faktisk miljö återstår |
+| EDIT-01 | 2 | Tekniskt verifierat med dekodade pixlar/ljud, VFR, klippordning, längd och längre redigerad export |
+| SAVE-01 | 2 | Tekniskt verifierat: portabel projektrundresa, validering, avbrott och cacheägarskap. 5 GiB är en mjuk gräns som skyddar aktiva sessioner |
 | STT-01, PROMPT-01 | 3 | Planerad |
 | WEB-01 | 4 | Planerad |
 
-Ingen full produktacceptans är ännu genomförd. En intern urklippskontroll bevisar inte inklistring i Claude/Codex.
+Kryss betyder tekniskt verifierat inom den redovisade omfattningen. Ingen full produktacceptans är ännu genomförd. REC-01/02/03 lämnas öppna tills handproven för faktiska mål, ljud och live-ritning genomförts. En intern urklippskontroll bevisar inte inklistring i Claude/Codex. Se `docs/VERIFIERING-FAS-2.md` och fasens `02-HUMAN-UAT.md`.

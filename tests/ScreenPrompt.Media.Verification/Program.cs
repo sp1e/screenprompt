@@ -15,6 +15,7 @@ internal static class Program
     private static readonly MediaEngine Engine = new() { PreferHardwareEncoder = false };
     private static async Task<int> Main(string[] args)
     {
+        if (args.FirstOrDefault() == "--export-proof") return await ExportProof.RunAsync(args);
         if (Environment.GetEnvironmentVariable("SCREENPROMPT_TEST_FAKE_MEDIA") is { Length: > 0 } marker && args.FirstOrDefault() == "-nostdin")
         {
             await File.WriteAllTextAsync(marker, Environment.ProcessId.ToString());
