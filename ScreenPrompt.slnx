@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/ScreenPrompt.Windows/ScreenPrompt.Windows.csproj" />
+  <Project Path="tests/ScreenPrompt.Verification/ScreenPrompt.Verification.csproj" />
+</Solution>
