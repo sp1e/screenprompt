@@ -13,9 +13,10 @@ public sealed class TrayContext : ApplicationContext
     private readonly ContextMenuStrip menu;
     private HomeForm? home;
     private bool capturing;
+    private bool disposed;
     private readonly Icon appIcon;
 
-    public TrayContext(bool showHome, bool exerciseEditor, string? exerciseReport)
+    public TrayContext(bool showHome, bool exerciseEditor, string? exerciseReport, bool exerciseOnce = false)
     {
         _ = dispatcher.Handle;
         hotkey = new();
@@ -53,13 +54,14 @@ public sealed class TrayContext : ApplicationContext
                     {
                         editor.Show();
                         Application.DoEvents();
-                        using var rendered = new Bitmap(editor.Width, editor.Height);
-                        editor.DrawToBitmap(rendered, new Rectangle(Point.Empty, rendered.Size));
+                        editor.Refresh();
                         editor.Close();
                     }
                     cycles.Add(Diagnostics.GuiResources());
                 }
-                if (exerciseReport is not null) Diagnostics.WriteJson(exerciseReport, new { method = "12 non-activating hidden editor show-render-close-dispose cycles using synthetic images", before = start, after = Diagnostics.GuiResources(), cycles });
+                var natural = Diagnostics.GuiResources();
+                if (exerciseReport is not null) Diagnostics.WriteJson(exerciseReport, new { method = "12 non-activating hidden editor show-refresh-close-dispose cycles using synthetic images; no forced garbage collection", before = start, after = natural, cycles });
+                if (exerciseOnce) dispatcher.BeginInvoke(new Action(ExitThread));
             }));
         }
     }
@@ -155,6 +157,7 @@ public sealed class TrayContext : ApplicationContext
 
     protected override void ExitThreadCore()
     {
+        if (disposed) return;
         lifetime.Cancel();
         foreach (var form in Application.OpenForms.Cast<Form>().ToArray()) { form.Close(); form.Dispose(); }
         tray.Visible = false;
@@ -162,7 +165,11 @@ public sealed class TrayContext : ApplicationContext
     }
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { lifetime.Cancel(); tray.Dispose(); hotkey.Dispose(); menu.Dispose(); appIcon.Dispose(); dispatcher.Dispose(); lifetime.Dispose(); }
+        if (disposing && !disposed)
+        {
+            disposed = true;
+            lifetime.Cancel(); tray.Dispose(); hotkey.Dispose(); menu.Dispose(); appIcon.Dispose(); dispatcher.Dispose(); lifetime.Dispose();
+        }
         base.Dispose(disposing);
     }
 }

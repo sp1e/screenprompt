@@ -23,6 +23,12 @@ try {
     } finally { $env:SCREENPROMPT_DATA_ROOT = $previousDataRoot }
     & (Join-Path $PSScriptRoot 'Measure-Idle.ps1')
     & (Join-Path $PSScriptRoot 'Measure-Idle.ps1') -ExerciseEditor
+    $cycles = Get-Content -LiteralPath (Join-Path $verification 'editor-cycles.json') -Raw | ConvertFrom-Json
+    if ($cycles.cycles.Count -ne 12) { throw 'Expected twelve editor cycles.' }
+    $tail = @($cycles.cycles | Select-Object -Skip 2)
+    $gdi = $tail | Measure-Object gdiHandles -Minimum -Maximum
+    $user = $tail | Measure-Object userHandles -Minimum -Maximum
+    if ($gdi.Maximum - $gdi.Minimum -gt 1 -or $user.Maximum - $user.Minimum -gt 2) { throw 'GUI resource count did not stabilize after warmup.' }
     foreach ($name in @('idle-fresh-tray.json','idle-after-editor-cycles.json')) {
         $measurement = Get-Content -LiteralPath (Join-Path $verification $name) -Raw | ConvertFrom-Json
         if (-not $measurement.cpuTargetPassed -or -not $measurement.memoryTargetPassed) { throw "Resource target missed: $name" }

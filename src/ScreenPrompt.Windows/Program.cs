@@ -20,13 +20,13 @@ internal static class Program
             }
             if (args.Contains("--shutdown")) { SendCommand("exit"); return 0; }
             using var mutex = new Mutex(true, @"Local\ScreenPrompt.sp1e", out var first);
-            if (!first) { SendCommand("show"); return 0; }
+            if (!first) { if (!args.Contains("--tray")) SendCommand("show"); return 0; }
             try
             {
                 string? report = null;
                 var reportIndex = Array.IndexOf(args, "--exercise-report");
                 if (reportIndex >= 0 && reportIndex + 1 < args.Length) report = args[reportIndex + 1];
-                using var context = new TrayContext(!args.Contains("--tray"), args.Contains("--exercise-editor"), report);
+                using var context = new TrayContext(!args.Contains("--tray"), args.Contains("--exercise-editor"), report, args.Contains("--exercise-once"));
                 Application.Run(context);
             }
             finally { mutex.ReleaseMutex(); }

@@ -13,6 +13,8 @@ public sealed class EditorForm : Form
     private readonly StatusStrip status = new();
     private readonly ToolStripStatusLabel message = new();
     private readonly List<ToolStripButton> toolButtons = [];
+    private readonly ToolStripComboBox themes = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 115, AccessibleName = "Ljust eller mörkt tema" };
+    private bool syncingTheme;
 
     public EditorForm(AnnotationDocument document)
     {
@@ -43,6 +45,8 @@ public sealed class EditorForm : Form
             if (dialog.ShowDialog(this) == DialogResult.OK) canvas.StrokeColor = dialog.Color;
         }));
         var widths = new ToolStripComboBox { DropDownStyle = ComboBoxStyle.DropDownList, AutoSize = false, Width = 72, AccessibleName = "Linjebredd i pixlar" };
+        // Inherit the toolbar font instead of allocating a deferred native HFONT per editor.
+        widths.ComboBox.ResetFont();
         widths.Items.AddRange(["2 px", "4 px", "8 px", "12 px"]);
         widths.SelectedIndex = 1;
         widths.SelectedIndexChanged += (_, _) => canvas.StrokeWidth = new[] { 2, 4, 8, 12 }[widths.SelectedIndex];
@@ -55,11 +59,12 @@ public sealed class EditorForm : Form
         actions.Items.Add(MakeButton("Kopiera som PNG-fil", "Kopiera PNG-fil för mottagare som använder filurklipp", CopyFile));
         actions.Items.Add(MakeButton("Spara PNG…", "Spara en bildfil (Ctrl+S)", SaveImage));
         actions.Items.Add(new ToolStripSeparator());
-        var themes = new ToolStripComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 115, AccessibleName = "Ljust eller mörkt tema" };
+        themes.ComboBox.ResetFont();
         themes.Items.AddRange(["Systemtema", "Ljust tema", "Mörkt tema"]);
         themes.SelectedIndex = (int)AppSettings.Load().Theme;
         themes.SelectedIndexChanged += (_, _) =>
         {
+            if (syncingTheme) return;
             try { new AppSettings { Theme = (ThemeChoice)themes.SelectedIndex }.Save(); Palette.Apply(this, (ThemeChoice)themes.SelectedIndex); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { ShowError("Temavalet kunde inte sparas."); }
         };
@@ -119,7 +124,15 @@ public sealed class EditorForm : Form
         if (keyData >= Keys.D1 && keyData <= Keys.D6) { SelectTool((AnnotationTool)(keyData - Keys.D1)); return true; }
         return base.ProcessCmdKey(ref msg, keyData);
     }
-    protected override void OnActivated(EventArgs e) { base.OnActivated(e); Palette.Apply(this, AppSettings.Load().Theme); }
+    protected override void OnActivated(EventArgs e)
+    {
+        base.OnActivated(e);
+        var theme = AppSettings.Load().Theme;
+        syncingTheme = true;
+        try { themes.SelectedIndex = (int)theme; }
+        finally { syncingTheme = false; }
+        Palette.Apply(this, theme);
+    }
     protected override void Dispose(bool disposing)
     {
         if (disposing) document.Dispose();

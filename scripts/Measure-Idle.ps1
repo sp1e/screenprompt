@@ -93,5 +93,6 @@ try {
         [void]$shutdown.WaitForExit(5000)
         if (-not $ownedProcess.WaitForExit(5000)) { throw 'Owned measurement instance did not stop normally.' }
     }
+    if ($ownedProcess.ExitCode -ne 0) { throw "Owned measurement instance exited with code $($ownedProcess.ExitCode)." }
     $ownedProcess.Dispose()
 }

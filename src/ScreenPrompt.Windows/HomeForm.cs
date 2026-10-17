@@ -9,6 +9,8 @@ public sealed class HomeForm : Form
     protected override bool ShowWithoutActivation => DiagnosticMode;
     private readonly Font headingFont = new("Segoe UI", 27, FontStyle.Bold);
     private readonly Font subtitleFont = new("Segoe UI", 14);
+    private readonly ComboBox theme = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 180, AccessibleName = "Välj systemtema, ljust eller mörkt tema" };
+    private bool syncingTheme;
     private readonly Label feedback = new() { AutoSize = true, MaximumSize = new(740, 0), Margin = new(0, 14, 0, 8), AccessibleName = "Status" };
 
     public HomeForm(Action capture, string hotkeyStatus)
@@ -33,11 +35,11 @@ public sealed class HomeForm : Form
 
         var themeRow = new FlowLayoutPanel { AutoSize = true, Margin = new(0, 20, 0, 10) };
         themeRow.Controls.Add(new Label { Text = "Utseende", AutoSize = true, Padding = new(0, 7, 12, 0) });
-        var theme = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 180, AccessibleName = "Välj systemtema, ljust eller mörkt tema" };
         theme.Items.AddRange(["Följ systemet", "Ljust", "Mörkt"]);
         theme.SelectedIndex = (int)AppSettings.Load().Theme;
         theme.SelectedIndexChanged += (_, _) =>
         {
+            if (syncingTheme) return;
             try { new AppSettings { Theme = (ThemeChoice)theme.SelectedIndex }.Save(); Palette.Apply(this, (ThemeChoice)theme.SelectedIndex); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { feedback.Text = "Temavalet kunde inte sparas."; }
         };
@@ -99,7 +101,15 @@ public sealed class HomeForm : Form
         try { ClipboardService.CopyFile(picker.FileName); feedback.Text = "Videofilen är kopierad. Klistra in i ett program som tar emot videofiler. En tillfällig fil behålls för inklistringen."; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ExternalException or ArgumentException) { feedback.Text = "Videofilen kunde inte kopieras. Välj MP4, WebM, MOV eller MKV och försök igen."; }
     }
-    protected override void OnActivated(EventArgs e) { base.OnActivated(e); Palette.Apply(this, AppSettings.Load().Theme); }
+    protected override void OnActivated(EventArgs e)
+    {
+        base.OnActivated(e);
+        var choice = AppSettings.Load().Theme;
+        syncingTheme = true;
+        try { theme.SelectedIndex = (int)choice; }
+        finally { syncingTheme = false; }
+        Palette.Apply(this, choice);
+    }
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
