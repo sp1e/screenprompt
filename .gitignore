@@ -1,0 +1,12 @@
+**/bin/
+**/obj/
+artifacts/
+.vs/
+*.user
+*.suo
+*.tmp
+*.mp4
+*.wav
+*.png
+.env*
+!.env.example

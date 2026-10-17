@@ -1,0 +1,9 @@
+{
+  "mode": "yolo",
+  "granularity": "coarse",
+  "parallelization": false,
+  "commit_docs": true,
+  "model_profile": "inherit",
+  "response_language": "sv",
+  "workflow": { "research": true, "plan_check": true, "verifier": true, "use_worktrees": false, "auto_advance": false }
+}
