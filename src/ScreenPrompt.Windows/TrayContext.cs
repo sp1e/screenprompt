@@ -28,6 +28,7 @@ public sealed class TrayContext : ApplicationContext
     private bool startingRecording, stoppingRecording, exitAfterStop;
     private bool exiting, exitApproved;
     private CancellationTokenSource? startingLifetime;
+    private readonly HashSet<Task> imports = [];
 
     public TrayContext(bool showHome, bool exerciseEditor, string? exerciseReport, bool exerciseOnce = false, bool exerciseWorkflow = false)
     {
@@ -121,6 +122,7 @@ public sealed class TrayContext : ApplicationContext
 
     private void ShowHome()
     {
+        if (exiting || disposed) return;
         if (home is null || home.IsDisposed)
         {
             home = new HomeForm(CaptureRegion, hotkey.Registered
@@ -136,6 +138,7 @@ public sealed class TrayContext : ApplicationContext
 
     private async void CaptureRegion()
     {
+        if (exiting || disposed) return;
         if (recording is not null) { await TakeRecordingSnapshotAsync(); return; }
         if (capturing) return;
         capturing = true;
@@ -162,6 +165,7 @@ public sealed class TrayContext : ApplicationContext
 
     private void ToggleRecording()
     {
+        if (exiting || disposed) return;
         if (recording is not null) { _ = StopRecordingAsync(false); return; }
         if (!startingRecording && !stoppingRecording) _ = StartRecordingAsync();
     }
@@ -169,11 +173,14 @@ public sealed class TrayContext : ApplicationContext
     {
         startingRecording = true;
         using var startLifetime = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        using var preparation = new RecordingPreparationForm(() => startLifetime.Cancel());
         startingLifetime = startLifetime;
         try
         {
+            preparation.Show();
             var catalog = await CaptureClient.CatalogAsync(Path.Combine(AppPaths.Root, "catalog"), startLifetime.Token);
             if (disposed) return;
+            preparation.Hide();
             using var setup = new RecordingSetupForm(catalog);
             if (setup.ShowDialog(home) != DialogResult.OK) return;
             request = setup.Request;
@@ -186,8 +193,10 @@ public sealed class TrayContext : ApplicationContext
             if (bounds.Width < 8 || bounds.Height < 8) throw new IOException("Det valda inspelningsområdet är för litet.");
             bookmarks.Clear(); selectedImages = [];
             await Task.Delay(180, startLifetime.Token);
+            preparation.Show();
             recording = await CaptureClient.StartAsync(request, startLifetime.Token);
             startLifetime.Token.ThrowIfCancellationRequested();
+            preparation.Hide();
             var activeClient = recording;
             recording.SnapshotSaved += path =>
             {
@@ -217,6 +226,7 @@ public sealed class TrayContext : ApplicationContext
         }
         finally
         {
+            preparation.Complete();
             startingRecording = false; startingLifetime = null;
             if (exitAfterStop && recording is null && !stoppingRecording) ExitThread();
         }
@@ -308,7 +318,15 @@ public sealed class TrayContext : ApplicationContext
         var text = e is OperationCanceledException ? "Åtgärden avbröts." : e.Message;
         MessageBox.Show(text, "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
-    private async void OpenVideo()
+    private void OpenVideo() { if (!exiting && !disposed) TrackImport(OpenVideoAsync()); }
+    private void OpenProject() { if (!exiting && !disposed) TrackImport(OpenProjectAsync()); }
+    private async void TrackImport(Task task)
+    {
+        imports.Add(task);
+        try { await task; }
+        finally { imports.Remove(task); }
+    }
+    private async Task OpenVideoAsync()
     {
         using var picker = new OpenFileDialog { Filter = "Video|*.mp4;*.webm;*.mov;*.mkv", Title = "Välj video att redigera" };
         if (picker.ShowDialog(home) != DialogResult.OK) return;
@@ -316,14 +334,15 @@ public sealed class TrayContext : ApplicationContext
         try
         {
             session = new WorkSession(Path.Combine(AppPaths.Root, "work"));
-            var info = await new MediaEngine().ProbeAsync(picker.FileName);
+            var info = await new MediaEngine().ProbeAsync(picker.FileName, lifetime.Token);
+            if (exiting || disposed || lifetime.IsCancellationRequested) return;
             var project = new VideoProject { SourcePath = picker.FileName, DurationSeconds = info.DurationSeconds, Width = info.Width, Height = info.Height, TrimEnd = info.DurationSeconds };
             new VideoReviewForm(project, session).Show(); session = null;
         }
-        catch (Exception e) when (IsCaptureFailure(e)) { ShowCaptureError(e); }
+        catch (Exception e) when (IsCaptureFailure(e)) { if (!exiting && !disposed) ShowCaptureError(e); }
         finally { session?.Dispose(); }
     }
-    private async void OpenProject()
+    private async Task OpenProjectAsync()
     {
         using var picker = new OpenFileDialog { Filter = "ScreenPrompt-projekt|*.screenprompt;*.spproj|Alla filer|*.*", Title = "Öppna redigerbart projekt" };
         if (picker.ShowDialog(home) != DialogResult.OK) return;
@@ -331,11 +350,12 @@ public sealed class TrayContext : ApplicationContext
         try
         {
             session = new WorkSession(Path.Combine(AppPaths.Root, "work"));
-            var project = await ProjectStore.OpenAsync(picker.FileName, session.DirectoryPath);
+            var project = await ProjectStore.OpenAsync(picker.FileName, session.DirectoryPath, lifetime.Token);
+            if (exiting || disposed || lifetime.IsCancellationRequested) return;
             var review = new VideoReviewForm(project, session);
             review.MarkSaved(picker.FileName); review.Show(); session = null;
         }
-        catch (Exception e) when (IsCaptureFailure(e)) { ShowCaptureError(e); }
+        catch (Exception e) when (IsCaptureFailure(e)) { if (!exiting && !disposed) ShowCaptureError(e); }
         finally { session?.Dispose(); }
     }
 
@@ -391,6 +411,7 @@ public sealed class TrayContext : ApplicationContext
             foreach (var review in Application.OpenForms.OfType<VideoReviewForm>().ToArray())
                 if (!review.IsDisposed && !await review.CloseForApplicationExitAsync()) { exitAfterStop = false; return; }
             lifetime.Cancel();
+            await Task.WhenAll(imports.ToArray());
             foreach (var form in Application.OpenForms.Cast<Form>().ToArray()) form.Close();
             tray.Visible = false; exitApproved = true;
             base.ExitThreadCore();
