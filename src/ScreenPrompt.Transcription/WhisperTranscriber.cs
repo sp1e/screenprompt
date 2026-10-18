@@ -18,7 +18,8 @@ public sealed class WhisperTranscriber(string executablePath, string modelPath)
         language = WaveInput.Language(language);
         if (Timeout <= TimeSpan.Zero || Timeout > TimeSpan.FromHours(1)) throw new ArgumentOutOfRangeException(nameof(Timeout));
         await ProcessGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        var directory = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(audio.Path))!, ".stt-" + Guid.NewGuid().ToString("N"));
+        string? directory = null;
+        WorkSession? session = null;
         using var timeout = new CancellationTokenSource(Timeout);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
         var token = linked.Token;
@@ -30,7 +31,10 @@ public sealed class WhisperTranscriber(string executablePath, string modelPath)
             foreach (var file in WhisperPins.RuntimeFiles)
                 await WhisperRuntime.VerifyFileAsync(Path.Combine(runtimeDirectory, file.Name), file.Bytes, file.Sha256, token).ConfigureAwait(false);
             await WhisperRuntime.VerifyFileAsync(modelPath, WhisperPins.ModelBytes, WhisperPins.ModelSha256, token).ConfigureAwait(false);
-            Directory.CreateDirectory(directory);
+            // Native file APIs can reject deeply nested capture paths. Keep CLI work shallow
+            // beside the installed model, with the same owned/locked bounded-cache policy.
+            session = new WorkSession(Path.Combine(Path.GetDirectoryName(modelPath)!, "jobs"));
+            directory = session.DirectoryPath;
             var inputPath = Path.Combine(directory, "input.wav");
             // Snapshot prevents changes to the caller's audio while CLI is reading it.
             await using (var input = new FileStream(Path.GetFullPath(audio.Path), FileMode.Open, FileAccess.Read, FileShare.Read, 32768, true))
@@ -105,7 +109,8 @@ public sealed class WhisperTranscriber(string executablePath, string modelPath)
         }
         finally
         {
-            try { if (Directory.Exists(directory)) Directory.Delete(directory, true); } catch (IOException) { }
+            session?.Dispose();
+            try { if (directory is not null && Directory.Exists(directory)) Directory.Delete(directory, true); } catch (IOException) { }
             ProcessGate.Release();
         }
     }

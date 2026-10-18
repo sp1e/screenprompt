@@ -284,6 +284,14 @@ internal static partial class Program
         var ownPcm = Path.Combine(directory, "microphone.wav");
         WriteGrowingWave(ownPcm, 0); // The capture writer has a fixed 44-byte header, unlike FFmpeg's LIST chunks.
         using (var append = new FileStream(ownPcm, FileMode.Append, FileAccess.Write, FileShare.ReadWrite)) append.Write(sourcePcm.Data);
+        var preflight = Path.Combine(directory, "preflight.wav");
+        WaitPhase3(SnapshotLive(ownPcm, preflight, 0, 20, CancellationToken.None));
+        var input = WaitPhase3(new MediaEngine().PrepareTranscriptionAudioAsync(new VideoProject { SourcePath = preflight,
+            DurationSeconds = 20, Width = 1, Height = 1, AudioTracks = [new("microphone", preflight)], TranscribeMicrophone = true,
+            TranscribeSystemAudio = false }, Path.Combine(directory, "preflight-mono.wav")));
+        var configured = TranscriptionServices.Runtime;
+        _ = WaitPhase3(new WhisperTranscriber(configured.ExecutablePath, configured.ModelPath).TranscribeAsync(input, "auto"));
+        File.Delete(preflight); File.Delete(input.Path);
         var messages = new List<string>();
         var finished = new TaskCompletionSource();
         double elapsed = 20;
