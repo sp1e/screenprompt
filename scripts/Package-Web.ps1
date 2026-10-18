@@ -1,4 +1,4 @@
-param([string]$Version='0.4.0-web')
+param([string]$Version='0.4.1-web')
 $ErrorActionPreference='Stop'
 if($Version -notmatch '^\d+\.\d+\.\d+-web$'){throw 'Invalid web version'}
 $repoRoot=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))

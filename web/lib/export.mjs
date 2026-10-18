@@ -4,8 +4,17 @@ export async function runExport({ source, snapshot, store, signal, onProgress = 
   const edits = validateEdits(source.duration, snapshot), duration = edits.ranges.reduce((n, r) => n + r.end - r.start, 0);
   const video = document.createElement('video'); video.playsInline = true; video.preload = 'auto';
   const canvas = document.createElement('canvas'); Object.assign(canvas, fitSize(source.width, source.height)); const ctx = canvas.getContext('2d', { alpha: false });
-  let stream, audioContext, gain, recorder, sink, failure, result, frameId, guard, frameTimer, ended, finishActive, stopped = false;
+  let stream, audioContext, gain, recorder, sink, failure, result, frameId, guard, frameTimer, ended, finishActive, recorderStarted = false, stopped = false;
   const check = () => { if (signal?.aborted) throw new DOMException('Exporten avbröts.', 'AbortError'); if (failure) throw failure; };
+  const startPlayback = async () => {
+    let abort;
+    const cancelled = new Promise((_, reject) => { abort = () => reject(new DOMException('Exporten avbröts.', 'AbortError')); });
+    signal?.addEventListener('abort', abort, { once: true });
+    try {
+      check();
+      await Promise.race([video.play().then(() => { if (signal?.aborted) video.pause(); check(); }), cancelled]);
+    } finally { signal?.removeEventListener('abort', abort); }
+  };
   const stopRecorder = () => { if (recorder && recorder.state !== 'inactive') { try { recorder.stop(); } catch {} } };
   const cancel = () => { gain?.gain.setValueAtTime(0, audioContext.currentTime); video.pause(); finishActive?.(failure ?? new DOMException('Exporten avbröts.', 'AbortError')); stopRecorder(); };
   signal?.addEventListener('abort', cancel, { once: true });
@@ -26,10 +35,12 @@ export async function runExport({ source, snapshot, store, signal, onProgress = 
       check(); video.pause(); if (gain) gain.gain.setValueAtTime(0, audioContext.currentTime);
       if (recorder.state === 'recording') { const paused = waitEvent(recorder, 'pause', { signal }); recorder.pause(); await paused; }
       await seekVideo(video, range.start, signal); check(); renderFrame(ctx, video, range.start, edits.covers);
-      if (recorder.state === 'inactive') { recorder.start(250); } else { const resumed = waitEvent(recorder, 'resume', { signal }); recorder.resume(); await resumed; }
-      emitFrame(range.start);
+      // Decoder startup can be delayed. Keep the recorder inactive/paused and
+      // audio silent until playback has actually started for this interval.
+      await startPlayback(); check();
+      if (recorder.state === 'inactive') { recorder.start(250); recorderStarted = true; } else { const resumed = waitEvent(recorder, 'resume', { signal }); recorder.resume(); await resumed; }
+      emitFrame(video.currentTime);
       if (gain) gain.gain.setValueAtTime(1, audioContext.currentTime);
-      await video.play(); check();
       await new Promise((resolve, reject) => {
         let done = false;
         const finish = error => { if (done) return; done = true; finishActive = undefined; clearTimeout(guard); clearTimeout(frameTimer); if (frameId !== undefined) video.cancelVideoFrameCallback?.(frameId); frameId = undefined; video.pause(); if (gain) gain.gain.setValueAtTime(0, audioContext.currentTime); if (recorder.state === 'recording') recorder.pause(); signal?.removeEventListener('abort', abort); error ? reject(error) : resolve(); }; finishActive = finish;
@@ -60,6 +71,6 @@ export async function runExport({ source, snapshot, store, signal, onProgress = 
       completed += range.end - range.start; onProgress(Math.min(1, completed / duration));
     }
     check(); stopRecorder(); await ended; check(); result = await sink.close(); if (!result.size) { await result.dispose(); throw new Error('Exporten blev tom. Originalet har inte använts som reserv.'); } onProgress(1); return result;
-  } catch (error) { stopRecorder(); if (ended && !stopped) await ended.catch(() => {}); if (sink) await sink.abort(); throw error; }
+  } catch (error) { stopRecorder(); if (recorderStarted && !stopped) await ended.catch(() => {}); if (sink) await sink.abort(); throw error; }
   finally { signal?.removeEventListener('abort', cancel); clearTimeout(guard); clearTimeout(frameTimer); if (frameId !== undefined) video.cancelVideoFrameCallback?.(frameId); stopTracks(stream); releaseVideo(video); if (audioContext) await audioContext.close().catch(() => {}); canvas.width = 1; canvas.height = 1; }
 }

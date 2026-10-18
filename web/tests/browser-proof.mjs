@@ -43,6 +43,15 @@ async function serverReady(child){
   throw Error(`Server did not start: ${output}`);
 }
 async function assertReleased(){await page.waitForFunction(()=>window.__synthetic.tracks.every(t=>t.readyState==='ended')&&window.__synthetic.contexts.every(c=>c.state==='closed'),{},{timeout:8000});}
+async function buffers(){return page.evaluate(()=>Object.fromEntries(['review-canvas','annotation-canvas'].map(id=>{const canvas=document.getElementById(id);return [id,[canvas.width,canvas.height]];})));}
+async function assertEmptyBuffers(){assert.deepEqual(await buffers(),{'review-canvas':[1,1],'annotation-canvas':[1,1]});}
+async function assertResetReleased(){
+  await assertReleased();
+  await page.waitForFunction(()=>document.querySelector('#source-info').textContent==='Ingen video vald.'&&__synthetic.urls.size===0&&__synthetic.animationFrames.size===0&&__synthetic.videoFrames.size===0&&__synthetic.intervals.size===0&&__synthetic.timeouts.size===0&&__synthetic.displayListeners.size===0,{},{timeout:8000});
+  await assertEmptyBuffers();
+  const resources=await page.evaluate(()=>({liveTracks:__synthetic.tracks.filter(t=>t.readyState!=='ended').length,openContexts:__synthetic.contexts.filter(c=>c.state!=='closed').length,urls:__synthetic.urls.size,animationFrames:__synthetic.animationFrames.size,videoFrames:__synthetic.videoFrames.size,intervals:__synthetic.intervals.size,timeouts:__synthetic.timeouts.size,displayListeners:__synthetic.displayListeners.size,sourceCanvasPreserved:__synthetic.sources.every(({canvas,width,height})=>canvas.width===width&&canvas.height===height)}));
+  assert.equal(resources.sourceCanvasPreserved,true,'Cleanup must not resize a synthetic source canvas');await page.evaluate(()=>__synthetic.discardReleased());return resources;
+}
 async function measureBrowser(name,warmup=15,seconds=60,rootPid=browserServer.process().pid){
   const path=join(OUT,`${name}-processes.json`);console.log(`MEASURE ${name}: ${warmup}s warmup + ${seconds}s samples; whole own browser tree`);
   const child=spawn('powershell',['-NoProfile','-File',join(ROOT,'scripts/Measure-WebProcesses.ps1'),'-RootProcessId',String(rootPid),'-WarmupSeconds',String(warmup),'-SampleSeconds',String(seconds),'-OutputPath',path],{windowsHide:true});
@@ -82,11 +91,12 @@ try {
       const active=cycle===1?measureBrowser('active-export',0,6):null;
       await app.export(`cycle-${cycle}.webm`);if(active)report.measurements.active=await active;
       await app.id('reset-work').click();await page.waitForFunction(()=>document.querySelector('#source-info').textContent==='Ingen video vald.'&&window.__synthetic.urls.size===0&&window.__synthetic.animationFrames.size===0&&window.__synthetic.videoFrames.size===0&&window.__synthetic.intervals.size===0);
-      await assertReleased();report.measurements.cycles.push({cycle,renderer:await rendererMetrics(),resources:await page.evaluate(()=>({urls:__synthetic.urls.size,animationFrames:__synthetic.animationFrames.size,videoFrames:__synthetic.videoFrames.size,intervals:__synthetic.intervals.size,openContexts:__synthetic.contexts.filter(c=>c.state!=='closed').length}))});
+      const resources=await assertResetReleased();report.measurements.cycles.push({cycle,renderer:await rendererMetrics(),resources});
     }
     [report.measurements.after,report.measurements.staticServer]=await Promise.all([measureBrowser('app-idle-after'),measureBrowser('static-server-idle',15,60,server.pid)]);report.measurements.rendererAfter=await rendererMetrics();report.passed=true;
   }else{
   await page.goto(baseURL);await app.ready();
+  await check('initial empty review and annotation buffers are 1x1',async()=>{await assertEmptyBuffers();return buffers();});
   await check('local static boundary and headers',async()=>{
     for(const url of ['/AGENTS.md','/.git/config','/../README.md','/web/tests/browser-proof.mjs','/%2e%2e/README.md'])assert.equal((await fetch(baseURL+url)).status,404,url);
     const response=await fetch(baseURL);assert.ok(response.headers.get('content-security-policy')?.includes("connect-src 'none'"));
@@ -103,6 +113,33 @@ try {
   await check('capture denial releases devices',async()=>{
     await page.evaluate(()=>window.__synthetic.denial='microphone');await app.id('start-recording').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.match(/nek|fel|microphone|mikrofon/i));await assertReleased();await page.evaluate(()=>window.__synthetic.denial='');
   });
+  await check('external display ended aborts pending microphone and stops late audio',async()=>{
+    const starts=await page.evaluate(()=>{__synthetic.delayMicrophone=true;return __synthetic.recorderStarts;});
+    try{
+      await app.id('start-recording').click();await page.waitForFunction(()=>typeof __synthetic.releaseMicrophone==='function');
+      const started=performance.now();await page.evaluate(()=>__synthetic.endDisplay());
+      await page.waitForFunction(()=>!document.querySelector('#start-recording').disabled&&document.querySelector('#status').textContent.includes('Jobbet avbröts'),{},{timeout:1000});
+      const abortMilliseconds=performance.now()-started;
+      assert.equal(await app.id('export-video').isDisabled(),true);assert.equal(await app.id('stop-recording').isDisabled(),true);
+      await page.evaluate(()=>__synthetic.releaseMicrophone());await page.waitForFunction(()=>__synthetic.microphoneTrack?.readyState==='ended');
+      assert.equal(await page.evaluate(()=>__synthetic.recorderStarts),starts,'An ended startup must never start a native recorder');
+      return {abortMilliseconds,resources:await assertResetReleased()};
+    }finally{await page.evaluate(()=>{__synthetic.delayMicrophone=false;__synthetic.releaseMicrophone?.();__synthetic.releaseMicrophone=null;});}
+  });
+  await check('external display ended completes native recording with decodable final packets',async()=>{
+    await page.evaluate(()=>{__synthetic.width=1600;__synthetic.height=900;__synthetic.forceNormalization=true;});
+    await app.id('start-recording').click();await page.waitForFunction(()=>!document.querySelector('#stop-recording').disabled);
+    await page.waitForFunction(()=>Number(document.querySelector('#recording-clock').textContent.split(':')[1])>=3);
+    await page.evaluate(()=>__synthetic.endDisplay());await page.waitForFunction(()=>!document.querySelector('#export-video').disabled&&!document.querySelector('#start-recording').disabled);
+    await assertReleased();assert.match(await app.id('source-info').textContent(),/Inspelning/);assert.equal(await app.id('status').evaluate(el=>el.classList.contains('error')),false);
+    const normalization=await page.evaluate(()=>__synthetic.canvases.filter(canvas=>!__synthetic.sources.some(source=>source.canvas===canvas)).map(canvas=>[canvas.width,canvas.height]));
+    assert.deepEqual(normalization,[[1,1]],'Only the app normalization buffer must shrink after native capture');
+    assert.equal(await page.evaluate(()=>__synthetic.displayListeners.size),0);
+    const file=await app.export('external-ended-native.webm'),metadata=probe(file),pixels=frame(file,.5);
+    assert.ok((await readFile(file)).length>0);assert.ok(Number(metadata.format.duration)>1);assert.ok(metadata.streams.some(s=>s.codec_type==='audio'));assert.ok(pixels.some(value=>value>40),'Completed native recording must contain decoded source pixels');
+    await app.id('reset-work').click();const resources=await assertResetReleased();await page.evaluate(()=>{delete __synthetic.width;delete __synthetic.height;delete __synthetic.forceNormalization;});
+    return {duration:metadata.format.duration,bytes:(await readFile(file)).length,normalization,resources};
+  });
   await check('native capture with mixed synthetic audio then own-file reimport',async()=>{
     await app.id('start-recording').click();await page.waitForFunction(()=>!document.querySelector('#stop-recording').disabled);await page.waitForFunction(()=>{const [minutes,seconds]=document.querySelector('#recording-clock').textContent.split(':').map(Number);return minutes*60+seconds>=3;});await app.id('stop-recording').click();await page.waitForFunction(()=>!document.querySelector('#export-video').disabled);await assertReleased();
     const file=await app.export('native-capture.webm');const metadata=probe(file);assert.ok(metadata.streams.some(s=>s.codec_type==='audio'));assert.ok(Number(metadata.format.duration)>2);const tones=audioTones(file,[440,880]);assert.ok(tones[440]>.03&&tones[880]>.03,'Native mix lost one requested audio source');await app.import(file);return {duration:metadata.format.duration,bytes:(await readFile(file)).length,tones};
@@ -111,11 +148,49 @@ try {
     await check('import fixture and cancelled export retains source',async()=>{
       await app.import(join(ROOT,'artifacts/verification/phase4/three-segments.mp4'));await app.id('export-video').click();await app.id('cancel-job').click();await page.waitForFunction(()=>!document.querySelector('#export-video').disabled);assert.ok((await app.id('source-info').textContent()).length>0);
     });
-    await check('decoded edited video preserves masks and excludes middle segment',async()=>{
+    await check('delayed playback export preserves duration, masks and excludes middle segment',async()=>{
       await app.number('trim-start',0.5);await app.number('trim-end',5.5);await app.id('apply-trim').click();await app.number('cut-start',2);await app.number('cut-end',4);await app.id('add-cut').click();
       await page.getByText('Tidsstyrda övertäckningar',{exact:true}).click();
       for(const [id,value] of Object.entries({'cover-start':0,'cover-end':6,'cover-x':0.1,'cover-y':0.1,'cover-width':0.2,'cover-height':0.2}))await app.number(id,value);await app.id('add-cover').click();
-      const file=await app.export('edited-video.webm');return await verifyEditedFile(file);
+      await page.evaluate(()=>{
+        const play=HTMLMediaElement.prototype.play;window.__delayedExportStarts=0;
+        HTMLMediaElement.prototype.play=async function(...args){
+          if(!this.id&&this.src.startsWith('blob:')){__delayedExportStarts++;await new Promise(resolve=>setTimeout(resolve,450));}
+          return play.apply(this,args);
+        };
+        window.__restoreExportPlay=()=>{HTMLMediaElement.prototype.play=play;delete window.__restoreExportPlay;};
+      });
+      try{
+        const file=await app.export('edited-video.webm');
+        const delayedStarts=await page.evaluate(()=>__delayedExportStarts);assert.equal(delayedStarts,2,'Both kept intervals must exercise delayed playback');
+        return {...await verifyEditedFile(file),playbackStartDelayMs:450,delayedStarts};
+      }finally{await page.evaluate(()=>__restoreExportPlay());}
+    });
+    await check('rejected and cancelled playback startup retain the completed export',async()=>{
+      const previous=await readFile(join(OUT,'edited-video.webm'));
+      for(const scenario of ['rejected','cancelled']){
+        await page.evaluate(scenario=>{
+          const play=HTMLMediaElement.prototype.play;window.__exportPlayPending=false;
+          HTMLMediaElement.prototype.play=function(...args){
+            if(!this.id&&this.src.startsWith('blob:')){
+              __exportPlayPending=true;
+              if(scenario==='rejected')return Promise.reject(new DOMException('Synthetic playback rejected','NotAllowedError'));
+              return new Promise(resolve=>{window.__releaseExportPlay=resolve;}).then(()=>play.apply(this,args));
+            }
+            return play.apply(this,args);
+          };
+          window.__restoreExportPlay=()=>{HTMLMediaElement.prototype.play=play;delete window.__restoreExportPlay;};
+        },scenario);
+        try{
+          await app.id('export-video').click();await page.waitForFunction(()=>__exportPlayPending);
+          if(scenario==='cancelled')await app.id('cancel-job').click();
+          await page.waitForFunction(()=>!document.querySelector('#export-video').disabled,{},{timeout:2000});
+          assert.equal(await app.id('download-video').isDisabled(),false);await assertReleased();
+          const pending=page.waitForEvent('download');await app.id('download-video').click();const file=await pending;
+          const path=join(OUT,`preserved-after-${scenario}.webm`);await file.saveAs(path);assert.deepEqual(await readFile(path),previous);
+        }finally{await page.evaluate(()=>{__restoreExportPlay();window.__releaseExportPlay?.();delete window.__releaseExportPlay;});}
+      }
+      return {scenarios:['rejected','cancelled'],deadlineMs:2000,previousExportBytes:previous.length};
     });
     await check('annotation tools, flattened PNG, selected-image ZIP and independent draft',async()=>{
       await app.id('seek').fill('0.8');await app.id('seek').dispatchEvent('input');await app.id('capture-frame').click();await app.id('annotation-dialog').waitFor({state:'visible'});
@@ -155,6 +230,24 @@ try {
       const previous=await app.id('source-info').textContent();await app.id('import-video').setInputFiles({name:'broken.webm',mimeType:'video/webm',buffer:Buffer.from('not a video')});await page.waitForFunction(()=>document.querySelector('#status').classList.contains('error')&&!document.querySelector('#start-recording').disabled);assert.equal(await app.id('source-info').textContent(),previous);
       await page.evaluate(()=>{window.__oldSupported=MediaRecorder.isTypeSupported;MediaRecorder.isTypeSupported=()=>false;});await app.id('export-video').click();await page.waitForFunction(()=>document.querySelector('#status').classList.contains('error')&&!document.querySelector('#start-recording').disabled);assert.match(await app.id('status').textContent(),/format/);assert.equal(await app.id('download-video').isEnabled(),true);await page.evaluate(()=>MediaRecorder.isTypeSupported=window.__oldSupported);await app.id('theme').selectOption('dark');await page.screenshot({path:join(OUT,'error-dark.png'),fullPage:true});await app.id('theme').selectOption('light');
     });
+    await check('three reset and reimport cycles restore visible frames and release resources in both themes',async()=>{
+      await app.id('reset-work').click();await assertResetReleased();const cycles=[];
+      for(let cycle=1;cycle<=3;cycle++){
+        const theme=cycle===2?'dark':'light';await app.id('theme').selectOption(theme);await assertEmptyBuffers();
+        await app.import(join(ROOT,'artifacts/verification/phase4/three-segments.mp4'));assert.deepEqual((await buffers())['review-canvas'],[1280,720]);
+        assert.equal(await app.id('empty-stage').isHidden(),true);
+        assert.equal(await app.id('review-canvas').evaluate(canvas=>canvas.getContext('2d').getImageData(10,10,1,1).data[0]>100),true,'Reimported review must contain the red fixture frame');
+        await app.id('capture-frame').click();await app.id('annotation-dialog').waitFor({state:'visible'});assert.deepEqual((await buffers())['annotation-canvas'],[1280,720]);
+        assert.equal(await app.id('annotation-canvas').evaluate(canvas=>canvas.getContext('2d').getImageData(10,10,1,1).data[0]>100),true,'New frame must restore annotation pixels');
+        await app.id('close-annotation').click();await page.waitForFunction(()=>document.querySelector('#annotation-canvas').width===1);assert.deepEqual((await buffers())['annotation-canvas'],[1,1]);
+        await app.id('capture-frame').click();await app.id('annotation-tool').selectOption('rectangle');
+        const positions=page.getByText('Placera med tangentbord eller exakta värden',{exact:true});if(await positions.evaluate(el=>!el.parentElement.open))await positions.click();
+        await app.id('annotation-add').click();assert.match(await app.id('annotation-count').textContent(),/^1 /);await app.id('save-annotation').click();await page.waitForFunction(()=>document.querySelector('#annotation-canvas').width===1);
+        await app.number('trim-end',1);await app.id('apply-trim').click();const file=await app.export(`reuse-${cycle}-${theme}.webm`);assert.ok(Number(probe(file).format.duration)>.5);assert.ok(frame(file,.25).some(value=>value>40));
+        await app.id('reset-work').click();cycles.push({cycle,theme,resources:await assertResetReleased(),buffers:await buffers()});
+      }
+      return cycles;
+    });
     await check('real OPFS and Web Locks protect another tabs active file',async()=>{
       const name=await page.evaluate(async()=>{const {TemporaryStore}=await import('/lib/storage.mjs');const store=window.__cacheTest=await new TemporaryStore().init();if(store.mode!=='OPFS')throw Error('Actual OPFS unavailable in test browser');const sink=await store.createSink();await sink.append(new Blob(['active-owned-by-first-tab']));window.__cacheResult=await sink.close();const stale=await store.dir.getFileHandle('sp-v1-test-stale.media',{create:true});const writer=await stale.createWritable();await writer.write('stale');await writer.close();const foreign=await store.dir.getFileHandle('foreign-test.keep',{create:true});const other=await foreign.createWritable();await other.write('foreign');await other.close();return __cacheResult.name;});
       const second=await context.newPage();await second.goto(baseURL);await second.locator('#start-recording').waitFor();const result=await second.evaluate(async name=>{const {TemporaryStore}=await import('/lib/storage.mjs');const store=await new TemporaryStore().init();await store.cleanup({maxAge:-1,softBytes:0});const active=await(await store.dir.getFileHandle(name)).getFile();const foreign=await(await store.dir.getFileHandle('foreign-test.keep')).getFile();const activeText=await active.text(),foreignText=await foreign.text();let stale=false;try{await store.dir.getFileHandle('sp-v1-test-stale.media');stale=true;}catch{}await store.dir.removeEntry('foreign-test.keep');await store.dispose();return {active:activeText,foreign:foreignText,stale};},name);assert.deepEqual(result,{active:'active-owned-by-first-tab',foreign:'foreign',stale:false});await page.evaluate(async()=>{await __cacheResult.dispose();await __cacheTest.dispose();});await second.close();return result;
@@ -167,5 +260,5 @@ try {
   assert.deepEqual(report.errors,[],'Uncaught application errors');assert.ok(report.requests.every(url=>url.startsWith(baseURL)||url.startsWith('blob:')||url.startsWith('data:')),'External app request');
   report.passed=true;
   }
-}catch(error){report.passed=false;report.failure=error.stack;console.error(error);if(page){report.failureState=await page.evaluate(()=>({status:document.querySelector('#status')?.textContent,source:document.querySelector('#source-info')?.textContent,export:document.querySelector('#export-info')?.textContent,quality:document.querySelector('#source-video')?.getVideoPlaybackQuality?.()})).catch(()=>null);console.error(JSON.stringify(report.failureState));await page.screenshot({path:join(OUT,'failure.png'),fullPage:true}).catch(()=>{});}process.exitCode=1;}
+}catch(error){report.passed=false;report.failure=error.stack;console.error(error);if(page){report.failureState=await page.evaluate(()=>({status:document.querySelector('#status')?.textContent,source:document.querySelector('#source-info')?.textContent,export:document.querySelector('#export-info')?.textContent,quality:document.querySelector('#source-video')?.getVideoPlaybackQuality?.(),recorderEvents:window.__synthetic?.recorderEvents})).catch(()=>null);console.error(JSON.stringify(report.failureState));await page.screenshot({path:join(OUT,'failure.png'),fullPage:true}).catch(()=>{});}process.exitCode=1;}
 finally {await context?.close().catch(()=>{});await browser?.close().catch(()=>{});await browserServer?.close().catch(()=>{});server?.kill();report.finishedUtc=new Date().toISOString();await writeFile(join(OUT,'browser-proof.json'),JSON.stringify(report,null,2));console.log(JSON.stringify({passed:report.passed,checks:report.checks.length,report:join(OUT,'browser-proof.json')}));}

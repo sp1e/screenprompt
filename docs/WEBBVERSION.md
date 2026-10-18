@@ -1,4 +1,4 @@
-# ScreenPrompt webb 0.4
+# ScreenPrompt webb 0.4.1
 
 Webbversionen fungerar fristående från Windows-appen. Du kan spela in, granska, markera bilder och exportera. Medier och text bearbetas i webbläsaren. Appen skickar inget till Claude, Codex eller någon transkriberingstjänst.
 
@@ -31,6 +31,8 @@ Använd samma `-Port` om du valde en annan port. Stoppskriptet kontrollerar pake
 
 Du kan avbryta ett pågående jobb. Källan och det senaste färdiga exportresultatet finns kvar vid ett exportfel. Avsluta eller neka en eventuell öppen behörighetsdialog också. Appen stoppar strömmar som kommer tillbaka efter ett avbrott.
 
+Om skärmdelningen avslutas medan appen väntar på mikrofonen avbryts starten. Om du redan spelar in avslutas inspelningen normalt. Exporten väntar på videons uppspelning innan kodaren startar eller återupptas; väntetiden blir ingen extra stillbild i filen.
+
 ## Bilder och prompt
 
 Välj en källtid och **Ta bild**. Markera med penna, ellips, rektangel, pil, text eller svart övertäckning. Verktygen har både musstyrning och positionsfält. Ångra/Gör om behåller högst 64 markeringar; ett penndrag har högst 1 024 punkter. **Behåll bilden** skapar en PNG med de synliga markeringarna.
@@ -50,5 +52,7 @@ Arbetsytan sparar inget permanent projektbibliotek. Exportera det du vill behål
 När det går använder appen webbläsarens tillfälliga diskcache, OPFS, med fillås som skyddar andra flikars aktiva filer. Varje videofil är begränsad till 128 MiB och skrivkön till 16 MiB. Äldre inaktiv cache städas efter sju dagar eller över en mjuk gräns på 256 MiB. Utan stöd använder appen en RAM-reserv på sammanlagt högst 64 MiB för sina videofiler. Större jobb ger ett synligt fel. Bildantal, ritdata och nedladdningslänkar har egna gränser.
 
 Inspelaren använder källans videospår direkt när storlek och bildfrekvens passar. Den skalar ned större källor vid behov. Förhandsvisningen arbetar när du spelar upp, söker eller ändrar innehåll. Exporten startar först på begäran och frigör sin bildloop och ljudväg efteråt. Webbversionen laddar ingen AI-modell eller WASM-videomotor.
+
+När du rensar arbetet krymper appens tomma canvasytor till 1 × 1 bildpunkt. Nästa import och bilduttag återställer rätt storlek. Webbläsaren kan ändå behålla minne i sina egna medie- och grafikprocesser.
 
 Temaväljaren har System, Ljust och Mörkt. System följer datorns inställning. Ett uttryckligt val sparas lokalt när webbläsaren tillåter det; annars gäller det tills fliken laddas om.

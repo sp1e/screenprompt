@@ -5,23 +5,28 @@ export class CaptureSession {
   cancel() { this.cancelled = true; this.resolveCancellation(); this.stop(); this.streams.forEach(stopTracks); }
   stop() { this.stopping = true; if (this.recorder?.state !== 'inactive') { try { this.recorder?.stop(); } catch {} } }
   async start({ displayPromise, microphone = true, computerAudio = true, onState = () => {}, onTick = () => {} }) {
-    let sink, video, canvasStream, audioContext, timer, frameTimer, failure, result;
+    let sink, video, canvas, canvasStream, audioContext, timer, frameTimer, failure, result, displayTrack;
+    const displayEnded = () => { if (this.state === 'recording' || this.state === 'processing') this.stop(); else this.cancel(); };
     const check = () => { if (this.cancelled || this.stopping) throw new DOMException('Inspelningen avbröts.', 'AbortError'); };
     const own = promise => Promise.race([Promise.resolve(promise).then(stream => { this.streams.push(stream); if (this.cancelled || this.stopping) { stopTracks(stream); check(); } return stream; }), this.cancellation.then(() => { throw new DOMException('Inspelningen avbröts.', 'AbortError'); })]);
     const state = (value, details = {}) => { this.state = value; onState(value, details); };
     try {
       state('choosing'); const display = await own(displayPromise); check();
-      if (!display.getVideoTracks().length) throw new Error('Webbläsaren gav ingen bildkälla. Välj en skärm, ett fönster eller en flik.');
+      displayTrack = display.getVideoTracks()[0];
+      if (!displayTrack) throw new Error('Webbläsaren gav ingen bildkälla. Välj en skärm, ett fönster eller en flik.');
+      displayTrack.addEventListener('ended', displayEnded);
+      if (displayTrack.readyState === 'ended') displayEnded();
+      check();
       let mic;
       if (microphone) { state('microphone'); try { mic = await own(navigator.mediaDevices.getUserMedia({ audio: true, video: false })); } catch (error) { if (this.cancelled || this.stopping) check(); throw new Error('Mikrofonen kunde inte användas. Tillåt mikrofonen eller stäng av reglaget och börja om.', { cause: error }); } if (!mic.getAudioTracks().length) throw new Error('Mikrofonen gav inget ljudspår.'); }
       check();
-      const track = display.getVideoTracks()[0];
+      const track = displayTrack;
       try { await track.applyConstraints({ width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 }, frameRate: { ideal: 20, max: 20 } }); } catch {}
       check();
       video = document.createElement('video'); video.muted = true; video.playsInline = true; video.srcObject = display; await video.play(); check();
       const settings = track.getSettings(); const size = fitSize(video.videoWidth || settings.width || 1280, video.videoHeight || settings.height || 720);
       const needsNormalization = video.videoWidth > 1280 || video.videoHeight > 720 || !Number.isFinite(settings.frameRate) || settings.frameRate > 20.01;
-      let canvas, ctx;
+      let ctx;
       if (needsNormalization) { canvas = document.createElement('canvas'); Object.assign(canvas, size); ctx = canvas.getContext('2d', { alpha: false }); if (!canvas.captureStream) throw new Error('Webbläsaren kan inte normalisera den valda källan till 720p20.'); ctx.drawImage(video, 0, 0, size.width, size.height); canvasStream = canvas.captureStream(20); }
       else canvasStream = new MediaStream([track]);
       this.streams.push(canvasStream);
@@ -33,7 +38,6 @@ export class CaptureSession {
       const recorder = this.recorder = new MediaRecorder(canvasStream, { mimeType, videoBitsPerSecond: 2_000_000, audioBitsPerSecond: 96_000 });
       const ended = new Promise((resolve, reject) => { recorder.addEventListener('stop', resolve, { once: true }); recorder.addEventListener('error', event => { failure = event.error ?? new Error('Inspelaren misslyckades.'); reject(failure); }, { once: true }); }); ended.catch(() => {});
       recorder.addEventListener('dataavailable', event => { if (event.data.size && !this.cancelled) sink.append(event.data).catch(error => { failure = error; this.stop(); }); });
-      track.addEventListener('ended', () => this.stop(), { once: true });
       recorder.start(250); const started = performance.now();
       state('recording', { microphone: mic?.getAudioTracks().length ?? 0, computerAudio: computerAudio ? display.getAudioTracks().length : 0, requestedMicrophone: microphone, requestedComputerAudio: computerAudio, width: size.width, height: size.height, type: recorder.mimeType });
       const draw = () => { if (ctx && recorder.state === 'recording' && !this.cancelled) { ctx.drawImage(video, 0, 0, size.width, size.height); frameTimer = setTimeout(draw, 50); } }; draw();
@@ -44,7 +48,7 @@ export class CaptureSession {
       state('processing'); result = await sink.close(); if (!result.size) { await result.dispose(); throw new Error('Inspelningen blev tom. Prova en annan källa.'); }
       state('complete'); return result;
     } catch (error) { if (sink) await sink.abort(); throw error; }
-    finally { clearInterval(timer); clearTimeout(frameTimer); this.streams.forEach(stopTracks); if (video) releaseVideo(video); if (audioContext) await audioContext.close().catch(() => {}); this.recorder = null; this.state = 'idle'; }
+    finally { clearInterval(timer); clearTimeout(frameTimer); displayTrack?.removeEventListener('ended', displayEnded); this.streams.forEach(stopTracks); if (video) releaseVideo(video); if (canvas) canvas.width = canvas.height = 1; if (audioContext) await audioContext.close().catch(() => {}); this.recorder = null; this.state = 'idle'; }
   }
 }
 export { validateMediaBlob } from './media.mjs';
