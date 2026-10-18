@@ -17,7 +17,7 @@ Definierade: 2026-10-17. Avtalade krav från intervjun.
 - [ ] **STT-01**: Lokal transkribering efter stopp som standard; live och extern tjänst är aktiva tillval. Svenska och engelska, även blandat.
 - [x] **PROMPT-01**: Visa originaltranskript, separat redigerbart promptförslag och manuellt valda annoterade bilder före kopiering.
 - [x] **SAVE-01**: Spara redigerbara projekt endast på begäran; hantera tillfälliga filer och avbrott utan obegränsad cache.
-- [ ] **WEB-01**: Fristående webbversion med inspelning, granskning och export där webbläsaren stöder det. Visa funktioner som saknas.
+- [x] **WEB-01**: Fristående webbversion med inspelning, granskning och export där webbläsaren stöder det. Visa funktioner som saknas.
 - [ ] **UI-01**: Tangentbordsstöd samt läsbart ljust och mörkt tema med systemstandard och sparat val.
 
 ## Traceability
@@ -33,6 +33,8 @@ Definierade: 2026-10-17. Avtalade krav från intervjun.
 | SAVE-01 | 2 | Tekniskt verifierat: portabel projektrundresa, validering, avbrott och cacheägarskap. 5 GiB är en mjuk gräns som skyddar aktiva sessioner |
 | STT-01 | 3 | Lokal kärna, riktig engelsk CLI och syntetisk livetext tekniskt verifierade. Extern adapter provad med lokal transport. Svenska/blandat tal, verklig ljud-/liveinspelning och egen leverantör kvarstår; kravet hålls öppet |
 | PROMPT-01 | 3 | Tekniskt verifierat: skrivskyddat original, separat eget utkast, avsiktligt bildurval/ordning, format 2 och beständigt kombinerat urklipp. Faktisk mottagarinklistrning återstår under CLIP-02/UI-01 |
-| WEB-01 | 4 | Planerad |
+| WEB-01 | 4 | Tekniskt verifierad fristående webb 0.4: capture/import, granskning, video/PNG/ZIP, gränser och fel. 18 enhetstester + 11 browserprov av extraherat paket. Fysiska enheter och mottagarappar kräver handprov. |
 
 Kryss betyder tekniskt verifierat inom den redovisade omfattningen. Ingen full produktacceptans är ännu genomförd. REC-01/02/03 lämnas öppna tills handproven för faktiska mål, ljud och live-ritning genomförts. En intern urklippskontroll bevisar inte inklistring i Claude/Codex. Se `docs/VERIFIERING-FAS-2.md` och fasens `02-HUMAN-UAT.md`.
+
+Fas 4: webben har separat resursrapport med hela isolerade browserträdet och statisk server. Chromium omfattas inte av Windows-tray-appens verifierade 100 MB-mål. UI-01 och produktens fulla acceptans hålls öppna för användarprov.

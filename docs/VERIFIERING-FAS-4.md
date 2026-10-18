@@ -32,6 +32,27 @@ Desktop 1440 px, mobil 390 px och en mellanbredd på 1024 px har granskats. Inge
 
 Resursmätning använder en egen Chromium-instans och dess observerade barnprocesser, med 15 s uppvärmning och minst 60 s faktisk mätning före och efter tre arbetscykler. CPU normaliseras mot logiska processorer. Working Set och Private Bytes summeras separat; Working Set kan räkna delade sidor flera gånger. Renderer-heap mäts separat och är inte hela appens RAM. Ingen tvingad GC används. Den statiska servern mäts som en egen process. Aktiv capture och export redovisas separat från vila.
 
-Slutvärden och paketidentitet förs in från verifierade råkvitton före slutleverans. Windows-appens mål under 100 MB överförs inte till ett löfte om hela Chromium. Verkliga källor, ljudsynk, GPU-minne, mottagarinklistrning och personlig acceptans kräver handprov enligt fasens 04-HUMAN-UAT.md. Full fasstatus är human_needed.
+Slutpaketets alla produktfiler matchar resursprovets hashvärden. Windows-appens mål under 100 MB överförs inte till ett löfte om hela Chromium. Verkliga källor, ljudsynk, GPU-minne, mottagarinklistrning och personlig acceptans kräver handprov enligt fasens 04-HUMAN-UAT.md. Full fasstatus är human_needed.
 
 Råunderlag ligger lokalt under artifacts/verification/phase4. Slutpaketet får manifest med SHA-256, extraheras och provas med samma webbläsarsvit. Medier, paket, skärmbilder, modellvikter och personliga data publiceras inte i Git.
+
+## Slutkvitto
+
+Paketets källcommit: c8835877c45b8e4f9b27bb4db3dba00c298c4f85. Arbetskatalog smutsig vid paketering: false. ZIP: artifacts/packages/ScreenPrompt-0.4.0-web.zip, 36040 byte. SHA-256: A662E0A52F5E3F47AFA0C468B37DE4F245F746BBA022AC658933580DC1CE4F6E. Manifestet omfattar 14 filer; extraherade byte matchar. Hela sviten passerade på extraherat paket: 18 enhetstester av paketidentisk kod och 11 webbläsarprov. Start, återanvändning av samma server-PID och identitetskontrollerat stopp passerade från extraherad mapp.
+
+| Mätning | CPU % | Working Set MiB | Private Bytes MiB | Faktisk mättid s |
+|---|---:|---:|---:|---:|
+| Tom browser | 0.0000 | 386.11 | 76.57 | 60.34 |
+| Webb före arbete | 0.0000 | 410.21 | 84.87 | 61.36 |
+| Webb efter tre cykler | 0.0000 | 1010.70 | 119.35 | 60.99 |
+| Statisk server i vila | 0.0000 | 72.95 | 58.81 | 60.89 |
+| Aktiv export, kort prov | 2.5774 | 935.46 | 189.16 | 7.27 |
+| Aktiv 720p-inspelning, separat motorprov | 0.8185 | 541.89 | 215.98 | 61.09 |
+
+Renderer-heap: 1.79 MiB före, 2.43 MiB efter. Varje av tre cykler lämnade noll egna URL:er, rAF/video-callbacks, intervall och öppna ljudkontexter. Browserns högre kvarvarande Working Set betyder att frigjorda appobjekt inte är ett bevis för återlämnade GPU-/mediabuffertar. Summan av privata byte för browser och server efter arbete är 178.16 MiB. Inga browserprocesser lämnas efter testinstansens avslut.
+
+Impeccable: full granskning och två korrigeringsomgångar; en ogiltig skärmfångst togs om. Slutdisposition ship gäller de fem bedömda korrigeringarna. Designsystemet dokumenteras i DESIGN.md och .impeccable/design.json. Kvalitetsreferensen saknade lokal catalog/comp-bild; ingen comp-godkännandefidelitet påstås. Funktion, exporterade byte och fokus verifierades separat efter korrigeringarna.
+
+Reproducerbara kvitton: final-package-proof/browser-proof.json, final-resource-proof/browser-proof.json, resource-proof/browser-proof.json och package-start-stop.json under artifacts/verification/phase4. Paket-/resursprov binder samma tio webbfiler och tre server-/start-/stoppskript. Femminutersprovet binder oförändrade capture/media/storage-moduler; ingen senare exportrevision tillskrivs det provet.
+
+Det första browserprovet på paketet stoppade den syntetiska inspelningen för tidigt. Provet väntade på bildkällans bildrutor, vilka kan produceras före inspelarens start. Harnessen väntar nu på aktiverad stoppknapp och minst tre sekunders faktisk inspelningstid. Produktens tomfilsfel var korrekt; paketets produktfiler ändrades inte. Den fullständiga omkörningen passerade. Det underkända kvittot finns kvar som failed-package-capture-proof.json. Enhetstesterna kördes mot källkod vars produktbyte matchar paketet; de 11 webbläsarproven kördes direkt mot den extraherade webbroten.

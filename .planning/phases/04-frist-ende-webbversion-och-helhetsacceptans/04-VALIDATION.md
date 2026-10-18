@@ -1,9 +1,9 @@
 ---
 phase: 04
 slug: 04-frist-ende-webbversion-och-helhetsacceptans
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: technically-verified-human-needed
+nyquist_compliant: true
+wave_0_complete: true
 created: 2026-10-18
 ---
 
@@ -29,3 +29,5 @@ Native export går i realtid. Femminutersgräns, längre export och 15 s uppvär
 ## Human-needed
 
 Fysisk skärm-/fönster-/områdesväljare, riktiga ljudenheter/synk, DPI, Claude/Codex-inklistrning och oprövade browserkombinationer kräver användarprov. Dokumentera dem i 04-HUMAN-UAT.md. Fas 2/3:s kvarstående prov behåller status. Ingen ny användargrind införs före det redan godkända bygget.
+
+Slutkvitto 2026-10-18: 18 enhetstester, 11 fulla browserprov på extraherat paket, manifest/start/reuse/stop samt fulla resursfönster före/efter tre cykler passerade. Ingen användaracceptans tillskrivs dessa prov. Se docs/VERIFIERING-FAS-4.md.

@@ -1,7 +1,7 @@
 # ScreenPrompt
 
 ## What This Is
-Ett personligt verktyg för Simon som fångar skärmbilder och korta skärminspelningar när han förklarar uppgifter för Claude Desktop och Codex Desktop. Windows-appen är huvudverktyget. En senare fristående webbversion ska fungera utan Windows-appen.
+Ett personligt verktyg för Simon som fångar skärmbilder och korta skärminspelningar när han förklarar uppgifter för Claude Desktop och Codex Desktop. Windows-appen är huvudverktyget. Den fristående webbversionen 0.4 fungerar utan Windows-appen, med webbläsarens angivna funktionsgränser.
 
 ## Core Value
 Granska en förklaring och kopiera korrekt prompttext och annoterade skärmbilder till AI:n utan att först spara manuellt.
@@ -38,4 +38,4 @@ Datorn har Ryzen AI 7 PRO 350, cirka 64 GB RAM, Radeon 860M och .NET SDK 10.0.40
 | Separat inspelningsprocess och FFmpeg vid behov | Frigör motor/ljudenheter efter jobb och håll förhandsvisningen till en bildruta | Implementerat i 0.2, tekniskt verifierat |
 | Programvarukodning med låg latens för inspelning på måldatorn | Media Foundations hårdvaruväg gav bildfel; programvaruvägen klarade femminutersprov | Provad standard; FFmpeg-exportens AMD-väg verifierad separat |
 
-Senast uppdaterad: 2026-10-17.
+Senast uppdaterad: 2026-10-18.

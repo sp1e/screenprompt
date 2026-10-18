@@ -104,7 +104,7 @@ try {
     await page.evaluate(()=>window.__synthetic.denial='microphone');await app.id('start-recording').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.match(/nek|fel|microphone|mikrofon/i));await assertReleased();await page.evaluate(()=>window.__synthetic.denial='');
   });
   await check('native capture with mixed synthetic audio then own-file reimport',async()=>{
-    await app.id('start-recording').click();await app.id('stop-recording').waitFor({state:'visible'});await page.waitForFunction(()=>window.__synthetic.frames>=65);await app.id('stop-recording').click();await page.waitForFunction(()=>!document.querySelector('#export-video').disabled);await assertReleased();
+    await app.id('start-recording').click();await page.waitForFunction(()=>!document.querySelector('#stop-recording').disabled);await page.waitForFunction(()=>{const [minutes,seconds]=document.querySelector('#recording-clock').textContent.split(':').map(Number);return minutes*60+seconds>=3;});await app.id('stop-recording').click();await page.waitForFunction(()=>!document.querySelector('#export-video').disabled);await assertReleased();
     const file=await app.export('native-capture.webm');const metadata=probe(file);assert.ok(metadata.streams.some(s=>s.codec_type==='audio'));assert.ok(Number(metadata.format.duration)>2);const tones=audioTones(file,[440,880]);assert.ok(tones[440]>.03&&tones[880]>.03,'Native mix lost one requested audio source');await app.import(file);return {duration:metadata.format.duration,bytes:(await readFile(file)).length,tones};
   });
   if(suite!=='capture'){

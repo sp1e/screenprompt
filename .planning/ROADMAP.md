@@ -22,4 +22,9 @@ Mål: lokal efterstopp-transkribering, valbar live/extern transkribering, svensk
 ## Phase 4: Fristående webbversion och helhetsacceptans
 Mål: webbinspelning och granskning med tydliga funktionsgränser, export utan Windowsberoende, båda teman och genomgående användarprov.
 
-Alla fyra faser ingår i kravbilden. Windows-grunden, fas 2 och fas 3:s tekniska kärna är levererade med kvarstående handprov. Full fas 3 hålls öppen för kvalitets-/tillvalsprov. Fas 4 är inte påbörjad. En färdig implementationsplan innebär inte full produktacceptans.
+Alla fyra faser ingår i kravbilden. Windows-grunden, fas 2 och fas 3:s tekniska kärna är levererade med kvarstående handprov. Full fas 3 hålls öppen för kvalitets-/tillvalsprov. Fas 4:s tekniska webbversion är levererad; full fas- och produktacceptans är human_needed. En färdig implementationsplan innebär inte full produktacceptans.
+
+- [x] 04-01: fristående capture/import, begränsad lagring och lokal statisk server.
+- [x] 04-02: granskning, videoexport, bildmarkering och promptpaket.
+- [x] 04-03: avkodade prov, resurser, extraherat paket och Impeccable-UI med dokumenterat designsystem.
+- [ ] Handprov och helhetsacceptans enligt 04-HUMAN-UAT.md; tidigare fas 2/3-prov kvarstår.
