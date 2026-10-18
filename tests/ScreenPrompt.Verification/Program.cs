@@ -20,6 +20,12 @@ internal static partial class Program
     private static int Main(string[] args)
     {
         if (args.Length > 0 && args[0] == "--producer") return Producer(args);
+        if (args.Contains("--clipboard-readiness"))
+        {
+            using var readinessSnapshot = ClipboardSnapshot.Capture(out var reason);
+            Console.WriteLine(readinessSnapshot is not null ? "Clipboard can be preserved for verification." : reason);
+            return readinessSnapshot is null ? 2 : 0;
+        }
         var output = Argument(args, "--output") ?? throw new ArgumentException("An absolute --output report path is required.");
         if (!Path.IsPathFullyQualified(output)) throw new ArgumentException("--output must be absolute.");
         Directory.CreateDirectory(Path.GetDirectoryName(output)!);
@@ -229,18 +235,22 @@ internal static partial class Program
                 if (source is not null) foreach (var format in source.GetFormats(false))
                 {
                     var value = source.GetData(format, false);
+                    // WinForms may expose CF_BITMAP through GetImage while GetData(autoConvert:false)
+                    // cannot materialize it. Clone before the temporary recovered image is disposed.
+                    using var recovered = value is null && format == DataFormats.Bitmap ? Clipboard.GetImage() : null;
+                    value ??= recovered;
                     object materialized = value switch
                     {
                         string s => s,
                         byte[] bytes => (byte[])bytes.Clone(),
                         string[] strings => (string[])strings.Clone(),
                         StringCollection collection => CopyCollection(collection),
-                        Bitmap bitmap => new Bitmap(bitmap),
+                        Bitmap bitmap => (Bitmap)bitmap.Clone(),
                         MemoryStream stream => new MemoryStream(stream.ToArray()),
                         int integer => integer,
                         long integer => integer,
                         bool boolean => boolean,
-                        _ => throw new NotSupportedException("Existing clipboard includes a format that cannot be safely snapshotted.")
+                        _ => throw new NotSupportedException($"Existing clipboard format cannot be safely snapshotted: {format} ({value?.GetType().Name ?? "unavailable"}).")
                     };
                     if (materialized is IDisposable disposable) copy.owned.Add(disposable);
                     copy.data.SetData(format, false, materialized);

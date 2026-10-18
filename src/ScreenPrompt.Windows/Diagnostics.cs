@@ -119,7 +119,22 @@ public static class Diagnostics
     private static void Pump(Task task) => Pump(Wait(task));
     private static async Task<bool> Wait(Task task) { await task; return true; }
 
-    public static void RunTranscriptionProof(string speech, string report) => Pump(ExerciseTranscriptionAsync(speech, report));
+    public static void RunTranscriptionProof(string speech, string report)
+    {
+        // Keep one real STA message loop across all show/close cycles. DoEvents can
+        // retire its temporary WinForms marshaling window between asynchronous cycles.
+        using var dispatcher = new Control(); _ = dispatcher.Handle;
+        using var context = new ApplicationContext();
+        Exception? failure = null;
+        dispatcher.BeginInvoke(new Action(async () =>
+        {
+            try { await ExerciseTranscriptionAsync(speech, report); }
+            catch (Exception error) { failure = error; }
+            finally { context.ExitThread(); }
+        }));
+        Application.Run(context);
+        if (failure is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+    }
 
     public static async Task ExerciseTranscriptionAsync(string speech, string report)
     {

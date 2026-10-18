@@ -20,7 +20,7 @@ public sealed class PromptReviewForm : Form
     private readonly ComboBox language = Choice("language", "Språk för transkribering", ["Automatiskt språk", "Svenska", "English"]);
     private readonly ComboBox provider = Choice("provider", "Transkriberingstjänst", ["Lokalt på datorn", "Extern tjänst"]);
     private readonly ComboBox theme = Choice("theme", "Ljust eller mörkt tema", ["Systemtema", "Ljust tema", "Mörkt tema"]);
-    private readonly CheckBox consent = new() { Name = "externalConsent", Text = "Jag godkänner att valda ljudkällor skickas till min konfigurerade tjänst för detta jobb.", AutoSize = true, MaximumSize = new(1000, 0), Enabled = false };
+    private readonly CheckBox consent = new ReadableDisabledCheckBox() { Name = "externalConsent", Text = "Jag godkänner att valda ljudkällor skickas till min konfigurerade tjänst för detta jobb.", AutoSize = true, MaximumSize = new(1000, 0), Enabled = false };
     private readonly Label sources = new() { Name = "audioSources", AutoSize = true, Dock = DockStyle.Fill, MaximumSize = new(1100, 0), Padding = new(0, 4, 0, 4) };
     private readonly Label modelStatus = new() { Name = "modelStatus", AutoSize = true, Padding = new(4, 6, 4, 0) };
     private readonly Label status = new() { Name = "jobStatus", AutoSize = true, Dock = DockStyle.Fill, Padding = new(4), AccessibleName = "Jobbstatus" };
@@ -415,5 +415,22 @@ public sealed class PromptReviewForm : Form
     private sealed record ImageChoice(string Path)
     {
         public override string ToString() => System.IO.Path.GetFileName(Path);
+    }
+    private sealed class ReadableDisabledCheckBox : CheckBox
+    {
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (Enabled) return;
+            // Native disabled text ignores ForeColor and can become black on a dark
+            // surface. Preserve the disabled glyph/semantics, repaint the explanation.
+            var glyph = CheckBoxRenderer.GetGlyphSize(e.Graphics, System.Windows.Forms.VisualStyles.CheckBoxState.UncheckedDisabled);
+            var left = glyph.Width + (int)Math.Round(5 * DeviceDpi / 96d);
+            var textArea = new Rectangle(left, 0, Math.Max(0, ClientSize.Width - left), ClientSize.Height);
+            using var brush = new SolidBrush(BackColor);
+            e.Graphics.FillRectangle(brush, textArea);
+            TextRenderer.DrawText(e.Graphics, Text, Font, textArea, ForeColor, BackColor,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
+        }
     }
 }

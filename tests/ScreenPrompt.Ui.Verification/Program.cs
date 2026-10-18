@@ -47,7 +47,10 @@ internal static class Program
             Native.SetWindowLongPtr(handle, -20, new(style | 0x08000000L | 0x00000080L));
             Require((Native.GetWindowLongPtr(handle, -20).ToInt64() & 0x08000000L) != 0, "WS_EX_NOACTIVATE kunde inte aktiveras.");
             review.MarkSaved(Path.Combine(testRoot, "already-saved.screenprompt"));
+            // Suppress activation only while showing the test window. Exercise the real close path.
+            diagnostic.SetValue(review, true);
             review.Show();
+            diagnostic.SetValue(review, false);
             // Request close before pumping messages: OnShown's 220 ms preview timer
             // is stopped by the real close flow before any media child can start.
             reject = (_, e) => { if (!e.Cancel) e.Cancel = true; };
@@ -57,7 +60,7 @@ internal static class Program
             Record("Application exit respects a cancelled final FormClosing pass", !rejected.GetAwaiter().GetResult());
             Record("Cancelled review stays alive", !review.IsDisposed && review.Visible);
             Record("Cancelled close preserves the active work-session lease", IsLocked(leasePath));
-            Record("Hidden verification does not activate its form", Native.GetForegroundWindow() == foregroundBefore);
+            Record("Hidden verification does not activate its form", !OwnForeground());
 
             review.FormClosing -= reject; reject = null;
             var accepted = RequestClose(review);
@@ -66,7 +69,7 @@ internal static class Program
             PumpUntil(() => review.IsDisposed, TimeSpan.FromSeconds(3));
             Record("Accepted exit disposes the review", review.IsDisposed);
             Record("Accepted exit releases the work-session lease", !IsLocked(leasePath));
-            Record("Accepted exit keeps the user's foreground window", Native.GetForegroundWindow() == foregroundBefore);
+            Record("Accepted exit does not activate a verification window", !OwnForeground());
             Record("No review windows remain in the verification process", !Application.OpenForms.OfType<VideoReviewForm>().Any());
         }
         catch (Exception error)
@@ -89,7 +92,7 @@ internal static class Program
             TimestampUtc = DateTimeOffset.UtcNow,
             ProductAssemblyPath = typeof(VideoReviewForm).Assembly.Location,
             ProductAssemblySha256 = Convert.ToHexString(SHA256.HashData(subject)),
-            Method = "STA WinForms close-flow test with opacity-zero offscreen WS_EX_NOACTIVATE/TOOLWINDOW review. DiagnosticMode false, MarkSaved avoids prompts. No clipboard, capture, playback, or user media access. Close requested before the preview timer can fire.",
+            Method = "STA WinForms close-flow test with opacity-zero offscreen WS_EX_NOACTIVATE/TOOLWINDOW review. DiagnosticMode true only for nonactivating Show, false for both actual close requests. MarkSaved avoids prompts. Foreground assertions reject this verification process and allow the user to change applications. No clipboard, capture, playback, or user media access. Close requested before preview timer fires.",
             Passed = checks.Count(c => c.Passed), Failed = checks.Count(c => !c.Passed), Checks = checks,
         };
         File.WriteAllText(report, JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true }));
@@ -103,6 +106,11 @@ internal static class Program
         var method = typeof(VideoReviewForm).GetMethod("CloseForApplicationExitAsync", BindingFlags.Instance | BindingFlags.NonPublic)
             ?? throw new InvalidOperationException("CloseForApplicationExitAsync saknas.");
         return (Task<bool>)(method.Invoke(review, null) ?? throw new InvalidOperationException("Stängflödet returnerade ingen uppgift."));
+    }
+    private static bool OwnForeground()
+    {
+        Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out var processId);
+        return processId == Environment.ProcessId;
     }
     private static void PumpUntil(Task task, TimeSpan timeout) => PumpUntil(() => task.IsCompleted, timeout);
     private static void PumpUntil(Func<bool> finished, TimeSpan timeout)
@@ -131,6 +139,7 @@ internal static class Program
     private static class Native
     {
         [DllImport("user32.dll")] internal static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] internal static extern uint GetWindowThreadProcessId(IntPtr window, out int processId);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] internal static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
         [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] internal static extern IntPtr SetWindowLongPtr(IntPtr window, int index, IntPtr value);
     }

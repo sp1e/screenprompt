@@ -1,4 +1,4 @@
-param([string]$ApplicationDirectory = 'artifacts\candidate-0.3\win-x64')
+param([string]$ApplicationDirectory = 'artifacts\candidate-0.3\win-x64', [string]$Only, [switch]$Summarize)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Support.ps1')
 $projectRoot = Split-Path -Parent $PSScriptRoot
@@ -13,6 +13,8 @@ $model = Join-Path $pins.modelDirectory $pins.modelName
 Push-Location -LiteralPath $projectRoot
 try {
     foreach ($suite in @('ScreenPrompt.Verification','ScreenPrompt.Media.Verification','ScreenPrompt.Capture.Verification','ScreenPrompt.Ui.Verification','ScreenPrompt.Transcription.Verification','ScreenPrompt.Prompt.Ui.Verification')) {
+        if ($Summarize) { continue }
+        if ($Only -and $suite -ne $Only) { continue }
         $arguments = @('build',('tests/' + $suite + '/' + $suite + '.csproj'),'-c','Release','-r','win-x64','--nologo')
         $platformFolder = 'bin\Release'
         if ($suite -eq 'ScreenPrompt.Capture.Verification') { $arguments += '-p:Platform=x64'; $platformFolder = 'bin\x64\Release' }
@@ -38,6 +40,7 @@ try {
         }
         if ($LASTEXITCODE -ne 0) { throw "Verification failed: $suite" }
     }
+    if ($Only) { return }
     $core = Get-Content -Encoding UTF8 (Join-Path $reports 'core.json') -Raw | ConvertFrom-Json
     $media = Get-Content -Encoding UTF8 (Join-Path $reports 'media.json') -Raw | ConvertFrom-Json
     $capture = Get-Content -Encoding UTF8 (Join-Path $reports 'capture.json') -Raw | ConvertFrom-Json

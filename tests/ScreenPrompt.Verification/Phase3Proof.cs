@@ -284,11 +284,12 @@ internal static partial class Program
         var ownPcm = Path.Combine(directory, "microphone.wav");
         WriteGrowingWave(ownPcm, 0); // The capture writer has a fixed 44-byte header, unlike FFmpeg's LIST chunks.
         using (var append = new FileStream(ownPcm, FileMode.Append, FileAccess.Write, FileShare.ReadWrite)) append.Write(sourcePcm.Data);
-        var preflight = Path.Combine(directory, "preflight.wav");
+        var liveRoot = Path.Combine(directory, "live-preview"); Directory.CreateDirectory(liveRoot);
+        var preflight = Path.Combine(liveRoot, "microphone-" + Guid.NewGuid().ToString("N") + ".wav");
         WaitPhase3(SnapshotLive(ownPcm, preflight, 0, 20, CancellationToken.None));
         var input = WaitPhase3(new MediaEngine().PrepareTranscriptionAudioAsync(new VideoProject { SourcePath = preflight,
             DurationSeconds = 20, Width = 1, Height = 1, AudioTracks = [new("microphone", preflight)], TranscribeMicrophone = true,
-            TranscribeSystemAudio = false }, Path.Combine(directory, "preflight-mono.wav")));
+            TranscribeSystemAudio = false }, Path.Combine(liveRoot, "mono-" + Guid.NewGuid().ToString("N") + ".wav")));
         var configured = TranscriptionServices.Runtime;
         _ = WaitPhase3(new WhisperTranscriber(configured.ExecutablePath, configured.ModelPath).TranscribeAsync(input, "auto"));
         File.Delete(preflight); File.Delete(input.Path);
@@ -298,6 +299,7 @@ internal static partial class Program
         void Status(string message)
         {
             messages.Add(message);
+            Console.WriteLine("Synthetic live proof: " + message);
             if (message.StartsWith("Preliminär lokal livetext", StringComparison.Ordinal))
             {
                 if (elapsed == 20) elapsed = 80;
@@ -308,6 +310,7 @@ internal static partial class Program
         var type = typeof(VideoReviewForm).Assembly.GetType("ScreenPrompt.LiveTranscriptionSession")!;
         var session = (IAsyncDisposable)Activator.CreateInstance(type, [directory, true, false, "auto", (Func<double>)(() => elapsed), (Action<string>)Status, CancellationToken.None])!;
         try { WaitPhase3(finished.Task.WaitAsync(TimeSpan.FromSeconds(70))); }
+        catch (Exception error) { throw new InvalidOperationException("Live proof messages: " + string.Join(" | ", messages), error); }
         finally { WaitPhase3(session.DisposeAsync().AsTask()); }
         Require(messages.Any(text => text.Contains("0–20 s:", StringComparison.Ordinal) && text.Contains("transcript", StringComparison.OrdinalIgnoreCase)), "First actual live chunk did not produce synthetic speech");
         Require(messages.Any(text => text.Contains("60–80 s:", StringComparison.Ordinal) && text.Contains("hoppades över", StringComparison.Ordinal)), "Live preview queued old chunks instead of skipping with a notice");
