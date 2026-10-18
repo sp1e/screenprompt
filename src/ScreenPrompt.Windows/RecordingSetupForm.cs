@@ -18,15 +18,24 @@ public sealed class RecordingSetupForm : Form
     private readonly CheckBox system = new() { Text = "Datorljud", Checked = true, AutoSize = true };
     private readonly CheckBox transcribeMic = new() { Text = "Mikrofon som underlag för transkribering", Checked = true, AutoSize = true };
     private readonly CheckBox transcribeSystem = new() { Text = "Datorljud som underlag för transkribering", Checked = true, AutoSize = true };
+    private readonly CheckBox afterStop = new() { Text = "Transkribera lokalt efter stopp", Checked = true, AutoSize = true };
+    private readonly CheckBox live = new() { Text = "Lokal livetext under inspelning (tillval, använder mer CPU)", AutoSize = true };
+    private readonly ComboBox speechLanguage = Choice("Språk för transkribering", 300);
     private readonly Label feedback = new() { AutoSize = true, MaximumSize = new(580, 0), Margin = new(0, 10, 0, 10) };
     private CaptureTarget? area;
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public CaptureRequest Request { get; private set; } = new();
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool LiveTranscription => live.Checked;
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool TranscribeAfterStop => afterStop.Checked;
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public string TranscriptionLanguage => speechLanguage.SelectedIndex switch { 1 => "sv", 2 => "en", _ => "auto" };
 
     public RecordingSetupForm(CatalogResult catalog)
     {
         this.catalog = catalog;
-        Text = "Spela in · ScreenPrompt"; ClientSize = new(660, 620); MinimumSize = new(620, 580);
+        Text = "Spela in · ScreenPrompt"; ClientSize = new(660, 740); MinimumSize = new(620, 580);
         StartPosition = FormStartPosition.CenterParent;
         var body = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new(24) };
         kind.Items.AddRange(["Område på en skärm", "Ett fönster", "En skärm"]); kind.SelectedIndex = 0;
@@ -37,7 +46,12 @@ public sealed class RecordingSetupForm : Form
         body.Controls.Add(choose); body.Controls.Add(quality);
         body.Controls.Add(mic); body.Controls.Add(micDevice); body.Controls.Add(system); body.Controls.Add(systemDevice);
         body.Controls.Add(transcribeMic); body.Controls.Add(transcribeSystem);
-        body.Controls.Add(new Label { Text = "Källvalet sparas. Själva transkriberingen kommer i nästa fas.\nMaxlängd 5 minuter. Du granskar videon efter stopp.", AutoSize = true, Margin = new(0, 10, 0, 8) });
+        speechLanguage.Items.AddRange(["Identifiera språk", "Svenska", "Engelska"]); speechLanguage.SelectedIndex = 0;
+        body.Controls.Add(speechLanguage); body.Controls.Add(afterStop);
+        live.Enabled = TranscriptionServices.Runtime.IsInstalled;
+        live.CheckedChanged += (_, _) => { if (live.Checked) afterStop.Checked = true; afterStop.Enabled = !live.Checked; };
+        body.Controls.Add(live);
+        body.Controls.Add(new Label { Text = "Livetext visar preliminära ljudbitar. Efter stopp transkriberas hela ditt valda underlag.\nSaknas modellen kan du installera den i promptgranskningen. Maxlängd 5 minuter.", AutoSize = true, MaximumSize = new(590, 0), Margin = new(0, 10, 0, 8) });
         body.Controls.Add(feedback);
         var buttons = new FlowLayoutPanel { AutoSize = true };
         var start = new Button { Text = "Starta inspelning", AutoSize = true, Padding = new(12, 8, 12, 8) };

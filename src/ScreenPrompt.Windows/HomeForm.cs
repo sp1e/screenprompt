@@ -61,7 +61,7 @@ public sealed class HomeForm : Form
         };
         body.Controls.Add(startup);
         body.Controls.Add(feedback);
-        body.Controls.Add(Paragraph("Windows 0.2 · Spela in, rita, ta bilder och redigera videon efter stopp. Ctrl+Alt+Shift+R startar eller stoppar. Transkribering och promptförslag kommer i nästa fas."));
+        body.Controls.Add(Paragraph("Windows 0.3 · Spela in och redigera, transkribera lokalt efter stopp och granska en separat prompt med dina valda bilder. Ctrl+Alt+Shift+R startar eller stoppar. Öppna Transkript och prompt i videogranskningen."));
         body.Controls.Add(Paragraph("Stäng fönstret för att fortsätta i bakgrunden. Avsluta programmet via ikonen vid klockan."));
         Controls.Add(body);
         body.SizeChanged += (_, _) =>

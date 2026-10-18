@@ -1,11 +1,11 @@
-param([string]$ApplicationDirectory = 'artifacts\release\win-x64')
+param([string]$ApplicationDirectory = 'artifacts\release\win-x64', [string]$Version = '0.3.0')
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Support.ps1')
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $releaseRoot = [IO.Path]::GetFullPath((Join-Path $projectRoot $ApplicationDirectory)).TrimEnd([char[]]'\/')
 $destinationRoot = Join-Path $projectRoot 'artifacts\packages'
 New-Item -ItemType Directory -Path $destinationRoot -Force | Out-Null
-$archive = Join-Path $destinationRoot 'ScreenPrompt-0.2.0-win-x64.zip'
+$archive = Join-Path $destinationRoot ('ScreenPrompt-' + $Version + '-win-x64.zip')
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 Add-Type -AssemblyName System.IO.Compression
 if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive }
@@ -38,9 +38,10 @@ try {
 $sourceCommit = & git -C $projectRoot rev-parse HEAD
 if ($LASTEXITCODE -ne 0) { throw 'Unable to resolve source commit.' }
 $manifest = [ordered]@{
-    version='0.2.0'; packagedAtUtc=[DateTime]::UtcNow.ToString('O'); sourceCommit=$sourceCommit
+    version=$Version; packagedAtUtc=[DateTime]::UtcNow.ToString('O'); sourceCommit=$sourceCommit
+    sourceDirty=([bool](& git -C $projectRoot status --porcelain))
     platform='Windows x64'; requiredRuntime='.NET 10 Windows Desktop Runtime'; selfContained=$false
     archive=$archive; archiveSha256=(Get-ScreenPromptSha256 $archive); archiveEntriesVerified=$true; files=@($files)
 }
-$manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $destinationRoot 'manifest.json') -Encoding UTF8
+$manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $destinationRoot ('manifest-' + $Version + '.json')) -Encoding UTF8
 [pscustomobject]$manifest | Select-Object version,sourceCommit,archive,archiveSha256 | ConvertTo-Json

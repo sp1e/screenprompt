@@ -30,8 +30,12 @@ public sealed class TrayContext : ApplicationContext
     private CancellationTokenSource? startingLifetime;
     private readonly HashSet<Task> imports = [];
     private bool importing;
+    private LiveTranscriptionSession? liveTranscription;
+    private bool recordingLiveTranscription;
+    private bool transcribeAfterStop = true;
+    private string transcriptionLanguage = "auto";
 
-    public TrayContext(bool showHome, bool exerciseEditor, string? exerciseReport, bool exerciseOnce = false, bool exerciseWorkflow = false)
+    public TrayContext(bool showHome, bool exerciseEditor, string? exerciseReport, bool exerciseOnce = false, bool exerciseWorkflow = false, bool exerciseTranscription = false, string? speechSource = null)
     {
         _ = dispatcher.Handle;
         hotkey = new();
@@ -64,6 +68,15 @@ public sealed class TrayContext : ApplicationContext
         try { WorkSession.Cleanup(Path.Combine(AppPaths.Root, "work"), TimeSpan.FromDays(7), 5L * 1024 * 1024 * 1024); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* An active job or unavailable cache must not prevent startup. */ }
         if (showHome) ShowHome();
+        if (exerciseTranscription && exerciseReport is not null && speechSource is not null)
+        {
+            dispatcher.BeginInvoke(new Action(async () =>
+            {
+                try { await Diagnostics.ExerciseTranscriptionAsync(speechSource, exerciseReport); }
+                catch (Exception e) { Diagnostics.WriteJson(exerciseReport, new { failed = true, errorType = e.GetType().Name }); ExitThread(); }
+                if (exerciseOnce) ExitThread();
+            }));
+        }
         if (exerciseWorkflow && exerciseReport is not null)
         {
             dispatcher.BeginInvoke(new Action(async () =>
@@ -185,6 +198,9 @@ public sealed class TrayContext : ApplicationContext
             using var setup = new RecordingSetupForm(catalog);
             if (setup.ShowDialog(home) != DialogResult.OK) return;
             request = setup.Request;
+            recordingLiveTranscription = setup.LiveTranscription;
+            transcribeAfterStop = setup.TranscribeAfterStop;
+            transcriptionLanguage = setup.TranscriptionLanguage;
             // Release heavy UI and hide it before collecting a display/area.
             home?.Hide();
             work = new WorkSession(Path.Combine(AppPaths.Root, "work"));
@@ -217,6 +233,11 @@ public sealed class TrayContext : ApplicationContext
             };
             recordingBar.SnapshotRequested += () => _ = TakeRecordingSnapshotAsync();
             recordingBar.Show();
+            if (recordingLiveTranscription)
+                liveTranscription = new LiveTranscriptionSession(work.DirectoryPath,
+                    request.Microphone && request.TranscribeMicrophone, request.SystemAudio && request.TranscribeSystemAudio,
+                    transcriptionLanguage, () => recording?.ElapsedSeconds ?? 0,
+                    text => { if (!disposed && recordingBar is { IsDisposed: false }) recordingBar.ShowLiveText(text); }, lifetime.Token);
             if (!recordHotkey.Registered) MessageBox.Show(recordingBar, "Inspelningens kortkommando är upptaget. Använd Stoppa och granska i inspelningspanelen.", "ScreenPrompt");
             _ = ObserveCompletionAsync(recording);
         }
@@ -275,6 +296,7 @@ public sealed class TrayContext : ApplicationContext
         VideoProject? project = null;
         try
         {
+            await StopLiveTranscriptionAsync();
             CaptureResult result;
             if (discard)
             {
@@ -291,6 +313,7 @@ public sealed class TrayContext : ApplicationContext
                 IncludeMicrophone = request?.Microphone ?? false, IncludeSystemAudio = request?.SystemAudio ?? false,
                 Bookmarks = bookmarks.Where(t => t >= 0 && t < info.DurationSeconds).ToList(), SelectedImagePaths = selectedImages,
                 Overlays = ink?.Seal(info.DurationSeconds, new(info.Width, info.Height)) ?? [],
+                Prompt = new() { AutoTranscribe = transcribeAfterStop, Language = transcriptionLanguage, LiveTranscription = recordingLiveTranscription },
             };
             reviewWork = work; work = null;
         }
@@ -298,18 +321,28 @@ public sealed class TrayContext : ApplicationContext
         finally
         {
             await ReleaseCaptureAsync(); stoppingRecording = false;
-            if (project is not null && reviewWork is not null) new VideoReviewForm(project, reviewWork).Show();
+            if (project is not null && reviewWork is not null)
+            {
+                var review = new VideoReviewForm(project, reviewWork); review.Show();
+                if (!exitAfterStop) review.OpenPrompt(transcribeAfterStop);
+            }
             else { reviewWork?.Dispose(); home?.Show(); }
             if (exitAfterStop) ExitThread();
         }
     }
     private async Task ReleaseCaptureAsync()
     {
+        await StopLiveTranscriptionAsync();
         recordingBar?.Finalizing(); recordingBar?.Close(); recordingBar?.Dispose(); recordingBar = null;
         ink?.Close(); ink?.Dispose(); ink = null;
         var client = recording; recording = null;
         if (client is not null) await client.DisposeAsync();
         work?.Dispose(); work = null; request = null;
+    }
+    private async Task StopLiveTranscriptionAsync()
+    {
+        var live = liveTranscription; liveTranscription = null;
+        if (live is not null) await live.DisposeAsync();
     }
     private static bool IsCaptureFailure(Exception e) => e is IOException or UnauthorizedAccessException or InvalidOperationException
         or System.ComponentModel.Win32Exception or ArgumentException or TimeoutException or OperationCanceledException or System.Text.Json.JsonException

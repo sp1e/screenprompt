@@ -1,10 +1,13 @@
 <Solution>
   <Project Path="src/ScreenPrompt.Windows/ScreenPrompt.Windows.csproj" />
   <Project Path="src/ScreenPrompt.Media/ScreenPrompt.Media.csproj" />
+  <Project Path="src/ScreenPrompt.Transcription/ScreenPrompt.Transcription.csproj" />
   <Project Path="src/ScreenPrompt.CaptureContract/ScreenPrompt.CaptureContract.csproj" />
   <Project Path="src/ScreenPrompt.CaptureWorker/ScreenPrompt.CaptureWorker.csproj" />
   <Project Path="tests/ScreenPrompt.Verification/ScreenPrompt.Verification.csproj" />
   <Project Path="tests/ScreenPrompt.Media.Verification/ScreenPrompt.Media.Verification.csproj" />
   <Project Path="tests/ScreenPrompt.Capture.Verification/ScreenPrompt.Capture.Verification.csproj" />
   <Project Path="tests/ScreenPrompt.Ui.Verification/ScreenPrompt.Ui.Verification.csproj" />
+  <Project Path="tests/ScreenPrompt.Transcription.Verification/ScreenPrompt.Transcription.Verification.csproj" />
+  <Project Path="tests/ScreenPrompt.Prompt.Ui.Verification/ScreenPrompt.Prompt.Ui.Verification.csproj" />
 </Solution>

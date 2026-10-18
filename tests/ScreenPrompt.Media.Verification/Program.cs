@@ -7,7 +7,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using ScreenPrompt.Media;
 
-internal static class Program
+internal static partial class Program
 {
     private sealed record Check(string Name, string Status, string Detail);
     private static readonly List<Check> Checks = [];
@@ -234,6 +234,7 @@ internal static class Program
             Require(!Directory.Exists(stale) && Directory.Exists(next.DirectoryPath), "New session did not clean expired inactive work");
             return Task.CompletedTask;
         });
+        await RunTranscriptionProofs();
         await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new { timestampUtc = DateTimeOffset.UtcNow, source = "Generated color segments, PNG layers and PCM sine waves only; no user audio or screen capture", mediaAssemblySha256 = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(typeof(MediaEngine).Assembly.Location))), checks = Checks, fixtureDirectory = root }, new JsonSerializerOptions { WriteIndented = true }));
         foreach (var result in Checks) Console.WriteLine($"{result.Status}: {result.Name} {result.Detail}");
         return Checks.Any(c => c.Status != "passed") ? 1 : 0;

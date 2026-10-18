@@ -7,6 +7,7 @@ public sealed class RecordingBarForm : Form
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 250 };
     private readonly Label status = new() { AutoSize = true, Margin = new(6, 8, 6, 6) };
     private readonly Label notice = new() { AutoSize = true, Margin = new(6, 4, 6, 4) };
+    private readonly Label liveText = new() { AutoSize = true, MaximumSize = new(620, 90), Margin = new(6, 4, 6, 4), Visible = false, AccessibleName = "Preliminär lokal livetext" };
     private readonly Button stop;
     private readonly Button snapshot;
     private readonly CheckBox draw;
@@ -24,6 +25,7 @@ public sealed class RecordingBarForm : Form
         var body = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new(8) };
         body.Controls.Add(status);
         body.Controls.Add(notice);
+        body.Controls.Add(liveText);
         var actions = new FlowLayoutPanel { AutoSize = true };
         stop = new Button { Text = "Stoppa och granska", AutoSize = true };
         snapshot = new Button { Text = "Ta bild", AutoSize = true };
@@ -69,5 +71,6 @@ public sealed class RecordingBarForm : Form
         status.Text = "Färdigställer inspelningen…";
     }
     public void ShowNotice(string text) => notice.Text = text;
+    public void ShowLiveText(string text) { liveText.Visible = true; liveText.Text = text; }
     protected override void Dispose(bool disposing) { if (disposing) timer.Dispose(); base.Dispose(disposing); }
 }

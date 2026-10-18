@@ -35,8 +35,8 @@ public sealed class VideoReviewForm : Form
     private readonly ListBox bookmarks = new() { Height = 80, Dock = DockStyle.Top, AccessibleName = "Manuellt markerade bilder under inspelningen" };
     private readonly CheckBox microphone = new() { Text = "Mikrofon i videoexporten", AutoSize = true };
     private readonly CheckBox systemAudio = new() { Text = "Datorljud i videoexporten", AutoSize = true };
-    private readonly CheckBox transcribeMicrophone = new() { Text = "Mikrofon till senare transkribering", AutoSize = true };
-    private readonly CheckBox transcribeSystem = new() { Text = "Datorljud till senare transkribering", AutoSize = true };
+    private readonly CheckBox transcribeMicrophone = new() { Text = "Mikrofon till transkribering", AutoSize = true };
+    private readonly CheckBox transcribeSystem = new() { Text = "Datorljud till transkribering", AutoSize = true };
     private readonly ComboBox themes = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 125, AccessibleName = "Ljust eller mörkt tema" };
     private readonly Label timing = new() { AutoSize = true, Padding = new(8, 6, 8, 2) };
     private readonly Label rectangleStatus = new() { AutoSize = true, MaximumSize = new(340, 0), Text = "Dra i videobilden eller ange rektangelns pixlar." };
@@ -57,6 +57,8 @@ public sealed class VideoReviewForm : Form
     private string? savedProjectPath;
     private TaskCompletionSource<bool>? applicationExit;
     private string encoderNotice = "";
+    private PromptReviewForm? promptReview;
+    private int changeVersion;
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal bool DiagnosticMode { get; set; }
@@ -84,6 +86,7 @@ public sealed class VideoReviewForm : Form
         toolbar.Controls.Add(ActionButton("Spela upp redigerad video", () => StartOperationAsync("Förbereder uppspelning…", PlayVideoAsync)));
         toolbar.Controls.Add(ActionButton("Bildruta till bildeditor", () => StartOperationAsync("Hämtar markerad bildruta…", OpenFrameAsync)));
         toolbar.Controls.Add(ActionButton("Spara projekt…", SaveProjectAsync));
+        toolbar.Controls.Add(ActionButton("Transkript och prompt…", () => { OpenPrompt(); return Task.CompletedTask; }));
         toolbar.Controls.Add(ActionButton("Ångra", () => { Undo(); return Task.CompletedTask; }));
         toolbar.Controls.Add(ActionButton("Gör om", () => { Redo(); return Task.CompletedTask; }));
         cancelOperation.Click += (_, _) => operationCancellation?.Cancel();
@@ -132,7 +135,7 @@ public sealed class VideoReviewForm : Form
         Add(microphone); Add(systemAudio);
         Add(new Label { AutoSize = true, MaximumSize = new(335, 0), Text = "Separata ljudval kräver inspelade källfiler. Grundmixen följer inspelningens ljudreglage." });
         Add(transcribeMicrophone); Add(transcribeSystem);
-        Add(new Label { AutoSize = true, MaximumSize = new(335, 0), Text = "Transkriberingsvalen sparas för fas 3. Ingen transkribering körs här." });
+        Add(new Label { AutoSize = true, MaximumSize = new(335, 0), Text = "Öppna Transkript och prompt för lokal transkribering av valda källor och klipp. Ett befintligt transkript uppdateras först när du kör ett nytt jobb." });
         Add(Heading("Bilder markerade under inspelningen"));
         Add(bookmarks);
         Add(InlineButton("Öppna markerad bild i bildeditorn", () =>
@@ -311,7 +314,8 @@ public sealed class VideoReviewForm : Form
             }
             await media.ExtractFrameAsync(project, seconds, path, cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
-            using var file = new Bitmap(path);
+            using var stream = File.OpenRead(path);
+            using var file = new Bitmap(stream);
             var bitmap = new Bitmap(file);
             if (disposed || closing || cancellation.IsCancellationRequested) { bitmap.Dispose(); return; }
             preview.SetImage(bitmap);
@@ -337,11 +341,14 @@ public sealed class VideoReviewForm : Form
     {
         if (busy || syncing || closing) return;
         var previous = JsonSerializer.Serialize(project);
+        var workspace = project.Prompt;
+        var images = project.SelectedImagePaths;
         edit();
         try { _ = Timeline.KeepRanges(project); }
         catch (ArgumentException)
         {
             project = JsonSerializer.Deserialize<VideoProject>(previous)!;
+            project.Prompt = workspace; project.SelectedImagePaths = images;
             SyncControls();
             ShowError("Redigeringen lämnar inget giltigt videoavsnitt. Behåll minst en del och kontrollera tiderna.");
             return;
@@ -353,7 +360,7 @@ public sealed class VideoReviewForm : Form
             undo.Clear(); foreach (var snapshot in recent) undo.Push(snapshot);
         }
         redo.Clear();
-        dirty = true;
+        MarkDirty();
         SyncControls();
         QueuePreview();
     }
@@ -362,18 +369,20 @@ public sealed class VideoReviewForm : Form
         if (busy || undo.Count == 0) return;
         redo.Push(JsonSerializer.Serialize(project));
         var selectedImages = project.SelectedImagePaths;
+        var workspace = project.Prompt;
         project = JsonSerializer.Deserialize<VideoProject>(undo.Pop()) ?? throw new InvalidOperationException("Projektet kunde inte återställas.");
-        project.SelectedImagePaths = selectedImages;
-        dirty = true; SyncControls(); QueuePreview();
+        project.SelectedImagePaths = selectedImages; project.Prompt = workspace;
+        MarkDirty(); SyncControls(); QueuePreview();
     }
     private void Redo()
     {
         if (busy || redo.Count == 0) return;
         undo.Push(JsonSerializer.Serialize(project));
         var selectedImages = project.SelectedImagePaths;
+        var workspace = project.Prompt;
         project = JsonSerializer.Deserialize<VideoProject>(redo.Pop()) ?? throw new InvalidOperationException("Projektet kunde inte återställas.");
-        project.SelectedImagePaths = selectedImages;
-        dirty = true; SyncControls(); QueuePreview();
+        project.SelectedImagePaths = selectedImages; project.Prompt = workspace;
+        MarkDirty(); SyncControls(); QueuePreview();
     }
     private bool ValidRange(out double start, out double end)
     {
@@ -484,12 +493,14 @@ public sealed class VideoReviewForm : Form
         {
             await media.ExtractFrameAsync(project, (double)current.Value, path, token);
             token.ThrowIfCancellationRequested();
-            using var file = new Bitmap(path);
+            using var stream = File.OpenRead(path);
+            using var file = new Bitmap(stream);
             var document = new AnnotationDocument(new Bitmap(file));
             var editor = new EditorForm(document);
             var frame = new FrameEditorSession(editor, document, path);
             frameEditors.Add(frame);
-            project.SelectedImagePaths.Add(path); dirty = true; retained = true;
+            project.SelectedImagePaths.Add(path); MarkDirty(); retained = true;
+            promptReview?.RefreshImages();
             editor.FormClosing += (_, e) =>
             {
                 if (e.Cancel) return;
@@ -547,9 +558,10 @@ public sealed class VideoReviewForm : Form
     {
         foreach (var frame in frameEditors.ToArray())
             if (!frame.Editor.IsDisposed) PersistFrameEditor(frame);
+        var savedVersion = changeVersion;
         await ProjectStore.SaveAsync(project, path, token);
         token.ThrowIfCancellationRequested();
-        savedProjectPath = path; dirty = false; SyncControls();
+        savedProjectPath = path; dirty = changeVersion != savedVersion; SyncControls();
         SetMessage("Projektet är sparat med originalmaterial och redigeringar. Exportera video när du vill dela enbart slutresultatet.");
     }
     private void PersistFrameEditor(FrameEditorSession frame)
@@ -559,8 +571,29 @@ public sealed class VideoReviewForm : Form
         rendered.Save(flattenedPath, System.Drawing.Imaging.ImageFormat.Png);
         var index = project.SelectedImagePaths.IndexOf(frame.Path);
         if (index >= 0) project.SelectedImagePaths[index] = flattenedPath;
+        var promptIndex = project.Prompt.SelectedImagePaths.IndexOf(frame.Path);
+        if (promptIndex >= 0) project.Prompt.SelectedImagePaths[promptIndex] = flattenedPath;
         frame.Path = flattenedPath;
-        dirty = true; SyncControls();
+        MarkDirty(); SyncControls(); promptReview?.RefreshImages();
+    }
+
+    private void MarkDirty() { dirty = true; changeVersion++; }
+
+    public void OpenPrompt(bool transcribeAfterStop = false)
+    {
+        if (closing || disposed || busy) return;
+        foreach (var frame in frameEditors.ToArray())
+            if (!frame.Editor.IsDisposed) PersistFrameEditor(frame);
+        if (promptReview is null || promptReview.IsDisposed)
+        {
+            promptReview = new PromptReviewForm(() => project, session.DirectoryPath) { DiagnosticMode = DiagnosticMode };
+            promptReview.Changed += (_, _) => { MarkDirty(); SyncControls(); };
+            promptReview.FormClosed += (_, _) => promptReview = null;
+            promptReview.Show(this);
+        }
+        else { promptReview.RefreshImages(); promptReview.Show(); promptReview.Activate(); }
+        if (transcribeAfterStop && !DiagnosticMode && project.Prompt.AutoTranscribe && project.AudioTracks.Count > 0)
+            _ = promptReview.StartDefaultTranscriptionAsync();
     }
     public void MarkSaved(string path) { savedProjectPath = path; dirty = false; SyncControls(); }
     internal Task<bool> CloseForApplicationExitAsync()
@@ -618,7 +651,7 @@ public sealed class VideoReviewForm : Form
     }
     protected override async void OnFormClosing(FormClosingEventArgs e)
     {
-        if (allowClose || DiagnosticMode)
+        if (allowClose || (DiagnosticMode && promptReview is null))
         {
             base.OnFormClosing(e);
             if (e.Cancel) { allowClose = false; closing = false; RejectApplicationExit(); }
@@ -631,8 +664,9 @@ public sealed class VideoReviewForm : Form
         seekDelay.Stop(); previewCancellation?.Cancel(); operationCancellation?.Cancel();
         try
         {
+            if (promptReview is not null) await promptReview.CloseForParentAsync();
             await operationTask; await previewTask;
-            if (dirty)
+            if (dirty && !DiagnosticMode)
             {
                 var answer = MessageBox.Show(this, "Vill du spara ett redigerbart projekt innan du stänger? Projektet innehåller originalvideo och källjud. En redan kopierad videofil påverkas inte.", "Osparade redigeringar", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
                 if (answer == DialogResult.Cancel) { closing = false; RejectApplicationExit(); QueuePreview(); return; }
@@ -671,6 +705,7 @@ public sealed class VideoReviewForm : Form
             applicationExit?.TrySetResult(true);
             lifetime.Cancel(); previewCancellation?.Cancel(); operationCancellation?.Cancel();
             seekDelay.Dispose();
+            promptReview?.Dispose(); promptReview = null;
             preview.ClearImage();
             session.Dispose();
             lifetime.Dispose();

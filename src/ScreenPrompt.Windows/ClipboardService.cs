@@ -56,6 +56,61 @@ public static class ClipboardService
         catch { File.Delete(image); throw; }
     }
 
+    public static IReadOnlyList<string> CopyPromptBundle(string? text, IReadOnlyList<string> pngPaths)
+    {
+        ArgumentNullException.ThrowIfNull(pngPaths);
+        if ((text?.Length ?? 0) > 131072 || pngPaths.Count > 64)
+            throw new ArgumentException("Välj högst 64 bilder och en prompt under 131 072 tecken.");
+        bool hasText = !string.IsNullOrWhiteSpace(text);
+        if (!hasText && pngPaths.Count == 0) throw new ArgumentException("Skriv en prompt eller välj minst en bild.");
+        foreach (var path in pngPaths)
+            if (!File.Exists(path) || !Path.GetExtension(path).Equals(".png", StringComparison.OrdinalIgnoreCase))
+                throw new IOException("En vald PNG-bild saknas. Granska bildurvalet och försök igen.");
+        Directory.CreateDirectory(AppPaths.ClipboardCache);
+        CleanStaleFiles();
+        var leases = new List<string>();
+        try
+        {
+            foreach (var path in pngPaths)
+            {
+                using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                using var source = Image.FromStream(input, false, true);
+                if (source.Width < 1 || source.Height < 1 || (long)source.Width * source.Height > 40_000_000)
+                    throw new InvalidDataException("En vald bild är för stor. Beskär den i bildeditorn först.");
+                // New pixels omit source metadata, alternate frames and embedded originals.
+                // Keep only one decoded image at a time, regardless of selected image count.
+                using var flattened = new Bitmap(source.Width, source.Height, PixelFormat.Format32bppArgb);
+                using (var graphics = Graphics.FromImage(flattened))
+                {
+                    graphics.Clear(Color.Transparent);
+                    graphics.DrawImageUnscaled(source, 0, 0);
+                }
+                var lease = Path.Combine(AppPaths.ClipboardCache, $"clip-{Guid.NewGuid():N}.png");
+                leases.Add(lease);
+                flattened.Save(lease, ImageFormat.Png);
+            }
+            var data = new DataObject();
+            if (hasText) data.SetData(DataFormats.UnicodeText, false, text!);
+            if (leases.Count > 0)
+            {
+                var files = new StringCollection();
+                files.AddRange(leases.ToArray()); data.SetFileDropList(files);
+            }
+            // One OLE transaction preserves text AND files; producer exit cannot invalidate the leases.
+            Clipboard.SetDataObject(data, true, 5, 80);
+            return leases;
+        }
+        catch
+        {
+            foreach (var lease in leases)
+            {
+                try { File.Delete(lease); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* Own partial lease can expire later. */ }
+            }
+            throw;
+        }
+    }
+
     public static void CleanStaleFiles()
     {
         if (!Directory.Exists(AppPaths.ClipboardCache)) return;

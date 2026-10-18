@@ -9,7 +9,7 @@
     <ApplicationDefaultFont>Segoe UI, 10pt</ApplicationDefaultFont>
     <AssemblyName>ScreenPrompt</AssemblyName>
     <RootNamespace>ScreenPrompt</RootNamespace>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <Authors>sp1e</Authors>
     <Description>Personlig skärmbild, annotering och AI-överlämning.</Description>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
@@ -17,6 +17,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../ScreenPrompt.Media/ScreenPrompt.Media.csproj" />
+    <ProjectReference Include="../ScreenPrompt.Transcription/ScreenPrompt.Transcription.csproj" />
     <ProjectReference Include="../ScreenPrompt.CaptureContract/ScreenPrompt.CaptureContract.csproj" />
   </ItemGroup>
 </Project>

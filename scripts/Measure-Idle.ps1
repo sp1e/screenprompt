@@ -3,18 +3,28 @@ param(
     [int]$SampleSeconds = 60,
     [switch]$ExerciseEditor,
     [switch]$ExerciseWorkflow,
-    [string]$ApplicationDirectory = 'artifacts\release\win-x64'
+    [string]$ApplicationDirectory = 'artifacts\release\win-x64',
+    [switch]$ExerciseTranscription,
+    [string]$SpeechSource = 'artifacts\verification\phase3-research\generic-english.wav',
+    [string]$ReportDirectory = 'artifacts\verification'
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Support.ps1')
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $executable = Join-Path (Join-Path $projectRoot $ApplicationDirectory) 'ScreenPrompt.exe'
-$verificationRoot = Join-Path $projectRoot 'artifacts\verification'
+$verificationRoot = Join-Path $projectRoot $ReportDirectory
 New-Item -ItemType Directory -Path $verificationRoot -Force | Out-Null
 if (-not (Test-Path -LiteralPath $executable)) { throw 'Run Build.ps1 first.' }
 if (Get-Process -Name ScreenPrompt -ErrorAction SilentlyContinue) { throw 'ScreenPrompt is already running. Close it before measurement.' }
-$mode = if ($ExerciseWorkflow) { 'after-workflow-cycles' } elseif ($ExerciseEditor) { 'after-editor-cycles' } else { 'fresh-tray' }
+$mode = if ($ExerciseTranscription) { 'after-transcription-cycles' } elseif ($ExerciseWorkflow) { 'after-workflow-cycles' } elseif ($ExerciseEditor) { 'after-editor-cycles' } else { 'fresh-tray' }
 $argumentText = '--tray'
+if ($ExerciseTranscription) {
+    $workflowReport = Join-Path $verificationRoot 'transcription-cycles.json'
+    if (Test-Path -LiteralPath $workflowReport) { Remove-Item -LiteralPath $workflowReport }
+    $speech = [IO.Path]::GetFullPath((Join-Path $projectRoot $SpeechSource))
+    if (-not (Test-Path -LiteralPath $speech)) { throw 'Synthetic speech fixture missing.' }
+    $argumentText += ' --exercise-transcription --speech-source "' + $speech + '" --exercise-report "' + $workflowReport + '"'
+}
 if ($ExerciseEditor) {
     $cycleReport = Join-Path $verificationRoot 'editor-cycles.json'
     $argumentText += ' --exercise-editor --exercise-report "' + $cycleReport + '"'
@@ -32,7 +42,7 @@ $logicalProcessors = [Environment]::ProcessorCount
 $lastCpu = [TimeSpan]::Zero
 $cpuByProcess = @{}
 try {
-    if ($ExerciseWorkflow) {
+    if ($ExerciseWorkflow -or $ExerciseTranscription) {
         $workflowWait = [Diagnostics.Stopwatch]::StartNew()
         while (-not (Test-Path -LiteralPath $workflowReport)) {
             if ($ownedProcess.HasExited -or $workflowWait.Elapsed.TotalSeconds -gt 180) { throw 'Workflow did not finish normally.' }

@@ -7,8 +7,9 @@ public static class ProjectStore
 {
     public const long MaximumExpandedBytes = 5L * 1024 * 1024 * 1024;
     public const int MaximumEntries = 8192;
+    public const int MaximumManifestBytes = 4 * 1024 * 1024;
     private sealed record Manifest(int Version, VideoProject Project);
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true, MaxDepth = 32 };
 
     public static async Task SaveAsync(VideoProject project, string destination, CancellationToken cancellationToken = default)
     {
@@ -30,7 +31,11 @@ public static class ProjectStore
         portable.AudioTracks = source.AudioTracks.Select(a => a with { Path = Register(a.Path, a.Name) }).ToList();
         portable.Overlays = source.Overlays.Select(o => o with { ImagePath = Register(o.ImagePath, "overlay") }).ToList();
         portable.SelectedImagePaths = source.SelectedImagePaths.Select(p => Register(p, "image")).ToList();
-        if (files.Count + 1 > MaximumEntries || files.Keys.Sum(p => new FileInfo(p).Length) > MaximumExpandedBytes) throw new InvalidDataException("Projektet överskrider fil- eller storleksgränsen.");
+        portable.Prompt.SelectedImagePaths = source.Prompt.SelectedImagePaths.Select(p => Register(p, "image")).ToList();
+        Timeline.Validate(portable);
+        var manifestBytes = JsonSerializer.SerializeToUtf8Bytes(new Manifest(2, portable), JsonOptions);
+        if (manifestBytes.Length > MaximumManifestBytes) throw new InvalidDataException("Projektmanifestet är för stort.");
+        if (files.Count + 1 > MaximumEntries || files.Keys.Sum(p => new FileInfo(p).Length) + manifestBytes.Length > MaximumExpandedBytes) throw new InvalidDataException("Projektet överskrider fil- eller storleksgränsen.");
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         var temporary = Path.Combine(Path.GetDirectoryName(destination)!, ".screenprompt-" + Guid.NewGuid().ToString("N") + ".partial.zip");
         try
@@ -39,7 +44,7 @@ public static class ProjectStore
             {
                 using var archive = new ZipArchive(file, ZipArchiveMode.Create, true);
                 var manifest = archive.CreateEntry("manifest.json", CompressionLevel.Fastest);
-                await using (var stream = manifest.Open()) await JsonSerializer.SerializeAsync(stream, new Manifest(1, portable), JsonOptions, cancellationToken);
+                await using (var stream = manifest.Open()) await stream.WriteAsync(manifestBytes, cancellationToken);
                 foreach (var pair in files)
                 {
                     cancellationToken.ThrowIfCancellationRequested(); var entry = archive.CreateEntry(pair.Value, CompressionLevel.NoCompression);
@@ -71,14 +76,16 @@ public static class ProjectStore
                 if (!names.Add(entry.FullName) || (entry.ExternalAttributes & (int)FileAttributes.ReparsePoint) != 0 || ((entry.ExternalAttributes >> 16) & 0xF000) == 0xA000)
                     throw new InvalidDataException("Projektarkivet innehåller dubbletter eller länkar.");
                 expanded = checked(expanded + entry.Length);
-                if (expanded > MaximumExpandedBytes || entry.FullName == "manifest.json" && entry.Length > 4 * 1024 * 1024)
+                if (expanded > MaximumExpandedBytes || entry.FullName == "manifest.json" && entry.Length > MaximumManifestBytes)
                     throw new InvalidDataException("Projektarkivet överskrider storleksgränsen.");
             }
             var manifestEntry = archive.GetEntry("manifest.json") ?? throw new InvalidDataException("Projektmanifest saknas.");
             Manifest manifest;
-            await using (var stream = manifestEntry.Open()) manifest = await JsonSerializer.DeserializeAsync<Manifest>(stream, cancellationToken: cancellationToken) ?? throw new InvalidDataException("Projektmanifest är tomt.");
-            if (manifest.Version != 1 || manifest.Project is null) throw new InvalidDataException("Projektversionen stöds inte.");
-            var p = manifest.Project; Timeline.Validate(p); _ = Timeline.KeepRanges(p);
+            await using (var stream = manifestEntry.Open()) manifest = await JsonSerializer.DeserializeAsync<Manifest>(stream, JsonOptions, cancellationToken) ?? throw new InvalidDataException("Projektmanifest är tomt.");
+            if (manifest.Version is not (1 or 2) || manifest.Project is null) throw new InvalidDataException("Projektversionen stöds inte.");
+            var p = manifest.Project;
+            if (manifest.Version == 1) p.Prompt = new();
+            Timeline.Validate(p); _ = Timeline.KeepRanges(p);
             string Resolve(string path)
             {
                 ValidateEntryName(path);
@@ -91,6 +98,8 @@ public static class ProjectStore
             p.AudioTracks = p.AudioTracks.Select(a => a with { Path = Resolve(a.Path) }).ToList();
             p.Overlays = p.Overlays.Select(o => o with { ImagePath = Resolve(o.ImagePath) }).ToList();
             p.SelectedImagePaths = p.SelectedImagePaths.Select(Resolve).ToList();
+            p.Prompt.SelectedImagePaths = p.Prompt.SelectedImagePaths.Select(Resolve).ToList();
+            Timeline.Validate(p);
             var referenced = new HashSet<string>(new[] { p.SourcePath }.Concat(p.AudioTracks.Select(a => a.Path)).Concat(p.Overlays.Select(o => o.ImagePath)).Concat(p.SelectedImagePaths), StringComparer.OrdinalIgnoreCase);
             foreach (var entry in archive.Entries.Where(e => e.FullName != "manifest.json"))
             {

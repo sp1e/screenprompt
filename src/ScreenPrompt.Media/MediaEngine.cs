@@ -111,6 +111,109 @@ public sealed class MediaEngine
         finally { DeleteTemporary(temporary); DeleteTemporary(script); }
     }
 
+    /// <summary>Cheap identity for current source selection and kept timeline; PCM bytes are identified separately by AudioSha256.</summary>
+    public static string GetTranscriptionFingerprint(VideoProject project)
+    {
+        Timeline.Validate(project);
+        var keep = Timeline.KeepRanges(project);
+        object Identity(string path)
+        {
+            var full = Path.GetFullPath(path);
+            var info = new FileInfo(full);
+            return new { Length = info.Exists ? info.Length : -1L };
+        }
+        var names = new List<string>();
+        if (project.TranscribeMicrophone) names.Add("microphone");
+        if (project.TranscribeSystemAudio) names.Add("system");
+        var sources = names.Select(name =>
+        {
+            var track = project.AudioTracks.SingleOrDefault(t => t.Name == name);
+            return new { Name = name, File = track is null ? null : Identity(track.Path), Offset = track?.OffsetSeconds ?? 0 };
+        }).ToArray();
+        var json = JsonSerializer.Serialize(new
+        {
+            Version = 1, project.DurationSeconds, Keep = keep, Sources = sources,
+            Mixed = project.AudioTracks.Count == 0 ? Identity(project.SourcePath) : null,
+        });
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(json)));
+    }
+
+    /// <summary>Render only explicitly selected STT sources onto the kept timeline. Export mix choices never enter this graph.</summary>
+    public async Task<TranscriptionAudio> PrepareTranscriptionAudioAsync(VideoProject project, string outputWav, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Timeline.Validate(project); var p = project.Snapshot(); var keep = Timeline.KeepRanges(p);
+        RequireDistinctOutput(p, outputWav);
+        if (!p.TranscribeMicrophone && !p.TranscribeSystemAudio) throw new InvalidOperationException("Välj minst en ljudkälla för transkribering.");
+        var selected = new List<AudioTrack>();
+        if (p.AudioTracks.Count == 0)
+        {
+            if (!p.TranscribeMicrophone || !p.TranscribeSystemAudio)
+                throw new InvalidDataException("Importen har bara blandat originalljud. Välj båda källorna eller använd separata ljudfiler.");
+            RequireFile(p.SourcePath);
+            if ((await ProbeAsync(p.SourcePath, cancellationToken)).AudioStreamCount == 0)
+                throw new InvalidDataException("Den importerade videon saknar ljud.");
+            selected.Add(new("mixed", p.SourcePath));
+        }
+        else
+        {
+            foreach (var name in new[] { "microphone", "system" })
+            {
+                if (!(name == "microphone" ? p.TranscribeMicrophone : p.TranscribeSystemAudio)) continue;
+                var track = p.AudioTracks.SingleOrDefault(t => t.Name == name)
+                    ?? throw new InvalidDataException("En vald transkriberingskälla saknas. Välj en tillgänglig källa.");
+                RequireFile(track.Path); WorkSession.EnsureNoLinks(Path.GetDirectoryName(Path.GetFullPath(track.Path))!);
+                selected.Add(track);
+            }
+        }
+        var fingerprint = GetTranscriptionFingerprint(p);
+        var duration = keep.Sum(r => r.End - r.Start);
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputWav))!);
+        var temporary = TemporaryNear(outputWav, ".wav"); var script = TemporaryNear(outputWav, ".filters");
+        try
+        {
+            List<string> args = ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-filter_complex_threads", "2"];
+            var graph = new StringBuilder();
+            for (int i = 0; i < selected.Count; i++)
+            {
+                var track = selected[i];
+                args.AddRange(["-threads", "2", "-protocol_whitelist", "file,pipe", "-i", track.Path]);
+                graph.Append($"[{i}:a:0]aresample=16000,aformat=sample_fmts=fltp:channel_layouts=mono,");
+                if (track.OffsetSeconds < 0) graph.Append($"atrim=start={N(-track.OffsetSeconds)},");
+                graph.Append("asetpts=PTS-STARTPTS,");
+                if (track.OffsetSeconds > 0) graph.Append($"adelay={N(track.OffsetSeconds * 1000)}:all=1,");
+                graph.Append($"apad,atrim=duration={N(p.DurationSeconds)}[st{i}];");
+            }
+            for (int i = 0; i < selected.Count; i++) graph.Append($"[st{i}]");
+            graph.Append($"amix=inputs={selected.Count}:duration=longest:dropout_transition=0:normalize=1[base];");
+            if (keep.Count > 1)
+            {
+                graph.Append($"[base]asplit={keep.Count}");
+                for (int i = 0; i < keep.Count; i++) graph.Append($"[split{i}]");
+                graph.Append(';');
+            }
+            for (int i = 0; i < keep.Count; i++)
+            {
+                var label = keep.Count > 1 ? $"split{i}" : "base";
+                graph.Append($"[{label}]atrim=start={N(keep[i].Start)}:end={N(keep[i].End)},asetpts=PTS-STARTPTS[part{i}];");
+            }
+            for (int i = 0; i < keep.Count; i++) graph.Append($"[part{i}]");
+            graph.Append(keep.Count > 1 ? $"concat=n={keep.Count}:v=0:a=1[out]" : "anull[out]");
+            await File.WriteAllTextAsync(script, graph.ToString(), cancellationToken);
+            args.AddRange(["-filter_complex_script", script, "-map", "[out]", "-vn", "-sn", "-dn", "-map_metadata", "-1",
+                "-map_chapters", "-1", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "-threads", "2", "-t", N(duration), temporary]);
+            await RunAsync(ffmpeg, args, JobTimeout, cancellationToken);
+            var prepared = await ProbeAsync(temporary, cancellationToken);
+            if (prepared.AudioStreamCount != 1 || prepared.Width != 0 || Math.Abs(prepared.DurationSeconds - duration) > .002)
+                throw new InvalidDataException("Transkriberingsljudets längd eller format stämmer inte.");
+            if (GetTranscriptionFingerprint(p) != fingerprint)
+                throw new IOException("Ljudkällan ändrades under förberedelsen. Försök igen när inspelningen är avslutad.");
+            cancellationToken.ThrowIfCancellationRequested(); File.Move(temporary, outputWav, true);
+            return new(outputWav, prepared.DurationSeconds, Array.AsReadOnly(selected.Select(t => t.Name).ToArray()), fingerprint);
+        }
+        finally { DeleteTemporary(temporary); DeleteTemporary(script); }
+    }
+
     private Task<string> EncodeAsync(List<string> args, string output, string encoder, CancellationToken token)
     {
         var actual = new List<string>(args); actual.AddRange(["-c:v", encoder]);

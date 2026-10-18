@@ -7,10 +7,10 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using ScreenPrompt;
 
-internal static class Program
+internal static partial class Program
 {
     private sealed record Check(string Name, string Status, string Detail);
-    private sealed record ProducerResult(uint Sequence, string? Lease);
+    private sealed record ProducerResult(uint Sequence, string? Lease, IReadOnlyList<string>? Leases = null);
     private static readonly List<Check> Results = [];
     private static uint expectedSequence;
     private static bool clipboardUsable;
@@ -95,6 +95,7 @@ internal static class Program
             using var conflicting = new GlobalHotkey();
             Require(!conflicting.Registered && conflicting.ErrorCode != 0, "Conflicting registration was not reported");
         });
+        var phase3 = args.Contains("--phase3", StringComparer.Ordinal) ? PreparePhase3(args, testRoot) : null;
         using var snapshot = ClipboardSnapshot.Capture(out var snapshotReason);
         clipboardUsable = snapshot is not null;
         expectedSequence = snapshot?.Sequence ?? GetClipboardSequenceNumber();
@@ -110,6 +111,7 @@ internal static class Program
                 using var png = value switch { MemoryStream ms => new MemoryStream(ms.ToArray()), byte[] bytes => new MemoryStream(bytes), _ => throw new InvalidOperationException("PNG stream unavailable") };
                 using var decoded = new Bitmap(png); AssertRedacted(decoded);
             }, snapshotReason);
+            if (args.Contains("--phase3", StringComparer.Ordinal)) VerifyPhase3Clipboard(phase3, snapshotReason);
             ClipboardRun("clipboard.image-file-contains-only-render", () =>
             {
                 using var d = Document(); using var rendered = d.Render();
@@ -164,10 +166,17 @@ internal static class Program
     {
         if (GetClipboardSequenceNumber() != uint.Parse(args[3])) return 3;
         string? lease = null;
+        IReadOnlyList<string>? leases = null;
         if (args[1] == "image") { using var d = Document(); using var image = d.Render(); ClipboardService.CopyImage(image); }
         else if (args[1] == "file") lease = ClipboardService.CopyFile(args[2]);
+        else if (args[1] == "prompt-bundle")
+        {
+            var job = JsonSerializer.Deserialize<PromptBundleJob>(File.ReadAllText(args[2])) ?? throw new InvalidDataException("Missing prompt bundle job.");
+            leases = ClipboardService.CopyPromptBundle(job.Text, job.ImagePaths);
+            lease = leases.FirstOrDefault();
+        }
         else throw new ArgumentException("Unknown producer mode");
-        Console.WriteLine(JsonSerializer.Serialize(new ProducerResult(GetClipboardSequenceNumber(), lease)));
+        Console.WriteLine(JsonSerializer.Serialize(new ProducerResult(GetClipboardSequenceNumber(), lease, leases)));
         return 0;
     }
     private static ProducerResult Child(string mode, string argument)
@@ -195,7 +204,7 @@ internal static class Program
         catch (Exception error) { Results.Add(new(name, "failed", error.GetType().Name + ": " + error.Message)); }
     }
     private sealed class ClipboardChangedException : Exception;
-    private static void Run(string name, Action action) { try { action(); Results.Add(new(name, "passed", "")); } catch (Exception e) { Results.Add(new(name, "failed", e.GetType().Name + ": " + e.Message)); } }
+    private static void Run(string name, Action action) { try { action(); Results.Add(new(name, "passed", "")); } catch (Exception e) { Results.Add(new(name, "failed", e.ToString())); } }
     private static Bitmap Solid(Color color) { var b = new Bitmap(64, 64); using var g = Graphics.FromImage(b); g.Clear(color); return b; }
     private static AnnotationDocument Document() { var d = new AnnotationDocument(Solid(Color.Red)); d.Add(new(AnnotationTool.Cover, [new(8, 8), new(40, 40)], Color.FromArgb(25, 0, 0, 0))); d.Add(new(AnnotationTool.Pen, [new(45, 50), new(60, 50)], Color.Blue, 4)); return d; }
     private static void AssertRedacted(Bitmap image) { Equal(64, image.Width, "Image width"); for (var y = 10; y < 38; y++) for (var x = 10; x < 38; x++) Equal(Color.Black.ToArgb(), image.GetPixel(x, y).ToArgb(), "Cover leaked source or alpha"); Equal(Color.Red.ToArgb(), image.GetPixel(2, 2).ToArgb(), "Uncovered source differs"); Require(image.GetPixel(52, 50).B > 200 && image.GetPixel(52, 50).R < 40, "Pen missing"); }

@@ -26,6 +26,8 @@ public sealed class VideoProject
     public bool IncludeSystemAudio { get; set; } = true;
     public List<string> SelectedImagePaths { get; set; } = [];
 
+    public PromptWorkspace Prompt { get; set; } = new();
+
     public VideoProject Snapshot() => new()
     {
         SourcePath = SourcePath, DurationSeconds = DurationSeconds, Width = Width, Height = Height,
@@ -33,7 +35,7 @@ public sealed class VideoProject
         Overlays = [.. Overlays], Bookmarks = [.. Bookmarks], AudioTracks = [.. AudioTracks],
         TranscribeMicrophone = TranscribeMicrophone, TranscribeSystemAudio = TranscribeSystemAudio,
         IncludeMicrophone = IncludeMicrophone, IncludeSystemAudio = IncludeSystemAudio,
-        SelectedImagePaths = [.. SelectedImagePaths]
+        SelectedImagePaths = [.. SelectedImagePaths], Prompt = Prompt.Snapshot()
     };
 }
 
@@ -74,6 +76,7 @@ public static class Timeline
         if (p.AudioTracks.Select(a => a.Name).Distinct(StringComparer.Ordinal).Count() != p.AudioTracks.Count)
             throw new ArgumentException("En ljudkälla förekommer flera gånger.");
         foreach (var path in p.SelectedImagePaths) if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("Ogiltig bildreferens.");
+        PromptWorkspace.Validate(p.Prompt, p.SelectedImagePaths);
     }
 
     public static IReadOnlyList<TimeRange> KeepRanges(VideoProject p)

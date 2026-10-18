@@ -111,13 +111,50 @@ public static class Diagnostics
         var timer = Stopwatch.StartNew();
         while (!task.IsCompleted)
         {
-            if (timer.Elapsed > TimeSpan.FromSeconds(45)) throw new TimeoutException("Gränssnittsprovet tog för lång tid.");
+            if (timer.Elapsed > TimeSpan.FromSeconds(120)) throw new TimeoutException("Gränssnittsprovet tog för lång tid.");
             Application.DoEvents(); Thread.Sleep(10);
         }
         return task.GetAwaiter().GetResult();
     }
     private static void Pump(Task task) => Pump(Wait(task));
     private static async Task<bool> Wait(Task task) { await task; return true; }
+
+    public static void RunTranscriptionProof(string speech, string report) => Pump(ExerciseTranscriptionAsync(speech, report));
+
+    public static async Task ExerciseTranscriptionAsync(string speech, string report)
+    {
+        // Explicit diagnostic input only: never opens recording devices or reads the screen.
+        var before = GuiResources();
+        var cycles = new List<object>();
+        var watch = Stopwatch.StartNew();
+        for (var index = 0; index < 3; index++)
+        {
+            using var session = new WorkSession(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(report))!, "transcription-sessions"));
+            var info = await new MediaEngine().ProbeAsync(speech);
+            var project = new VideoProject { SourcePath = speech, DurationSeconds = info.DurationSeconds,
+                Width = 1, Height = 1, AudioTracks = [new("microphone", speech)],
+                TranscribeMicrophone = true, TranscribeSystemAudio = false };
+            using var cancellation = new CancellationTokenSource();
+            if (index == 1) cancellation.CancelAfter(1000);
+            bool cancelled = false;
+            try
+            {
+                var transcript = await TranscriptionServices.TranscribeAsync(project, session.DirectoryPath, "auto", "local", false, null, cancellation.Token);
+                if (string.IsNullOrWhiteSpace(transcript.Text)) throw new InvalidDataException("Syntetiskt tal saknas i provets utskrift.");
+                project.Prompt.OriginalTranscript = transcript;
+                project.Prompt.Draft = ScreenPrompt.Transcription.PromptBuilder.Build(transcript, 0);
+                using var form = new PromptReviewForm(() => project, session.DirectoryPath) { DiagnosticMode = true,
+                    ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new(-30000, -30000), Opacity = 0 };
+                form.Show();
+                await form.CloseForParentAsync();
+            }
+            catch (OperationCanceledException) when (index == 1) { cancelled = true; }
+            if (index == 1 && !cancelled) throw new InvalidOperationException("Avbrottsprovet avslutades innan avbrott.");
+            cycles.Add(new { cycle = index + 1, cancelled, resources = GuiResources() });
+        }
+        WriteJson(report, new { method = "Synthetic file only: two completed local jobs with hidden prompt review and one cancelled job, all sessions disposed, no forced GC",
+            elapsedSeconds = watch.Elapsed.TotalSeconds, before, after = GuiResources(), cycles });
+    }
 
     public static async Task ExerciseWorkflowAsync(string reportPath)
     {
