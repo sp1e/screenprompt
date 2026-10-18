@@ -39,13 +39,13 @@ async function check(name,action){const started=performance.now();const result=a
 async function serverReady(child){
   let output='';child.stdout.on('data',b=>output+=b);child.stderr.on('data',b=>output+=b);
   const until=Date.now()+15000;
-  while(Date.now()<until){if(child.exitCode!==null)throw Error(`Server exited: ${output}`);try{const r=await fetch(baseURL);if(r.ok)return;}catch{}await new Promise(r=>setTimeout(r,100));}
+  while(Date.now()<until){if(child.exitCode!==null)throw Error(`Server exited: ${output}`);try{const r=await fetch(baseURL+'/__screenprompt_health');if(r.ok){const health=await r.json();if(health.processId!==child.pid)throw Error('Proof port belongs to another process');return;}}catch(error){if(error.message==='Proof port belongs to another process')throw error;}await new Promise(r=>setTimeout(r,100));}
   throw Error(`Server did not start: ${output}`);
 }
 async function assertReleased(){await page.waitForFunction(()=>window.__synthetic.tracks.every(t=>t.readyState==='ended')&&window.__synthetic.contexts.every(c=>c.state==='closed'),{},{timeout:8000});}
-async function measureBrowser(name,warmup=15,seconds=60){
+async function measureBrowser(name,warmup=15,seconds=60,rootPid=browserServer.process().pid){
   const path=join(OUT,`${name}-processes.json`);console.log(`MEASURE ${name}: ${warmup}s warmup + ${seconds}s samples; whole own browser tree`);
-  const child=spawn('powershell',['-NoProfile','-File',join(ROOT,'scripts/Measure-WebProcesses.ps1'),'-RootProcessId',String(browserServer.process().pid),'-WarmupSeconds',String(warmup),'-SampleSeconds',String(seconds),'-OutputPath',path],{windowsHide:true});
+  const child=spawn('powershell',['-NoProfile','-File',join(ROOT,'scripts/Measure-WebProcesses.ps1'),'-RootProcessId',String(rootPid),'-WarmupSeconds',String(warmup),'-SampleSeconds',String(seconds),'-OutputPath',path],{windowsHide:true});
   let output='';child.stdout.on('data',b=>output+=b);child.stderr.on('data',b=>output+=b);await new Promise((resolve,reject)=>{child.on('error',reject);child.on('exit',code=>code===0?resolve():reject(Error(output)));});
   const raw=JSON.parse((await readFile(path,'utf8')).replace(/^\uFEFF/,''));const summary={rootPid:raw.rootPid,cpuPercent:raw.cpuPercent,peakWorkingSetBytes:raw.peakWorkingSetBytes,peakPrivateBytes:raw.peakPrivateBytes,actualSeconds:raw.actualSeconds,processes:raw.processLedger.length};console.log(JSON.stringify({measurement:name,...summary}));return summary;
 }
@@ -67,13 +67,15 @@ try {
   await context.addInitScript(installSyntheticMedia);page=await context.newPage();
   page.on('pageerror',error=>report.errors.push(error.message));page.on('request',req=>report.requests.push(req.url()));
   const app=new Workspace(page);
-  if(suite==='measure'){
+  if(suite==='measure'||suite==='measure-ui'){
     report.measurements={baseline:await measureBrowser('blank-browser-baseline')};
     await page.goto(baseURL);await app.ready();report.measurements.before=await measureBrowser('app-idle-before');report.measurements.rendererBefore=await rendererMetrics();report.measurements.cycles=[];
+    if(suite==='measure'){
     await page.evaluate(()=>{__synthetic.width=1280;__synthetic.height=720;});await app.id('start-recording').click();await page.waitForFunction(()=>!document.querySelector('#stop-recording').disabled);
     const captureMeasurement=measureBrowser('active-capture-720p',15,60);const progressTimer=setInterval(()=>{void app.id('recording-clock').textContent().then(clock=>console.log(`FIVE-MINUTE CAPTURE ${clock}`)).catch(()=>{});},30000);
     try{await page.waitForFunction(()=>__synthetic.frames>100&&__synthetic.tracks.every(t=>t.readyState==='ended')&&!document.querySelector('#start-recording').disabled,{},{timeout:330000});}finally{clearInterval(progressTimer);}
     report.measurements.capture=await captureMeasurement;const sourceInfo=await app.id('source-info').textContent();assert.match(sourceInfo,/Inspelning/,'Automatic duration limit must preserve the completed capture');report.measurements.longCapture={sourceInfo,status:await app.id('status').textContent()};await app.id('reset-work').click();await assertReleased();
+    }else{report.measurements.scope='Final UI idle and three work cycles; five-minute engine proof is separate resource-proof/browser-proof.json';}
     for(let cycle=1;cycle<=3;cycle++){
       console.log(`CYCLE ${cycle}/3: import, frame, export, reset`);
       await app.import(join(ROOT,'artifacts/verification/phase4/three-segments.mp4'));await app.id('capture-frame').click();await app.id('save-annotation').click();
@@ -82,7 +84,7 @@ try {
       await app.id('reset-work').click();await page.waitForFunction(()=>document.querySelector('#source-info').textContent==='Ingen video vald.'&&window.__synthetic.urls.size===0&&window.__synthetic.animationFrames.size===0&&window.__synthetic.videoFrames.size===0&&window.__synthetic.intervals.size===0);
       await assertReleased();report.measurements.cycles.push({cycle,renderer:await rendererMetrics(),resources:await page.evaluate(()=>({urls:__synthetic.urls.size,animationFrames:__synthetic.animationFrames.size,videoFrames:__synthetic.videoFrames.size,intervals:__synthetic.intervals.size,openContexts:__synthetic.contexts.filter(c=>c.state!=='closed').length}))});
     }
-    report.measurements.after=await measureBrowser('app-idle-after');report.measurements.rendererAfter=await rendererMetrics();report.passed=true;
+    [report.measurements.after,report.measurements.staticServer]=await Promise.all([measureBrowser('app-idle-after'),measureBrowser('static-server-idle',15,60,server.pid)]);report.measurements.rendererAfter=await rendererMetrics();report.passed=true;
   }else{
   await page.goto(baseURL);await app.ready();
   await check('local static boundary and headers',async()=>{
@@ -90,12 +92,13 @@ try {
     const response=await fetch(baseURL);assert.ok(response.headers.get('content-security-policy')?.includes("connect-src 'none'"));
   });
   await check('theme persistence, system preference and keyboard focus',async()=>{
+    assert.equal(await app.id('copy-prompt').isDisabled(),true,'Empty prompt cannot report a successful copy');
     await app.id('theme').selectOption('system');await page.emulateMedia({colorScheme:'dark'});await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');await page.emulateMedia({colorScheme:'light'});await page.waitForFunction(()=>document.documentElement.dataset.theme==='light');
     await app.id('theme').selectOption('dark');await page.emulateMedia({colorScheme:'light'});await page.reload();await app.ready();assert.equal(await app.id('theme').inputValue(),'dark');assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
     await page.screenshot({path:join(OUT,'dark-desktop.png'),fullPage:true});
     await app.id('theme').selectOption('light');await page.screenshot({path:join(OUT,'light-desktop.png'),fullPage:true});
     await app.id('theme').focus();await page.keyboard.press('Tab');assert.notEqual(await page.evaluate(()=>document.activeElement.tagName),'BODY');
-    await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.screenshot({path:join(OUT,'light-mobile.png'),fullPage:true});await page.setViewportSize({width:1440,height:1000});
+    await page.setViewportSize({width:390,height:844});await page.waitForFunction(()=>document.querySelector('.prompt-panel').parentElement.matches('.review-panel'));assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.equal(await page.evaluate(()=>Boolean(document.querySelector('.prompt-panel').compareDocumentPosition(document.querySelector('.video-tools'))&Node.DOCUMENT_POSITION_FOLLOWING)),true);await page.screenshot({path:join(OUT,'light-mobile.png'),fullPage:true});await page.setViewportSize({width:1440,height:1000});await page.waitForFunction(()=>document.querySelector('.prompt-panel').parentElement.matches('.workspace-grid'));
   });
   await check('capture denial releases devices',async()=>{
     await page.evaluate(()=>window.__synthetic.denial='microphone');await app.id('start-recording').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.match(/nek|fel|microphone|mikrofon/i));await assertReleased();await page.evaluate(()=>window.__synthetic.denial='');
@@ -123,7 +126,13 @@ try {
         await app.id('annotation-add').click();
       }
       assert.match(await app.id('annotation-count').textContent(),/6/);await app.id('annotation-undo').click();assert.match(await app.id('annotation-count').textContent(),/5/);await app.id('annotation-redo').click();
-      await app.id('annotation-dialog').screenshot({path:join(OUT,'annotation-light.png')});await app.id('close-annotation').focus();await page.keyboard.press('Shift+Tab');assert.equal(await page.evaluate(()=>document.activeElement.id),'save-annotation');await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.id),'close-annotation');await app.id('save-annotation').click();await app.id('annotation-dialog').waitFor({state:'hidden'});
+      await app.id('annotation-x').focus();
+      for(const id of ['annotation-x','annotation-y','annotation-end-x','annotation-end-y','annotation-add']){
+        assert.equal(await page.evaluate(()=>document.activeElement.id),id);
+        assert.equal(await page.evaluate(()=>{const active=document.activeElement.getBoundingClientRect(),body=document.querySelector('.annotation-body').getBoundingClientRect(),footer=document.querySelector('.dialog-footer').getBoundingClientRect();return active.top>=body.top&&active.bottom<=Math.min(body.bottom,footer.top);}),true,`${id} keyboard focus must be visible above save bar`);
+        if(id!=='annotation-add')await page.keyboard.press('Tab');
+      }
+      await app.id('annotation-dialog').screenshot({path:join(OUT,'annotation-light.png')});await app.id('close-annotation').focus();await page.keyboard.press('Shift+Tab');assert.equal(await page.evaluate(()=>document.querySelector('#annotation-dialog').contains(document.activeElement)),true,'Focus must stay in the native dialog');await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.querySelector('#annotation-dialog').contains(document.activeElement)),true);await app.id('save-annotation').click();await app.id('annotation-dialog').waitFor({state:'hidden'});
       await app.id('theme').selectOption('dark');await page.screenshot({path:join(OUT,'review-dark.png'),fullPage:true});await app.id('capture-frame').click();await app.id('annotation-dialog').screenshot({path:join(OUT,'annotation-dark.png')});await app.id('save-annotation').click();await app.id('theme').selectOption('light');
       await app.id('image-list').getByRole('checkbox').nth(1).uncheck();
       await app.id('original-input').fill('ORIGINAL_PRIVATE_UNSELECTED');await app.id('commit-original').click();await app.id('generate-draft').click();

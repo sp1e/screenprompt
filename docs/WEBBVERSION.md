@@ -35,7 +35,7 @@ Du kan avbryta ett pågående jobb. Källan och det senaste färdiga exportresul
 
 Välj en källtid och **Ta bild**. Markera med penna, ellips, rektangel, pil, text eller svart övertäckning. Verktygen har både musstyrning och positionsfält. Ångra/Gör om behåller högst 64 markeringar; ett penndrag har högst 1 024 punkter. **Behåll bilden** skapar en PNG med de synliga markeringarna.
 
-Du kan behålla tolv bilder. Kryssrutorna väljer vilka som ska ingå i promptpaketet; pilknapparna ändrar ordningen. **Kopiera** kopierar en utplattad PNG när webbläsaren tillåter det. Om det nekas hämtar appen en PNG-fil. Kontrollera själv vilket format Claude eller Codex tar emot.
+Du kan behålla tolv bilder. Kryssrutorna väljer vilka som ska ingå i promptpaketet; **Upp** och **Ned** ändrar ordningen. **Kopiera** kopierar en utplattad PNG när webbläsaren tillåter det. Om det nekas hämtar appen en PNG-fil. Kontrollera själv vilket format Claude eller Codex tar emot.
 
 Skriv eller klistra in förklaringen i Originalunderlag och välj **Bevara originalunderlaget**. **Skapa från original** fyller det separata promptutkastet. Redigera texten där. Appen ber om ett uttryckligt ersättningsval om du försöker skriva över ett ändrat utkast. **Kopiera prompt** kopierar endast den aktuella utkasttexten. Vid nekad åtkomst markerar appen texten för Ctrl+C.
 

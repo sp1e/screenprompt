@@ -2,7 +2,23 @@
 
 Ett personligt Windows-verktyg för att förklara uppgifter för Claude Desktop och Codex Desktop med skärmbilder, markeringar och korta inspelningar.
 
-Version 0.3 innehåller lokal transkribering efter stopp, ett separat redigerbart promptförslag och valda markerade bilder. Skärmbilder, inspelning, ljud och videoredigering från tidigare faser finns kvar. Webbversionen återstår.
+Windows 0.3 innehåller lokal transkribering efter stopp, ett separat redigerbart promptförslag och valda markerade bilder. Den fristående webbversionen 0.4 har inspelning, granskning, bildmarkering och separat export av video och promptpaket.
+
+## Fristående webbversion
+
+Starta från projektroten med Node.js installerat:
+
+```powershell
+rtk proxy powershell -NoProfile -File scripts/Start-Web.ps1
+```
+
+Öppna den lokala adress som visas. Windows-appen behöver inte köras. Webbgränssnittet har en stor granskare, ett kontaktark för valda bilder och ett separat promptfält. På mobil kommer prompten före de separata videoverktygen. System, ljust och mörkt tema finns i sidhuvudet.
+
+Välj inspelning eller import, granska en tidpunkt och välj **Ta bild**. Markera med penna, ellips, rektangel, pil, text eller svart övertäckning. **Kopiera prompt** använder ditt aktuella utkast. Promptpaketet innehåller bara utkastet och dina valda, utplattade PNG-bilder; videon redigeras och laddas ned separat.
+
+Webben transkriberar inte ljud och har inte Windows filurklipp, ritning under inspelning eller stöd för redigerbara `.screenprompt`-projekt. Inspelnings- och datorljudsstöd beror på webbläsaren och vald källa. Arbetsfiler hanteras lokalt, med begränsad diskcache eller RAM-reserv. Inga modeller eller externa tjänster laddas i webbappen.
+
+Se [webbguiden](docs/WEBBVERSION.md), [teknisk verifiering](docs/VERIFIERING-FAS-4.md) och fasens [återstående handprov](.planning/phases/04-frist-ende-webbversion-och-helhetsacceptans/04-HUMAN-UAT.md). Det lokala webbpaketet skapas med `scripts/Package-Web.ps1`; det innehåller inga personliga medier och kräver ingen publik driftsättning.
 
 ## Använda
 

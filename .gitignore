@@ -16,3 +16,6 @@ artifacts/
 *.png
 .env*
 !.env.example
+.impeccable/review/
+.impeccable/mocks/
+.impeccable/config.local.json

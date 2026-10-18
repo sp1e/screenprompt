@@ -43,9 +43,18 @@ export async function runExport({ source, snapshot, store, signal, onProgress = 
         // frame after recorder start/resume, without depending on page painting.
         const draw = () => { if (done) return; try { check(); const time = video.currentTime; if (time >= boundary || video.ended || recorder.state === 'inactive') return finish(failure); emitFrame(time); onProgress(Math.min(1, (completed + time - range.start) / duration)); frameTimer = setTimeout(draw, 50); } catch (error) { finish(error); } };
         frameTimer = setTimeout(draw, 50);
-        // Separate clock guard mutes even if decoding stalls and no frame arrives.
-        const remaining = Math.max(0, boundary - video.currentTime) * 1000;
-        guard = setTimeout(() => finish(failure ?? (video.currentTime < boundary - .08 && !video.ended ? new Error('Videons uppspelning stannade under exporten. Prova igen; källan finns kvar.') : undefined)), remaining);
+        // Follow decoded media time, rather than treating a wall-clock deadline
+        // as proof of completion. A busy decoder can advance more slowly.
+        let lastTime = video.currentTime, lastProgress = performance.now();
+        const watchProgress = () => {
+          if (done) return;
+          const time = video.currentTime;
+          if (time >= boundary || video.ended) return finish(failure);
+          if (time > lastTime + .005) { lastTime = time; lastProgress = performance.now(); }
+          if (performance.now() - lastProgress > 10000) return finish(new Error('Videons uppspelning stannade under exporten. Prova igen; källan finns kvar.'));
+          guard = setTimeout(watchProgress, Math.max(10, Math.min(250, (boundary - time) * 1000)));
+        };
+        guard = setTimeout(watchProgress, Math.max(10, Math.min(250, (boundary - video.currentTime) * 1000)));
         if (signal?.aborted) abort();
       });
       completed += range.end - range.start; onProgress(Math.min(1, completed / duration));
