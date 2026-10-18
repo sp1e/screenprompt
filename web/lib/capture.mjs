@@ -8,7 +8,19 @@ export class CaptureSession {
     let sink, video, canvas, canvasStream, audioContext, timer, frameTimer, failure, result, displayTrack;
     const displayEnded = () => { if (this.state === 'recording' || this.state === 'processing') this.stop(); else this.cancel(); };
     const check = () => { if (this.cancelled || this.stopping) throw new DOMException('Inspelningen avbröts.', 'AbortError'); };
-    const own = promise => Promise.race([Promise.resolve(promise).then(stream => { this.streams.push(stream); if (this.cancelled || this.stopping) { stopTracks(stream); check(); } return stream; }), this.cancellation.then(() => { throw new DOMException('Inspelningen avbröts.', 'AbortError'); })]);
+    const startup = (promise, releaseLate) => Promise.race([
+      Promise.resolve(promise).then(async value => {
+        if (this.cancelled || this.stopping) {
+          // A browser operation can settle after cancellation. Dispose its
+          // result without making the cancelled caller wait for that operation.
+          try { await releaseLate?.(value); } catch {}
+          check();
+        }
+        return value;
+      }),
+      this.cancellation.then(() => { throw new DOMException('Inspelningen avbröts.', 'AbortError'); })
+    ]);
+    const own = promise => startup(Promise.resolve(promise).then(stream => { this.streams.push(stream); return stream; }), stopTracks);
     const state = (value, details = {}) => { this.state = value; onState(value, details); };
     try {
       state('choosing'); const display = await own(displayPromise); check();
@@ -21,9 +33,9 @@ export class CaptureSession {
       if (microphone) { state('microphone'); try { mic = await own(navigator.mediaDevices.getUserMedia({ audio: true, video: false })); } catch (error) { if (this.cancelled || this.stopping) check(); throw new Error('Mikrofonen kunde inte användas. Tillåt mikrofonen eller stäng av reglaget och börja om.', { cause: error }); } if (!mic.getAudioTracks().length) throw new Error('Mikrofonen gav inget ljudspår.'); }
       check();
       const track = displayTrack;
-      try { await track.applyConstraints({ width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 }, frameRate: { ideal: 20, max: 20 } }); } catch {}
+      try { await startup(track.applyConstraints({ width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 }, frameRate: { ideal: 20, max: 20 } })); } catch { check(); }
       check();
-      video = document.createElement('video'); video.muted = true; video.playsInline = true; video.srcObject = display; await video.play(); check();
+      video = document.createElement('video'); video.muted = true; video.playsInline = true; video.srcObject = display; await startup(video.play(), () => releaseVideo(video)); check();
       const settings = track.getSettings(); const size = fitSize(video.videoWidth || settings.width || 1280, video.videoHeight || settings.height || 720);
       const needsNormalization = video.videoWidth > 1280 || video.videoHeight > 720 || !Number.isFinite(settings.frameRate) || settings.frameRate > 20.01;
       let ctx;
@@ -31,10 +43,10 @@ export class CaptureSession {
       else canvasStream = new MediaStream([track]);
       this.streams.push(canvasStream);
       const audioTracks = [...(computerAudio ? display.getAudioTracks() : []), ...(mic?.getAudioTracks() ?? [])];
-      if (audioTracks.length) { audioContext = new AudioContext(); const destination = audioContext.createMediaStreamDestination(); for (const audioTrack of audioTracks) audioContext.createMediaStreamSource(new MediaStream([audioTrack])).connect(destination); await audioContext.resume(); destination.stream.getAudioTracks().forEach(t => canvasStream.addTrack(t)); }
+      if (audioTracks.length) { audioContext = new AudioContext(); const destination = audioContext.createMediaStreamDestination(); destination.stream.getAudioTracks().forEach(t => canvasStream.addTrack(t)); for (const audioTrack of audioTracks) audioContext.createMediaStreamSource(new MediaStream([audioTrack])).connect(destination); await startup(audioContext.resume()); }
       check();
       const mimeType = chooseMime();
-      sink = await this.store.createSink({ type: mimeType, onError: error => { failure = error; this.stop(); } }); check();
+      sink = await startup(this.store.createSink({ type: mimeType, onError: error => { failure = error; this.stop(); } }), lateSink => lateSink.abort()); check();
       const recorder = this.recorder = new MediaRecorder(canvasStream, { mimeType, videoBitsPerSecond: 2_000_000, audioBitsPerSecond: 96_000 });
       const ended = new Promise((resolve, reject) => { recorder.addEventListener('stop', resolve, { once: true }); recorder.addEventListener('error', event => { failure = event.error ?? new Error('Inspelaren misslyckades.'); reject(failure); }, { once: true }); }); ended.catch(() => {});
       recorder.addEventListener('dataavailable', event => { if (event.data.size && !this.cancelled) sink.append(event.data).catch(error => { failure = error; this.stop(); }); });

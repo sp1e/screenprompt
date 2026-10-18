@@ -126,6 +126,58 @@ try {
       return {abortMilliseconds,resources:await assertResetReleased()};
     }finally{await page.evaluate(()=>{__synthetic.delayMicrophone=false;__synthetic.releaseMicrophone?.();__synthetic.releaseMicrophone=null;});}
   });
+  await check('cancelled playback and cache startup release late results before the next capture',async()=>{
+    const scenarios=[];
+    for(const stage of ['play','sink']){
+      const starts=await page.evaluate(async stage=>{
+        const hold=window.__startupHold={stage,ready:false,settled:false};
+        if(stage==='play'){
+          const play=HTMLMediaElement.prototype.play;
+          HTMLMediaElement.prototype.play=function(...args){
+            if(!this.id&&this.srcObject&&!hold.used){
+              hold.used=true;hold.video=this;
+              return play.apply(this,args).then(()=>new Promise(resolve=>{hold.ready=true;hold.release=resolve;})).finally(()=>{hold.settled=true;});
+            }
+            return play.apply(this,args);
+          };
+          hold.restore=()=>{HTMLMediaElement.prototype.play=play;};
+        }else{
+          const {TemporaryStore}=await import('/lib/storage.mjs'),create=TemporaryStore.prototype.createSink;
+          TemporaryStore.prototype.createSink=async function(...args){
+            if(!hold.used){
+              hold.used=true;hold.store=this;hold.sink=await create.apply(this,args);
+              await new Promise(resolve=>{hold.ready=true;hold.release=resolve;});hold.settled=true;return hold.sink;
+            }
+            return create.apply(this,args);
+          };
+          hold.restore=()=>{TemporaryStore.prototype.createSink=create;};
+        }
+        return __synthetic.recorderStarts;
+      },stage);
+      try{
+        await app.id('start-recording').click();await page.waitForFunction(()=>__startupHold.ready);
+        const started=performance.now();
+        if(stage==='play')await app.id('cancel-job').click();else await page.evaluate(()=>__synthetic.endDisplay());
+        await page.waitForFunction(()=>!document.querySelector('#start-recording').disabled&&document.querySelector('#status').textContent.includes('Jobbet avbröts'),{},{timeout:1000});
+        const abortMilliseconds=performance.now()-started;
+        assert.equal(await page.evaluate(()=>__startupHold.settled),false,'Startup must return before the held browser operation settles');
+        await assertReleased();await page.evaluate(()=>__startupHold.release());
+        await page.waitForFunction(()=>__startupHold.settled&&(__startupHold.stage==='play'?__startupHold.video.paused&&__startupHold.video.srcObject===null:__startupHold.sink.state==='aborted'&&__startupHold.store.sinks.size===0));
+        assert.equal(await page.evaluate(()=>__synthetic.recorderStarts),starts,'Cancelled startup must never start a recorder');
+        if(stage==='sink'){
+          const cache=await page.evaluate(async()=>{
+            const {sink,store}=__startupHold;
+            const available=await navigator.locks.request(`screenprompt-temporary-v1:${sink.name}`,{ifAvailable:true,mode:'exclusive'},lock=>Boolean(lock));
+            let fileExists=false;try{await store.dir.getFileHandle(sink.name);fileExists=true;}catch(error){if(error.name!=='NotFoundError')throw error;}
+            return {mode:store.mode,available,fileExists};
+          });
+          assert.equal(cache.mode,'OPFS');assert.equal(cache.available,true);assert.equal(cache.fileExists,false);
+          scenarios.push({stage,abortMilliseconds,cache,resources:await assertResetReleased()});
+        }else scenarios.push({stage,abortMilliseconds,resources:await assertResetReleased()});
+      }finally{await page.evaluate(()=>{__startupHold.restore();__startupHold.release?.();});}
+    }
+    return {scenarios,nextJob:'The following external-stop and mixed-audio capture checks must complete'};
+  });
   await check('external display ended completes native recording with decodable final packets',async()=>{
     await page.evaluate(()=>{__synthetic.width=1600;__synthetic.height=900;__synthetic.forceNormalization=true;});
     await app.id('start-recording').click();await page.waitForFunction(()=>!document.querySelector('#stop-recording').disabled);

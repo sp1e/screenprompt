@@ -38,3 +38,79 @@ test('an already ended display aborts before requesting the microphone', async (
   await assert.rejects(session.start({ displayPromise: Promise.resolve(display), microphone: false }), { name: 'AbortError' });
   assert.equal(display.track.listeners.size, 0);
 });
+
+function deferred() {
+  let resolve, reject;
+  const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
+async function within(promise, message) {
+  let timer;
+  try { return await Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message)), 200); })]); }
+  finally { clearTimeout(timer); }
+}
+function startupFixture(stage) {
+  const names = ['document', 'MediaStream', 'AudioContext', 'MediaRecorder'];
+  const descriptors = new Map(names.map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+  const pending = deferred(), reached = deferred(), display = source(), desktopAudio = source('audio'), destination = source('audio');
+  const tracks = [display.track, ...(stage === 'resume' ? [desktopAudio.track] : [])];
+  display.getTracks = () => tracks;
+  display.getAudioTracks = () => tracks.filter(track => track.kind === 'audio');
+  const wait = value => { reached.resolve(); return pending.promise.then(() => value); };
+  display.track.applyConstraints = () => stage === 'constraints' ? wait() : Promise.resolve();
+  display.track.getSettings = () => ({ width: 640, height: 360, frameRate: 20 });
+  const video = { muted: false, playsInline: false, srcObject: null, videoWidth: 640, videoHeight: 360, playing: false, pauses: 0,
+    play() { const task = stage === 'play' ? wait() : Promise.resolve(); return task.then(() => { this.playing = true; }); },
+    pause() { this.playing = false; this.pauses++; }, removeAttribute() {}, load() {} };
+  const context = { closed: false, createMediaStreamDestination: () => ({ stream: destination }), createMediaStreamSource: () => ({ connect() {} }), resume: () => stage === 'resume' ? wait() : Promise.resolve(), close() { this.closed = true; return Promise.resolve(); } };
+  const sink = { aborts: 0, abort() { this.aborts++; return Promise.reject(new Error('Late sink abort rejected.')); } };
+  let recorderStarts = 0, sinkRequests = 0;
+  class FakeStream {
+    constructor(ownedTracks) { this.tracks = [...ownedTracks]; }
+    getTracks() { return this.tracks; }
+    getAudioTracks() { return this.tracks.filter(track => track.kind === 'audio'); }
+    addTrack(track) { this.tracks.push(track); }
+  }
+  class FakeRecorder { static isTypeSupported() { return true; } start() { recorderStarts++; throw new Error('An aborted startup must not start a recorder.'); } }
+  const globals = { document: { createElement(name) { assert.equal(name, 'video'); return video; } }, MediaStream: FakeStream, AudioContext: function () { return context; }, MediaRecorder: FakeRecorder };
+  for (const name of names) Object.defineProperty(globalThis, name, { configurable: true, writable: true, value: globals[name] });
+  const session = new CaptureSession({ createSink() { sinkRequests++; return stage === 'sink' ? wait(sink) : Promise.resolve(sink); } });
+  return { pending, reached, display, destination, desktopAudio, video, context, sink, session,
+    recorderStarts: () => recorderStarts, sinkRequests: () => sinkRequests,
+    restore() { for (const [name, descriptor] of descriptors) { if (descriptor) Object.defineProperty(globalThis, name, descriptor); else delete globalThis[name]; } } };
+}
+for (const stage of ['constraints', 'play', 'resume', 'sink']) {
+  for (const trigger of ['cancel', 'display-ended']) {
+    for (const late of ['resolve', 'reject']) {
+      test(`${trigger} aborts pending ${stage} before late ${late}`, { timeout: 2000 }, async () => {
+        const fixture = startupFixture(stage), { session, display, pending } = fixture;
+        const outcome = session.start({ displayPromise: Promise.resolve(display), microphone: false }).then(value => ({ value }), error => ({ error }));
+        try {
+          await within(fixture.reached.promise, `${stage} was not reached within 200 ms.`);
+          if (trigger === 'cancel') session.cancel();
+          else { display.track.stop(); display.track.dispatchEvent(new Event('ended')); }
+          const result = await within(outcome, `${trigger} did not abort pending ${stage} within 200 ms before release.`);
+          assert.equal(result.error?.name, 'AbortError');
+          assert.equal(session.state, 'idle');
+          assert.equal(display.track.stopped, true);
+          assert.equal(display.track.listeners.size, 0, 'Abort must remove the display-ended listener before release.');
+          if (stage === 'resume') {
+            assert.equal(fixture.destination.track.stopped, true, 'The audio destination must be owned and stopped while resume is still pending.');
+            assert.equal(fixture.desktopAudio.track.stopped, true);
+            assert.equal(fixture.context.closed, true);
+          }
+          if (late === 'resolve') pending.resolve(); else pending.reject(new Error(`Late ${stage} rejected.`));
+          await tick(); await tick();
+          if (stage === 'play') { assert.equal(fixture.video.playing, false, 'A late play fulfillment must be paused again.'); assert.equal(fixture.video.srcObject, null); }
+          if (stage === 'sink' && late === 'resolve') assert.equal(fixture.sink.aborts, 1, 'Abort a sink that arrives after cancellation, including a rejected abort.');
+          assert.equal(fixture.recorderStarts(), 0);
+          if (stage !== 'sink') assert.equal(fixture.sinkRequests(), 0);
+        } finally {
+          // Release the browser operation before awaiting startup, including on RED.
+          pending.resolve(); session.cancel(); await outcome; await tick();
+          fixture.restore();
+        }
+      });
+    }
+  }
+}

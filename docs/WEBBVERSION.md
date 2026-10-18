@@ -1,4 +1,4 @@
-# ScreenPrompt webb 0.4.2
+# ScreenPrompt webb 0.4.3
 
 Webbversionen fungerar fristående från Windows-appen. Du kan spela in, granska, markera bilder och exportera. Medier och text bearbetas i webbläsaren. Appen skickar inget till Claude, Codex eller någon transkriberingstjänst.
 
@@ -29,7 +29,7 @@ Använd samma `-Port` om du valde en annan port. Stoppskriptet kontrollerar pake
 3. Ange Behåll från/till och välj **Använd trimning**. Lägg till mittavsnitt som ska bort. För svarta övertäckningar anger du ett tidsintervall och en ruta, med musen eller de numeriska fälten. Tiderna följer originalvideon. Uppspelning hoppar över borttagna delar; vid paus kan du söka även i källmaterialet.
 4. Välj **Exportera redigerad video** och därefter **Ladda ned video**. Exporten kör i realtid, upp till 720p/20 fps. Den innehåller de granskade övertäckningarna och vald ljudmix. Klippgränser får en liten säkerhetsmarginal, upp till 65 ms per behållet avsnitt. Filen kan därför bli något kortare. Ett exportfel använder aldrig originalvideon som reserv.
 
-Du kan avbryta ett pågående jobb. Källan och det senaste färdiga exportresultatet finns kvar vid ett exportfel. Avsluta eller neka en eventuell öppen behörighetsdialog också. Appen stoppar strömmar som kommer tillbaka efter ett avbrott.
+Du kan avbryta ett pågående jobb, även under inspelningsstarten. Källan och det senaste färdiga exportresultatet finns kvar vid ett exportfel. Avsluta eller neka en eventuell öppen behörighetsdialog också. Appen stoppar strömmar som kommer tillbaka efter ett avbrott.
 
 Om skärmdelningen avslutas medan appen väntar på mikrofonen avbryts starten. Om du redan spelar in avslutas inspelningen normalt. Exporten väntar på videons uppspelning innan kodaren startar eller återupptas; väntetiden blir ingen extra stillbild i filen.
 
