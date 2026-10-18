@@ -15,7 +15,11 @@ Mål: hårdvarukodning där provad, område/fönster/skärm, separata ljudkällo
 ## Phase 3: Transkribering och prompt
 Mål: lokal efterstopp-transkribering, valbar live/extern transkribering, svenska/engelska, originaltranskript, promptförslag och granskad AI-överlämning.
 
+- [x] Teknisk kärna i 03-01-PLAN.md: Windows 0.3, lokal motor, separat promptarbetsyta, valt bildurval och uttryckliga live-/externa tillval. 150 kontroller och båda viloproven passerade.
+- [ ] Full fasacceptans: svenska/blandat språk, faktiska ljudkällor och liveinspelning, egen extern leverantör samt Claude/Codex-inklistrning. Status `human_needed`; se fasens `03-HUMAN-UAT.md`.
+- Detaljer och kandidatidentitet: `docs/VERIFIERING-FAS-3.md`. Fas 2:s öppna handprov kvarstår.
+
 ## Phase 4: Fristående webbversion och helhetsacceptans
 Mål: webbinspelning och granskning med tydliga funktionsgränser, export utan Windowsberoende, båda teman och genomgående användarprov.
 
-Alla fyra faser ingår i kravbilden. Windows-grunden och fas 2 är levererade med kvarstående handprov. Fas 3 och 4 är inte påbörjade. En färdig implementationsplan innebär inte full produktacceptans.
+Alla fyra faser ingår i kravbilden. Windows-grunden, fas 2 och fas 3:s tekniska kärna är levererade med kvarstående handprov. Full fas 3 hålls öppen för kvalitets-/tillvalsprov. Fas 4 är inte påbörjad. En färdig implementationsplan innebär inte full produktacceptans.

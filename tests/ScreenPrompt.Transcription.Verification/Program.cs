@@ -27,6 +27,8 @@ var records = new List<object>();
 var checks = 0;
 var startedAt = DateTimeOffset.UtcNow;
 var enginePath = Path.Combine(runtimePath, "whisper-cli.exe");
+var jobRoot = Path.Combine(Path.GetDirectoryName(modelPath)!, "jobs");
+var initialSessions = Directory.Exists(jobRoot) ? Directory.EnumerateDirectories(jobRoot, "session-*").ToHashSet(StringComparer.OrdinalIgnoreCase) : [];
 var wave = await WaveInput.InspectAsync(speechPath, default);
 var audio = new TranscriptionAudio(speechPath, wave.Duration, new[] { "microphone" }, new string('a', 64));
 var silence = Path.Combine(output, "silence.wav");
@@ -126,8 +128,8 @@ try
 
     await ProveInstaller();
     await ProveExternal();
+    Check("Normal jobs leave no new session directories beside the model", !Directory.Exists(jobRoot) || initialSessions.SetEquals(Directory.EnumerateDirectories(jobRoot, "session-*")));
     await ProveOrphanCleanup();
-    Check("No per-job audio or transcript directory remains", !Directory.EnumerateDirectories(Path.GetDirectoryName(speechPath)!, ".stt-*").Any());
     await File.WriteAllTextAsync(Path.Combine(output, "results.json"), JsonSerializer.Serialize(new { passed = checks, startedAt, endedAt = DateTimeOffset.UtcNow, enginePath, modelPath,
         transcriptionAssemblySha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(typeof(WhisperTranscriber).Assembly.Location))),
         mediaAssemblySha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(typeof(VideoProject).Assembly.Location))), records }, JsonOptions()));
@@ -227,13 +229,15 @@ async Task ProveOrphanCleanup()
 {
     var pidFile = Path.Combine(output, "orphan-pid.txt");
     File.Delete(pidFile);
-    var orphanScope = Path.Combine(output, "orphan-" + Guid.NewGuid().ToString("N"));
+    var orphanScope = Path.Combine(output, "orphan-" + Guid.NewGuid().ToString("N")[..10]);
     Directory.CreateDirectory(orphanScope);
     var orphanAudio = Path.Combine(orphanScope, "audio.wav");
     File.Copy(speechPath, orphanAudio);
+    var orphanModel = Path.Combine(orphanScope, "model.bin");
+    File.Copy(modelPath, orphanModel);
     var info = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true };
     if (string.Equals(Path.GetFileNameWithoutExtension(Environment.ProcessPath), "dotnet", StringComparison.OrdinalIgnoreCase)) info.ArgumentList.Add(typeof(Program).Assembly.Location);
-    foreach (var argument in new[] { "--orphan-host", enginePath, modelPath, orphanAudio, pidFile }) info.ArgumentList.Add(argument);
+    foreach (var argument in new[] { "--orphan-host", enginePath, orphanModel, orphanAudio, pidFile }) info.ArgumentList.Add(argument);
     using var host = Process.Start(info) ?? throw new InvalidOperationException("Child proof did not start");
     var timer = Stopwatch.StartNew();
     var childPid = 0;

@@ -40,6 +40,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Unable to resolve source commit.' }
 $manifest = [ordered]@{
     version=$Version; packagedAtUtc=[DateTime]::UtcNow.ToString('O'); sourceCommit=$sourceCommit
     sourceDirty=([bool](& git -C $projectRoot status --porcelain))
+    productVersion=(Get-Item -LiteralPath (Join-Path $releaseRoot 'ScreenPrompt.dll')).VersionInfo.ProductVersion
     platform='Windows x64'; requiredRuntime='.NET 10 Windows Desktop Runtime'; selfContained=$false
     archive=$archive; archiveSha256=(Get-ScreenPromptSha256 $archive); archiveEntriesVerified=$true; files=@($files)
 }

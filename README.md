@@ -2,7 +2,7 @@
 
 Ett personligt Windows-verktyg för att förklara uppgifter för Claude Desktop och Codex Desktop med skärmbilder, markeringar och korta inspelningar.
 
-Version 0.2 innehåller skärmbildsverktyget från fas 1 samt videoinspelning, mikrofon/datorljud, videoredigering och frivilligt sparade projekt. Transkribering, automatiska promptförslag och webbversion återstår.
+Version 0.3 innehåller lokal transkribering efter stopp, ett separat redigerbart promptförslag och valda markerade bilder. Skärmbilder, inspelning, ljud och videoredigering från tidigare faser finns kvar. Webbversionen återstår.
 
 ## Använda
 
@@ -13,7 +13,19 @@ Starta `artifacts/release/win-x64/ScreenPrompt.exe`. Appen fortsätter i bakgrun
 - **Ctrl+C** kopierar den färdiga bilden i bildeditorn och den renderade videofilen i videogranskningen. Ingen manuell sparning krävs.
 - Lightshots PrintScreen ändras inte. Knappar finns också om kortkommandot är upptaget.
 
-Välj område, fönster eller skärm. Ett område måste rymmas på en skärm. Mikrofon och datorljud är på från början när enheterna finns och har separata reglage och enhetsval. Välj också ljudunderlaget för kommande transkribering; själva transkriberingen är ännu inte byggd.
+Välj område, fönster eller skärm. Ett område måste rymmas på en skärm. Mikrofon och datorljud är på från början när enheterna finns och har separata reglage och enhetsval. Välj ljudunderlag för transkribering separat från videons exportljud.
+
+## Transkribera och förbereda en prompt
+
+Efter stopp öppnas promptgranskningen och kör lokal transkribering om modellen finns och efterstopp-valet är på. Du kan också öppna **Transkript och prompt…** från videogranskningen. Välj Automatiskt språk, Svenska eller English. Motorn behåller talets språk och använder aktuell trimning, borttagna avsnitt och dina transkriberingskällor.
+
+Originaltranskriptet är skrivskyddat. Promptförslaget samlar din utskrift med en enkel inramning som du kan redigera. Det är ingen separat generativ språkmodell och lägger inte till egna mål eller lösningsförslag. Ett ändrat promptutkast finns kvar om du transkriberar igen. Efter ljud- eller tidslinjeändringar visas att utskriften kan vara inaktuell; transkribera igen när du vill uppdatera den.
+
+Kryssa i de markerade bilder du vill bifoga och ordna dem med Flytta upp/ned. **Kopiera text**, **Kopiera bilder** och **Kopiera text + bilder** kräver ingen projektsparning. Det kombinerade urklippet innehåller aktuell prompttext och en lista med utplattade PNG-filer. Mottagarappen avgör vilka format den klistrar in; använd de separata knapparna om den bara tar emot ett format åt gången. Videon redigeras och kopieras separat. Appen skickar inga meddelanden till Claude eller Codex.
+
+Livetext är ett avstängt tillval i inspelningsvalet. Den bearbetar lokala bitar på cirka 20 sekunder, en i taget. Om bearbetningen hamnar efter hoppar förhandsvisningen över äldre bitar med en upplysning. Full transkribering efter stopp använder hela den valda tidslinjen. Den första modellen behöver laddas ned om den saknas: cirka 8,2 MB motor och 59,7 MB modell, med fast version och SHA-256-kontroll. Sedan kräver lokal transkribering inget nätverk.
+
+Extern transkribering är ett separat tillval för en egen HTTPS-tjänst med kompatibelt multipart-transkriptions-API. Ange endpoint, modell och API-nyckel via Inställningar för extern tjänst. Godkänn ljudöverföringen för varje jobb. Nyckeln skyddas med Windows användarkryptering och följer inte med projektet. Lokal transkribering byter inte automatiskt till en extern tjänst. Svenska och blandat språk behöver fortfarande kvalitetsprovas med ditt tal; se `docs/MANUELL-VERIFIERING-FAS-3.md`.
 
 Snål kvalitet, högst 720p/20 bilder per sekund, är standard. Normal ger högst 1080p/30; Originalstorlek behåller större bildmått. Ritläge erbjuder penna, inringning, ruta, pil, text och täckning. Slå av ritläget för att klicka i programmen igen. Högst 48 ritändringar sparas per inspelning. Ta bild sparar en bild från videokällan; granska och markera bilder efter stopp. Inspelningen stannar efter fem minuter.
 
@@ -47,14 +59,14 @@ rtk proxy powershell -NoProfile -File scripts/Install-Startup.ps1 -StartNow
 Bygg en separat kandidat och verifiera dess exakta DLL-filer innan den används:
 
 ```powershell
-rtk proxy powershell -NoProfile -File scripts/Build.ps1 -OutputDirectory artifacts/candidate/win-x64
-rtk proxy powershell -NoProfile -File scripts/Verify-Phase2.ps1
-rtk proxy powershell -NoProfile -File scripts/Measure-Capture.ps1 -Seconds 300
-rtk proxy powershell -NoProfile -File scripts/Measure-Idle.ps1 -ApplicationDirectory artifacts/candidate/win-x64
-rtk proxy powershell -NoProfile -File scripts/Measure-Idle.ps1 -ApplicationDirectory artifacts/candidate/win-x64 -ExerciseWorkflow
+rtk proxy powershell -NoProfile -File scripts/Build.ps1 -OutputDirectory artifacts/candidate-0.3/win-x64
+rtk proxy powershell -NoProfile -File scripts/Verify-Phase3.ps1
+rtk proxy powershell -NoProfile -File scripts/Measure-Transcription.ps1
+rtk proxy powershell -NoProfile -File scripts/Measure-Idle.ps1 -ApplicationDirectory artifacts/candidate-0.3/win-x64 -ReportDirectory artifacts/verification/phase3
+rtk proxy powershell -NoProfile -File scripts/Measure-Idle.ps1 -ApplicationDirectory artifacts/candidate-0.3/win-x64 -ReportDirectory artifacts/verification/phase3 -ExerciseTranscription
 ```
 
-Stäng den körande tray-appen inför viloproven. `Measure-Export.ps1 -SyntheticSource <relativ sökväg till testvideo under artifacts/verification>` mäter redigerad export av det långa provet. `Package.ps1 -ApplicationDirectory artifacts/candidate/win-x64` skapar ZIP och verifierar varje fil mot kandidaten. Bygg inte över en körande installation.
+Stäng den körande tray-appen inför resursproven. Fas 3:s ljudprov använder den genererade engelska testfilen från forskningsprovet under `artifacts/verification/phase3-research`. Den ingår inte i Git. `Package.ps1 -ApplicationDirectory artifacts/candidate-0.3/win-x64` skapar ZIP och verifierar varje fil mot kandidaten. Bygg inte över en körande installation. Fas 2:s tidigare inspelnings-/exportbevis finns kvar i `docs/VERIFIERING-FAS-2.md`.
 
 Tester använder konstruerade filmer, ljudsignaler och ett eget täckt testfönster. Automatiska captureprov fångar endast detta HWND med ljud av. De spelar inte in användarskrivbord eller mikrofon. Faktiska ljudenheter, skärmlägen/DPI och mottagarinklistrning provas enligt `docs/MANUELL-VERIFIERING-FAS-2.md`.
 
