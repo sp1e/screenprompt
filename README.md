@@ -2,7 +2,7 @@
 
 Ett personligt Windows-verktyg för att förklara uppgifter för Claude Desktop och Codex Desktop med skärmbilder, markeringar och korta inspelningar.
 
-Windows 0.3 innehåller lokal transkribering efter stopp, ett separat redigerbart promptförslag och valda markerade bilder. Den fristående webbversionen 0.4.1 har inspelning, granskning, bildmarkering och separat export av video och promptpaket.
+Windows 0.3 innehåller lokal transkribering efter stopp, ett separat redigerbart promptförslag och valda markerade bilder. Den fristående webbversionen 0.4.2 har inspelning, granskning, bildmarkering och separat export av video och promptpaket.
 
 ## Fristående webbversion
 

@@ -163,6 +163,8 @@ Detta dokument beskriver webbimplementationen i `web/styles.css`, `web/index.htm
 - Fast typografisk skala, kompakta etiketter och tabellsiffror för tid.
 - Synligt temaval, tydligt tangentbordsfokus och vanliga HTML-kontroller.
 
+Rubriker ska namnge funktionen och instruktioner beskriva vad användaren ska göra. Undvik slogans. Använd den installerade stop-slop-skillen vid framtida arbete med gränssnittstext och annan prosa.
+
 ## Colors
 
 Paletten skiljer arbetsytan, panelerna och formulärens tillstånd utan att konkurrera med bildinnehållet. Frontmatter anger ljusa standardvärden och motsvarande `dark-`-värden. Koden byter de underliggande CSS-variablerna med dokumentets tema. Sidofilens åttastegsramper är härledda OKLCH-förhandsvisningar, inte ytterligare färgtokens i appen.
