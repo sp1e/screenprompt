@@ -31,8 +31,16 @@ export class TemporaryStore {
       });
       await acquired;
     }
-    const store = this; let bytes = 0, pending = 0, chain = Promise.resolve(), state = 'open', failure = null, chunks = [];
+    const store = this; let bytes = 0, pending = 0, chain = Promise.resolve(), state = 'open', failure = null, chunks = [], closeTask, abortTask, cleanupTask;
     const fail = error => { if (!failure) { failure = error instanceof Error ? error : new Error(String(error)); onError(failure); } return failure; };
+    const checkOpen = () => { if (state === 'aborted') throw new DOMException('Avbruten', 'AbortError'); if (failure) throw failure; };
+    const cleanup = () => cleanupTask ??= (async () => {
+      // Keep the lease until all queued writes and terminal I/O have settled.
+      await chain;
+      if (writer) { try { await writer.abort(); } catch {} try { await store.dir.removeEntry(name); } catch {} releaseLock?.(); await lockTask; }
+      else store.ramBytes -= bytes;
+      chunks = []; store.sinks.delete(sink);
+    })();
     const sink = {
       get bytes() { return bytes; }, get pending() { return pending; }, get state() { return state; }, name,
       append(blob) {
@@ -43,19 +51,25 @@ export class TemporaryStore {
         const operation = chain.then(async () => { if (failure || state === 'aborted') throw failure ?? new Error('Avbruten.'); if (writer) await writer.write(blob); else chunks.push(blob); }).catch(error => { throw fail(error); }).finally(() => { pending -= blob.size; });
         chain = operation.catch(() => {}); return operation;
       },
-      async close() {
-        if (state !== 'open') throw new Error('Filen är redan avslutad.'); state = 'closing'; await chain;
-        if (failure) { await sink.abort(); throw failure; }
-        let blob;
-        try { if (writer) await writer.close(); blob = writer ? await handle.getFile() : new Blob(chunks, { type }); } catch (e) { fail(e); await sink.abort(); throw e; }
-        state = 'closed'; store.sinks.delete(sink); chunks = [];
-        const result = { type, size: blob.size, name, mode: writer ? 'OPFS' : 'RAM', async blob() { if (!blob) throw new Error('Filen har frigjorts.'); return blob; }, async dispose() { if (!blob) return; blob = null; store.results.delete(result); if (!writer) store.ramBytes -= bytes; else { try { await store.dir.removeEntry(name); } catch {} releaseLock?.(); await lockTask; } } };
-        store.results.add(result); return result;
+      close() {
+        if (state !== 'open') return Promise.reject(new Error('Filen är redan avslutad.')); state = 'closing';
+        closeTask = (async () => {
+          try {
+            await chain; checkOpen();
+            if (writer) { await writer.close(); checkOpen(); }
+            let blob = writer ? await handle.getFile() : new Blob(chunks, { type }); checkOpen();
+            state = 'closed'; store.sinks.delete(sink); chunks = [];
+            let disposal;
+            const result = { type, size: blob.size, name, mode: writer ? 'OPFS' : 'RAM', async blob() { if (!blob) throw new Error('Filen har frigjorts.'); return blob; }, dispose() { return disposal ??= (async () => { blob = null; store.results.delete(result); await cleanup(); })(); } };
+            store.results.add(result); return result;
+          } catch (error) { if (error.name !== 'AbortError') fail(error); state = 'aborted'; await cleanup(); throw error; }
+        })();
+        return closeTask;
       },
-      async abort() {
-        if (state === 'aborted' || state === 'closed') return; state = 'aborted'; await chain;
-        if (writer) { try { await writer.abort(); } catch {} try { await store.dir.removeEntry(name); } catch {} releaseLock?.(); await lockTask; }
-        else { store.ramBytes -= bytes; chunks = []; } store.sinks.delete(sink);
+      abort() {
+        if (state === 'closed') return Promise.resolve();
+        state = 'aborted';
+        return abortTask ??= (async () => { await closeTask?.catch(() => {}); await cleanup(); })();
       }
     };
     this.sinks.add(sink); return sink;

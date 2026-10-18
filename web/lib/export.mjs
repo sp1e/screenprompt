@@ -1,20 +1,12 @@
 import { fitSize, renderFrame, validateEdits } from './domain.mjs';
-import { chooseMime, loadVideo, releaseVideo, seekVideo, stopTracks, waitEvent } from './media.mjs';
+import { abortable, chooseMime, loadVideo, releaseVideo, seekVideo, stopTracks, waitEvent } from './media.mjs';
 export async function runExport({ source, snapshot, store, signal, onProgress = () => {} }) {
   const edits = validateEdits(source.duration, snapshot), duration = edits.ranges.reduce((n, r) => n + r.end - r.start, 0);
   const video = document.createElement('video'); video.playsInline = true; video.preload = 'auto';
   const canvas = document.createElement('canvas'); Object.assign(canvas, fitSize(source.width, source.height)); const ctx = canvas.getContext('2d', { alpha: false });
   let stream, audioContext, gain, recorder, sink, failure, result, frameId, guard, frameTimer, ended, finishActive, recorderStarted = false, stopped = false;
   const check = () => { if (signal?.aborted) throw new DOMException('Exporten avbröts.', 'AbortError'); if (failure) throw failure; };
-  const startPlayback = async () => {
-    let abort;
-    const cancelled = new Promise((_, reject) => { abort = () => reject(new DOMException('Exporten avbröts.', 'AbortError')); });
-    signal?.addEventListener('abort', abort, { once: true });
-    try {
-      check();
-      await Promise.race([video.play().then(() => { if (signal?.aborted) video.pause(); check(); }), cancelled]);
-    } finally { signal?.removeEventListener('abort', abort); }
-  };
+  const startPlayback = () => abortable(signal, () => video.play(), () => releaseVideo(video));
   const stopRecorder = () => { if (recorder && recorder.state !== 'inactive') { try { recorder.stop(); } catch {} } };
   const cancel = () => { gain?.gain.setValueAtTime(0, audioContext.currentTime); video.pause(); finishActive?.(failure ?? new DOMException('Exporten avbröts.', 'AbortError')); stopRecorder(); };
   signal?.addEventListener('abort', cancel, { once: true });
@@ -25,8 +17,8 @@ export async function runExport({ source, snapshot, store, signal, onProgress = 
     stream = canvas.captureStream(20);
     const canvasTrack = stream.getVideoTracks()[0];
     const emitFrame = time => { renderFrame(ctx, video, time, edits.covers); canvasTrack.requestFrame?.(); };
-    if (snapshot.audio !== false) { audioContext = new AudioContext(); gain = audioContext.createGain(); gain.gain.value = 0; const destination = audioContext.createMediaStreamDestination(); audioContext.createMediaElementSource(video).connect(gain); gain.connect(destination); destination.stream.getAudioTracks().forEach(t => stream.addTrack(t)); await audioContext.resume(); } else video.muted = true;
-    const mimeType = chooseMime(); sink = await store.createSink({ type: mimeType, onError: error => { failure = error; cancel(); } }); check();
+    if (snapshot.audio !== false) { audioContext = new AudioContext(); gain = audioContext.createGain(); gain.gain.value = 0; const destination = audioContext.createMediaStreamDestination(); audioContext.createMediaElementSource(video).connect(gain); gain.connect(destination); destination.stream.getAudioTracks().forEach(t => stream.addTrack(t)); await abortable(signal, () => audioContext.resume()); } else video.muted = true;
+    const mimeType = chooseMime(); sink = await abortable(signal, () => store.createSink({ type: mimeType, onError: error => { failure = error; cancel(); } }), late => late.abort()); check();
     recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 2_000_000, audioBitsPerSecond: 96_000 });
     ended = new Promise((resolve, reject) => { recorder.addEventListener('stop', () => { stopped = true; resolve(); }, { once: true }); recorder.addEventListener('error', event => { failure = event.error ?? new Error('Videokodningen misslyckades.'); cancel(); reject(failure); }, { once: true }); }); ended.catch(() => {});
     recorder.addEventListener('dataavailable', event => { if (event.data.size && !signal?.aborted) sink.append(event.data).catch(error => { failure = error; cancel(); }); });
@@ -70,7 +62,7 @@ export async function runExport({ source, snapshot, store, signal, onProgress = 
       });
       completed += range.end - range.start; onProgress(Math.min(1, completed / duration));
     }
-    check(); stopRecorder(); await ended; check(); result = await sink.close(); if (!result.size) { await result.dispose(); throw new Error('Exporten blev tom. Originalet har inte använts som reserv.'); } onProgress(1); return result;
-  } catch (error) { stopRecorder(); if (recorderStarted && !stopped) await ended.catch(() => {}); if (sink) await sink.abort(); throw error; }
+    check(); stopRecorder(); await ended; check(); result = await abortable(signal, () => sink.close(), late => late.dispose()); check(); if (!result.size) throw new Error('Exporten blev tom. Originalet har inte använts som reserv.'); onProgress(1); check(); return result;
+  } catch (error) { stopRecorder(); if (recorderStarted && !stopped) await ended.catch(() => {}); const cleanup = result ? result.dispose() : sink?.abort(); if (signal?.aborted) Promise.resolve(cleanup).catch(() => {}); else await cleanup; throw error; }
   finally { signal?.removeEventListener('abort', cancel); clearTimeout(guard); clearTimeout(frameTimer); if (frameId !== undefined) video.cancelVideoFrameCallback?.(frameId); stopTracks(stream); releaseVideo(video); if (audioContext) await audioContext.close().catch(() => {}); canvas.width = 1; canvas.height = 1; }
 }

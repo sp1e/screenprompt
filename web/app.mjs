@@ -1,7 +1,7 @@
 import { LIMITS, PromptModel, fitSize, interval, keepIntervals, normalizedRect, renderFrame, validateEdits } from './lib/domain.mjs';
 import { TemporaryStore } from './lib/storage.mjs';
 import { CaptureSession, validateMediaBlob } from './lib/capture.mjs';
-import { extensionFor, loadVideo, releaseVideo, seekVideo } from './lib/media.mjs';
+import { abortable, checkAbort, extensionFor, loadVideo, releaseVideo, seekVideo } from './lib/media.mjs';
 import { AnnotationModel, canvasBlob } from './lib/annotations.mjs';
 import { runExport } from './lib/export.mjs';
 import { promptZip } from './lib/zip.mjs';
@@ -77,8 +77,9 @@ $('import-video').addEventListener('change', guard(async event => {
   const file = event.target.files[0]; event.target.value = ''; if (!file) return;
   await transact('import', async current => {
     status('Kontrollerar och läser videon…'); await validateMediaBlob(file, { signal: current.controller.signal });
-    const sink = await store.createSink({ type: file.type || 'video/webm' });
-    try { for (let offset = 0; offset < file.size; offset += 4 * 1024 ** 2) { if (current.controller.signal.aborted) throw new DOMException('Avbruten', 'AbortError'); await sink.append(file.slice(offset, offset + 4 * 1024 ** 2)); } const result = await sink.close(); await acceptSource(result, file.name, current.controller.signal); $('track-status').textContent = 'Importerad video: befintliga ljudspår ingår som en mix. Separata mikrofon- och datorljudspår visas inte efter import.'; } catch (error) { await sink.abort(); throw error; }
+    const signal = current.controller.signal;
+    const sink = await abortable(signal, () => store.createSink({ type: file.type || 'video/webm' }), late => late.abort());
+    try { for (let offset = 0; offset < file.size; offset += 4 * 1024 ** 2) await abortable(signal, () => sink.append(file.slice(offset, offset + 4 * 1024 ** 2))); const result = await abortable(signal, () => sink.close(), late => late.dispose()); await acceptSource(result, file.name, signal); $('track-status').textContent = 'Importerad video: befintliga ljudspår ingår som en mix. Separata mikrofon- och datorljudspår visas inte efter import.'; } catch (error) { const cleanup = sink.abort(); if (signal.aborted) cleanup.catch(() => {}); else await cleanup; throw error; }
   });
 }));
 function stopFrameLoop() { if (frameHandle !== undefined) video.cancelVideoFrameCallback?.(frameHandle); clearTimeout(frameTimer); frameHandle = undefined; frameTimer = undefined; }
@@ -105,7 +106,7 @@ canvas.addEventListener('pointercancel', () => { coverStart = null; });
 function download(blob, filename) { let entry = [...downloadUrls.values()].find(item => item.filename === filename); if (entry && entry.blob !== blob) throw new Error('En tidigare nedladdning med samma namn pågår. Vänta högst 30 sekunder och försök igen.'); if (!entry) { if (downloadUrls.size >= 16 || [...downloadUrls.values()].reduce((sum, item) => sum + item.blob.size, 0) + blob.size > LIMITS.fileBytes) throw new Error('Vänta tills de pågående nedladdningarna har frigjorts och försök igen.'); const url = URL.createObjectURL(blob); const timer = setTimeout(() => { URL.revokeObjectURL(url); downloadUrls.delete(url); }, 30000); entry = { url, timer, blob, filename }; downloadUrls.set(url, entry); } const link = document.createElement('a'); link.href = entry.url; link.download = filename; document.body.append(link); link.click(); link.remove(); }
 $('export-video').addEventListener('click', guard(() => transact('export', async current => {
   const snapshot = structuredClone({ ...edits, audio: $('export-audio').checked }); $('export-progress').hidden = false; $('export-progress').value = 0; status('Exporterar redigerad video i realtid…'); renderEditLists();
-  try { const result = await runExport({ source, snapshot, store, signal: current.controller.signal, onProgress: progress => { $('export-progress').value = progress; } }); let url; try { const blob = await result.blob(); await validateMediaBlob(blob, { signal: current.controller.signal }); url = URL.createObjectURL(blob); } catch (error) { await result.dispose(); throw error; } if (output) await releaseOwned(output); output = { result, url, filename: `ScreenPrompt-redigerad-${++exportIndex}.${extensionFor(result.type)}` }; $('export-info').textContent = `Redigerad video klar · ${(result.size / 1024 ** 2).toFixed(1)} MiB · ${result.type}. Senare ändringar kräver ny export.`; status('Den redigerade videon är klar. Ladda ned den separat.'); } finally { $('export-progress').hidden = true; }
+  try { const result = await runExport({ source, snapshot, store, signal: current.controller.signal, onProgress: progress => { $('export-progress').value = progress; } }); let url; try { const blob = await result.blob(); await validateMediaBlob(blob, { signal: current.controller.signal }); checkAbort(current.controller.signal); url = URL.createObjectURL(blob); } catch (error) { await result.dispose(); throw error; } const previous = output; output = { result, url, filename: `ScreenPrompt-redigerad-${++exportIndex}.${extensionFor(result.type)}` }; if (previous) await releaseOwned(previous); $('export-info').textContent = `Redigerad video klar · ${(result.size / 1024 ** 2).toFixed(1)} MiB · ${result.type}. Senare ändringar kräver ny export.`; status('Den redigerade videon är klar. Ladda ned den separat.'); } finally { $('export-progress').hidden = true; }
 })));
 $('download-video').addEventListener('click', guard(async () => { if (!output) return; download(await output.result.blob(), output.filename); status('Videons nedladdning har startats.'); }));
 function closeAnnotation() { if (!$('annotation-dialog').open) return; $('annotation-dialog').close(); }

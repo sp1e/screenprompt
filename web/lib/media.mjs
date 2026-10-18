@@ -1,5 +1,22 @@
 import { LIMITS } from './domain.mjs';
 export const stopTracks = stream => stream?.getTracks().forEach(track => track.stop());
+export function checkAbort(signal) { if (signal?.aborted) throw new DOMException('Avbruten', 'AbortError'); }
+// Abort releases the caller promptly. The underlying operation still settles;
+// its late value keeps an explicit owner until disposal has completed.
+export function abortable(signal, operation, releaseLate = () => {}) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const abort = () => { if (settled) return; settled = true; signal?.removeEventListener('abort', abort); reject(new DOMException('Avbruten', 'AbortError')); };
+    signal?.addEventListener('abort', abort, { once: true });
+    if (signal?.aborted) { abort(); return; }
+    let task;
+    try { task = operation(); } catch (error) { task = Promise.reject(error); }
+    Promise.resolve(task).then(value => {
+      if (settled || signal?.aborted) { abort(); Promise.resolve().then(() => releaseLate(value)).catch(() => {}); return; }
+      settled = true; signal?.removeEventListener('abort', abort); resolve(value);
+    }, error => { if (settled) return; settled = true; signal?.removeEventListener('abort', abort); reject(error); });
+  });
+}
 export function chooseMime(Recorder = globalThis.MediaRecorder) { if (!Recorder) throw new Error('Den här webbläsaren saknar MediaRecorder. Importera eller använd en nyare Chrome/Edge.'); for (const type of ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4']) if (Recorder.isTypeSupported(type)) return type; throw new Error('Webbläsaren saknar ett inspelningsformat som stöds.'); }
 export const extensionFor = type => type.includes('mp4') ? 'mp4' : 'webm';
 export function waitEvent(target, event, { signal, timeout = 10000 } = {}) { return new Promise((resolve, reject) => { const timer = setTimeout(() => done(new Error('Mediet svarade inte inom tidsgränsen.')), timeout); const good = () => done(); const bad = () => done(new Error('Webbläsaren kunde inte avkoda videon.')); const aborted = () => done(new DOMException('Avbruten', 'AbortError')); function done(error) { clearTimeout(timer); target.removeEventListener(event, good); target.removeEventListener('error', bad); signal?.removeEventListener('abort', aborted); error ? reject(error) : resolve(); } target.addEventListener(event, good, { once: true }); target.addEventListener('error', bad, { once: true }); signal?.addEventListener('abort', aborted, { once: true }); if (signal?.aborted) aborted(); }); }
