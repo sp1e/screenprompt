@@ -11,7 +11,7 @@ function fixture(stage) {
   const hold = value => { reached.resolve(); return pending.promise.then(() => value); };
   const tracks = [{ stop() { this.stopped = true; } }], stream = { getTracks: () => tracks, getVideoTracks: () => [tracks[0]], addTrack: track => tracks.push(track) };
   const video = new EventTarget(); Object.assign(video, { currentTime: 0, readyState: 2, playing: false, load() { if (this.src) queueMicrotask(() => this.dispatchEvent(new Event('loadeddata'))); }, removeAttribute() { this.src = ''; }, play() { this.playing = true; this.currentTime = 1; return Promise.resolve(); }, pause() { this.playing = false; } });
-  const canvas = { getContext: () => ({ canvas, drawImage() {}, fillRect() {} }), captureStream: () => stream };
+  const canvas = { getContext: () => ({ canvas, drawImage() {}, fillRect() {}, save() {}, restore() {} }), captureStream: () => stream };
   const audio = { closed: false, currentTime: 0, createGain: () => ({ gain: { setValueAtTime() {} }, connect() {} }), createMediaElementSource: () => ({ connect() {} }), createMediaStreamDestination: () => ({ stream: { getAudioTracks: () => [{ stop() { this.stopped = true; } }] } }), resume: () => stage === 'resume' ? hold() : Promise.resolve(), close() { this.closed = true; return Promise.resolve(); } };
   let starts = 0;
   class Recorder extends EventTarget {
@@ -35,7 +35,7 @@ for (const stage of ['resume', 'sink', 'close']) for (const late of ['resolve', 
   test(`export cancels pending ${stage} before late ${late}`, { timeout: 2000 }, async () => {
     const f = fixture(stage), outcome = f.run().then(value => ({ value }), error => ({ error }));
     try {
-      await f.reached.promise; f.controller.abort();
+      await within(f.reached.promise); f.controller.abort();
       const observed = await within(outcome); assert.equal(observed.error?.name, 'AbortError'); assert.equal(observed.value, undefined);
       assert.ok(f.tracks.every(track => track.stopped)); assert.equal(f.audio.closed, true); assert.equal(f.video.playing, false); assert.equal(f.canvas.width, 1);
       if (stage !== 'close') assert.equal(f.starts(), 0);
