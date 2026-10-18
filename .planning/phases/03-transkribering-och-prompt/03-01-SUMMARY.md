@@ -21,6 +21,8 @@ Ren tray: 0,0000 % CPU, högst 46,14 MiB Working Set och 10,62 MiB Private Bytes
 
 Produktrevision: `3a29f3e`. Exakta hashvärden, metoder och lokala råunderlag finns i `docs/VERIFIERING-FAS-3.md`. Paket-/leveransmanifest binder samma byte till ZIP och installation. Senare dokumentations- och testcommit ändrar inte produktkoden.
 
+Version 0.3.0 är installerad och kör i en tray-instans. Samtliga 36 leveransfiler matchar ZIP-manifestet. Autostart registrerades och extra start avslutades med kod 0; verklig ny inloggning återstår. Tidigare 0.2-installation bevaras i den redovisade återgångskatalogen.
+
 # Återstående
 
 Fas 3 hålls öppen med `human_needed`. Svenska, naturligt blandat tal, verkliga ljudenheter/synk och livetext under faktisk inspelning, verklig vald extern leverantör och Claude/Codex-inklistrning är inte godkända genom de syntetiska proven. STT-01 förblir öppet; PROMPT-01 är tekniskt verifierat. Tidigare handprov från fas 2 kvarstår. Fas 4 har inte påbörjats.

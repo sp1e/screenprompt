@@ -62,6 +62,10 @@ Produktkoden byggdes från `3a29f3e` (full revision finns i DLL-filens ProductVe
 
 Under `artifacts/verification/phase3/` ligger `suite.json`, de sex sviternas rapporter, `active-transcription.json`, `active-cycles.json`, `transcription-cycles.json` och de två `idle-*.json`. Paketets kompletta fil-/ZIP-hashar finns i `artifacts/packages/manifest-0.3.0.json`. `delivery.json` binder verifierad kandidat, installerad katalog och återgångskatalog. Binärer, modeller, testljud, utskrifter och lokala bevis ingår inte i Git.
 
+Leverans: Windows 0.3.0, 36 filer verifierade både som ZIP-poster och i installerad katalog. ZIP SHA-256: `3C5B26C931E7938FC8FEE14FB7B8A612B7DFE0190E27B4560713A106C5EA4EBC`. Paketets källcommit är `842dc1eaabee6ead465e0f1b6befe67f1297e0ad`; `productVersion` i manifestet visar produktrevisionen ovan. Tidigare 0.2-installation finns i `artifacts/rollback/before-0.3-20261018-084324`.
+
+`installed-status.json` i fas 3:s beviskatalog verifierar version 0.3.0, rätt DLL-hash, en tray-instans, extra start med avslutskod 0, noll egna barnprocesser i vila och exakt citerad autostartregistrering. En faktisk ny inloggning är inte provad.
+
 ## Återstående acceptans
 
 Följ `MANUELL-VERIFIERING-FAS-3.md`: svenska, engelska/blandat tal, riktiga ljudkällor och synk, verklig livetext under inspelning, faktisk vald extern leverantör, båda mottagarapparnas inklistring och användarens skalning/tangentbord. Fas 2:s öppna prov för skärmmål, blandad DPI, ritläge och ny Windows-inloggning kvarstår. STT-01 och full fas 3 hålls öppna tills dessa obligatoriska kvalitets-/tillvalsprov är klara. Fas 4 har inte påbörjats.
