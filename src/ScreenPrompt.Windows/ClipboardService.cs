@@ -83,7 +83,10 @@ public static class ClipboardService
                 using (var graphics = Graphics.FromImage(flattened))
                 {
                     graphics.Clear(Color.Transparent);
-                    graphics.DrawImageUnscaled(source, 0, 0);
+                    // Explicit pixel rectangles avoid GDI+'s DPI-dependent physical-size conversion.
+                    graphics.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
+                    graphics.DrawImage(source, new Rectangle(0, 0, source.Width, source.Height),
+                        0, 0, source.Width, source.Height, GraphicsUnit.Pixel);
                 }
                 var lease = Path.Combine(AppPaths.ClipboardCache, $"clip-{Guid.NewGuid():N}.png");
                 leases.Add(lease);

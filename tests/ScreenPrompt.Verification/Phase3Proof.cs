@@ -280,7 +280,10 @@ internal static partial class Program
         var models = Path.Combine(AppPaths.Root, "models"); Directory.CreateDirectory(models);
         File.Copy(Argument(args, "--model")!, Path.Combine(models, WhisperPins.ModelName), true);
         var directory = Path.Combine(root, "live-session"); Directory.CreateDirectory(directory);
-        File.Copy(fixture.AudioTracks.Single(track => track.Name == "microphone").Path, Path.Combine(directory, "microphone.wav"));
+        var sourcePcm = ReadPcm(fixture.AudioTracks.Single(track => track.Name == "microphone").Path);
+        var ownPcm = Path.Combine(directory, "microphone.wav");
+        WriteGrowingWave(ownPcm, 0); // The capture writer has a fixed 44-byte header, unlike FFmpeg's LIST chunks.
+        using (var append = new FileStream(ownPcm, FileMode.Append, FileAccess.Write, FileShare.ReadWrite)) append.Write(sourcePcm.Data);
         var messages = new List<string>();
         var finished = new TaskCompletionSource();
         double elapsed = 20;
