@@ -1,0 +1,142 @@
+import { LIMITS, PromptModel, fitSize, interval, keepIntervals, normalizedRect, renderFrame, validateEdits } from './lib/domain.mjs';
+import { TemporaryStore } from './lib/storage.mjs';
+import { CaptureSession, validateMediaBlob } from './lib/capture.mjs';
+import { extensionFor, loadVideo, releaseVideo, seekVideo } from './lib/media.mjs';
+import { AnnotationModel, canvasBlob } from './lib/annotations.mjs';
+import { runExport } from './lib/export.mjs';
+import { promptZip } from './lib/zip.mjs';
+const $ = id => document.getElementById(id);
+const model = new PromptModel(), store = await new TemporaryStore().init();
+let source, output, job, edits = { start: 0, end: 0, cuts: [], covers: [] }, annotation, annotationTime, frameHandle, frameTimer, previewDrawTime = -Infinity, pendingDraw, hasWork = false, previewSeeking = false, previewEpoch = 0, exportIndex = 0, openingImage = false;
+const downloadUrls = new Map(), video = $('source-video'), canvas = $('review-canvas'), context = canvas.getContext('2d', { alpha: false }), mediaQuery = matchMedia('(prefers-color-scheme: dark)');
+let theme = 'system'; try { theme = localStorage.getItem('screenprompt-theme') || 'system'; } catch {}
+if (!['system', 'dark', 'light'].includes(theme)) theme = 'system';
+$('theme').value = theme;
+function applyTheme() { document.documentElement.dataset.theme = theme === 'system' ? (mediaQuery.matches ? 'dark' : 'light') : theme; }
+applyTheme(); mediaQuery.addEventListener('change', () => { if (theme === 'system') applyTheme(); });
+$('theme').addEventListener('change', () => { theme = $('theme').value; applyTheme(); try { if (theme === 'system') localStorage.removeItem('screenprompt-theme'); else localStorage.setItem('screenprompt-theme', theme); } catch {} });
+function status(text, error = false) { $('status').textContent = text; $('status').classList.toggle('error', error); }
+function report(error) { status(error.name === 'AbortError' ? 'Jobbet avbröts. Det tidigare arbetet finns kvar.' : error.message || 'Jobbet misslyckades.', error.name !== 'AbortError'); }
+function guard(action) { return (...args) => { try { Promise.resolve(action(...args)).catch(report); } catch (error) { report(error); } }; }
+function controls() {
+  document.querySelectorAll('[data-idle]').forEach(el => { el.disabled = Boolean(job); });
+  document.querySelectorAll('[data-source]').forEach(el => { el.disabled = !source || Boolean(job); });
+  $('start-recording').disabled = Boolean(job) || !isSecureContext || !navigator.mediaDevices?.getDisplayMedia || !globalThis.MediaRecorder;
+  $('stop-recording').disabled = job?.kind !== 'capture' || job.session?.state !== 'recording';
+  $('cancel-job').disabled = !job;
+  $('download-video').disabled = !output || Boolean(job);
+  $('capture-frame').disabled = !source || Boolean(job) || model.images.length >= LIMITS.images;
+}
+const storageDescription = store.mode === 'OPFS' ? 'Tillfällig diskcache (OPFS), högst 128 MiB per video. Aktiva filer skyddas mellan flikar; äldre inaktiv cache rensas efter sju dagar eller över 256 MiB.' : 'RAM-reserv: högst 64 MiB totalt för appens videofiler. Större jobb avbryts.';
+$('storage-info').textContent = `${storageDescription} Inga projekt sparas automatiskt. Rensa arbete frigör dina tillfälliga filer.`;
+$('capabilities').textContent = `${isSecureContext ? 'Säker lokal anslutning.' : 'Inspelning kräver localhost eller HTTPS.'} ${navigator.mediaDevices?.getDisplayMedia && globalThis.MediaRecorder ? 'Skärminspelning finns tillgänglig.' : 'Skärminspelning saknas i denna webbläsare; prova en nyare Chrome eller Edge.'} ${navigator.clipboard?.write && globalThis.ClipboardItem ? 'PNG-urklipp kan användas med tillåtelse.' : 'Bilder kan laddas ned som PNG.'}`;
+controls();
+async function transact(kind, work, session) {
+  if (job) throw new Error('Avsluta det pågående jobbet först.');
+  pause(); const current = { kind, controller: new AbortController(), session }; job = current; controls();
+  current.done = Promise.resolve().then(() => work(current));
+  try { return await current.done; } catch (error) { report(error); } finally { if (job === current) job = null; controls(); }
+}
+function cancelJob() { if (!job) return; job.controller.abort(); job.session?.cancel(); status('Avbryter jobbet och frigör resurser…'); }
+async function releaseOwned(item) { if (!item) return; const blob = await item.result.blob(); for (const [url, entry] of downloadUrls) if (entry.blob === blob) { clearTimeout(entry.timer); URL.revokeObjectURL(url); downloadUrls.delete(url); } URL.revokeObjectURL(item.url); await item.result.dispose(); }
+$('cancel-job').addEventListener('click', cancelJob);
+$('stop-recording').addEventListener('click', () => { job?.session?.stop(); $('stop-recording').disabled = true; status('Avslutar inspelningen…'); });
+async function acceptSource(result, label, signal) {
+  let url;
+  try {
+    const blob = await result.blob(); const metadata = await validateMediaBlob(blob, { signal }); if (signal?.aborted) throw new DOMException('Avbruten', 'AbortError');
+    url = URL.createObjectURL(blob); await loadVideo(video, url, signal); if (signal?.aborted) throw new DOMException('Avbruten', 'AbortError');
+    const previous = source; source = { ...metadata, type: result.type || metadata.type, result, url, label }; url = undefined;
+    if (previous) await releaseOwned(previous);
+    if (output) { await releaseOwned(output); output = null; }
+    edits = { start: 0, end: source.duration, cuts: [], covers: [] }; $('trim-start').value = '0'; $('trim-end').value = source.duration.toFixed(3); $('cut-start').value = '0'; $('cut-end').value = Math.min(1, source.duration).toFixed(3); $('cover-start').value = '0'; $('cover-end').value = source.duration.toFixed(3);
+    Object.assign(canvas, fitSize(source.width, source.height)); $('empty-stage').hidden = true; $('seek').max = source.duration; $('seek').value = '0';
+    $('source-info').textContent = `${label} · ${source.duration.toFixed(2)} s · ${source.width} × ${source.height} · ${(source.size / 1024 ** 2).toFixed(1)} MiB · ${source.type}`;
+    $('export-info').textContent = 'Exportera igen efter ändringar. Exporten sker i realtid.'; $('recording-clock').textContent = '00:00'; hasWork = true; renderEditLists(); draw(); status('Videon är klar att granska. Välj en källtid, redigera eller ta en bild.');
+  } catch (error) { if (url) URL.revokeObjectURL(url); await result.dispose(); if (source) await loadVideo(video, source.url).catch(() => {}); throw error; }
+}
+$('start-recording').addEventListener('click', () => {
+  if (job) return;
+  // Keep the browser picker in the user activation, before any async work.
+  let displayPromise; try { displayPromise = navigator.mediaDevices.getDisplayMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 20, max: 20 } }, audio: $('computer-audio').checked }); } catch (error) { report(error); return; }
+  const session = new CaptureSession(store);
+  void transact('capture', async current => {
+    const result = await session.start({ displayPromise, microphone: $('microphone').checked, computerAudio: $('computer-audio').checked,
+      onTick: seconds => { $('recording-clock').textContent = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`; },
+      onState: (state, details) => { controls(); const messages = { choosing: 'Välj skärm, fönster eller flik i webbläsarens dialog.', microphone: 'Väntar på mikrofonens tillåtelse…', recording: 'Inspelning pågår. Stoppa när du har visat det som behövs.', processing: 'Kontrollerar inspelningen…' }; if (messages[state]) status(messages[state]); if (state === 'recording') $('track-status').textContent = `Faktiska ljudspår: mikrofon ${details.microphone ? 'på' : 'av'}, datorljud ${details.computerAudio ? 'på' : details.requestedComputerAudio ? 'saknas från vald källa' : 'av'}. ${details.width} × ${details.height}, upp till 20 fps · ${details.type}`; }
+    });
+    await acceptSource(result, 'Inspelning', current.controller.signal);
+  }, session);
+});
+$('import-video').addEventListener('change', guard(async event => {
+  const file = event.target.files[0]; event.target.value = ''; if (!file) return;
+  await transact('import', async current => {
+    status('Kontrollerar och läser videon…'); await validateMediaBlob(file, { signal: current.controller.signal });
+    const sink = await store.createSink({ type: file.type || 'video/webm' });
+    try { for (let offset = 0; offset < file.size; offset += 4 * 1024 ** 2) { if (current.controller.signal.aborted) throw new DOMException('Avbruten', 'AbortError'); await sink.append(file.slice(offset, offset + 4 * 1024 ** 2)); } const result = await sink.close(); await acceptSource(result, file.name, current.controller.signal); $('track-status').textContent = 'Importerad video: befintliga ljudspår ingår som en mix. Separata mikrofon- och datorljudspår visas inte efter import.'; } catch (error) { await sink.abort(); throw error; }
+  });
+}));
+function stopFrameLoop() { if (frameHandle !== undefined) video.cancelVideoFrameCallback?.(frameHandle); clearTimeout(frameTimer); frameHandle = undefined; frameTimer = undefined; }
+function draw() { if (!source || video.readyState < 2) return; renderFrame(context, video, video.currentTime, edits.covers); $('seek').value = video.currentTime; $('timecode').textContent = `${video.currentTime.toFixed(2).replace('.', ',')} / ${source.duration.toFixed(2).replace('.', ',')} s`; }
+async function playFrames(_, metadata) { if (video.paused || !source || previewSeeking) return; const epoch = previewEpoch, ranges = keepIntervals(source.duration, edits), time = metadata?.mediaTime ?? video.currentTime, range = ranges.find(r => time >= r.start && time < r.end); if (!range) { const next = ranges.find(r => r.start > time); if (!next) { pause(); draw(); return; } previewSeeking = true; video.pause(); stopFrameLoop(); try { await seekVideo(video, next.start); if (previewEpoch !== epoch || job) return; await video.play(); } catch (error) { report(error); pause(); } finally { previewSeeking = false; } } if (previewEpoch !== epoch || job) return; if (performance.now() - previewDrawTime >= 48) { draw(); previewDrawTime = performance.now(); } if (!video.paused) { if (video.requestVideoFrameCallback) frameHandle = video.requestVideoFrameCallback(playFrames); else frameTimer = setTimeout(playFrames, 50); } }
+function pause() { previewEpoch++; video.pause(); stopFrameLoop(); $('play-pause').textContent = 'Spela'; }
+$('play-pause').addEventListener('click', guard(async () => { if (video.paused) { const ranges = keepIntervals(source.duration, edits); if (!ranges.some(r => video.currentTime >= r.start && video.currentTime < r.end)) await seekVideo(video, ranges.find(r => r.start > video.currentTime)?.start ?? ranges[0].start); await video.play(); $('play-pause').textContent = 'Pausa'; void playFrames(); } else { pause(); draw(); } }));
+video.addEventListener('ended', () => { pause(); draw(); });
+video.addEventListener('seeked', () => { if (video.paused) draw(); });
+$('seek').addEventListener('input', guard(async () => { pause(); await seekVideo(video, Number($('seek').value)); draw(); }));
+function readNum(id) { return Number($(id).value); }
+function changedEdits(candidate) { validateEdits(source.duration, candidate); edits = candidate; hasWork = true; renderEditLists(); draw(); status('Ändringen syns i granskningen. Exportera videon för att ta med den.'); }
+$('apply-trim').addEventListener('click', guard(() => { changedEdits({ ...edits, start: readNum('trim-start'), end: readNum('trim-end') }); }));
+$('add-cut').addEventListener('click', guard(() => { if (edits.cuts.length >= 64) throw new Error('Du kan lägga till högst 64 mittklipp.'); const cut = interval(readNum('cut-start'), readNum('cut-end'), source.duration); changedEdits({ ...edits, cuts: [...edits.cuts, cut] }); }));
+$('add-cover').addEventListener('click', guard(() => { if (edits.covers.length >= 64) throw new Error('Du kan lägga till högst 64 övertäckningar.'); const cover = { ...interval(readNum('cover-start'), readNum('cover-end'), source.duration), ...normalizedRect(Object.fromEntries(['x', 'y', 'width', 'height'].map(k => [k, readNum(`cover-${k}`)]))) }; changedEdits({ ...edits, covers: [...edits.covers, cover] }); }));
+function renderEditLists() {
+  for (const [field, id, label] of [['cuts', 'cut-list', 'Klipp'], ['covers', 'cover-list', 'Svart ruta']]) { const list = $(id); list.replaceChildren(); edits[field].forEach((item, index) => { const li = document.createElement('li'), text = document.createElement('span'), button = document.createElement('button'); text.textContent = `${label} ${index + 1}: ${item.start.toFixed(2)}–${item.end.toFixed(2)} s`; button.textContent = 'Ta bort'; button.dataset.source = ''; button.disabled = Boolean(job); button.setAttribute('aria-label', `Ta bort ${label.toLowerCase()} ${index + 1}`); button.addEventListener('click', guard(() => changedEdits({ ...edits, [field]: edits[field].filter((_, i) => i !== index) }))); li.append(text, button); list.append(li); }); }
+}
+function relativePoint(event, target) { const bounds = target.getBoundingClientRect(), scale = Math.min(bounds.width / target.width, bounds.height / target.height), width = target.width * scale, height = target.height * scale, left = bounds.left + (bounds.width - width) / 2, top = bounds.top + (bounds.height - height) / 2; return { x: Math.max(0, Math.min(1, (event.clientX - left) / width)), y: Math.max(0, Math.min(1, (event.clientY - top) / height)) }; }
+let coverStart;
+canvas.addEventListener('pointerdown', event => { if (!source || job) return; pause(); coverStart = relativePoint(event, canvas); canvas.setPointerCapture(event.pointerId); });
+canvas.addEventListener('pointerup', event => { if (!coverStart) return; const end = relativePoint(event, canvas), start = coverStart; coverStart = null; const values = { x: Math.min(start.x, end.x), y: Math.min(start.y, end.y), width: Math.max(.001, Math.abs(start.x - end.x)), height: Math.max(.001, Math.abs(start.y - end.y)) }; for (const [key, value] of Object.entries(values)) $(`cover-${key}`).value = value.toFixed(3); $('cover-start').closest('details').open = true; $('add-cover').focus(); status('Rutans position är ifylld. Ange tiderna och välj Lägg till svart ruta.'); });
+canvas.addEventListener('pointercancel', () => { coverStart = null; });
+function download(blob, filename) { let entry = [...downloadUrls.values()].find(item => item.filename === filename); if (entry && entry.blob !== blob) throw new Error('En tidigare nedladdning med samma namn pågår. Vänta högst 30 sekunder och försök igen.'); if (!entry) { if (downloadUrls.size >= 16 || [...downloadUrls.values()].reduce((sum, item) => sum + item.blob.size, 0) + blob.size > LIMITS.fileBytes) throw new Error('Vänta tills de pågående nedladdningarna har frigjorts och försök igen.'); const url = URL.createObjectURL(blob); const timer = setTimeout(() => { URL.revokeObjectURL(url); downloadUrls.delete(url); }, 30000); entry = { url, timer, blob, filename }; downloadUrls.set(url, entry); } const link = document.createElement('a'); link.href = entry.url; link.download = filename; document.body.append(link); link.click(); link.remove(); }
+$('export-video').addEventListener('click', guard(() => transact('export', async current => {
+  const snapshot = structuredClone({ ...edits, audio: $('export-audio').checked }); $('export-progress').hidden = false; $('export-progress').value = 0; status('Exporterar redigerad video i realtid…'); renderEditLists();
+  try { const result = await runExport({ source, snapshot, store, signal: current.controller.signal, onProgress: progress => { $('export-progress').value = progress; } }); let url; try { const blob = await result.blob(); await validateMediaBlob(blob, { signal: current.controller.signal }); url = URL.createObjectURL(blob); } catch (error) { await result.dispose(); throw error; } if (output) await releaseOwned(output); output = { result, url, filename: `ScreenPrompt-redigerad-${++exportIndex}.${extensionFor(result.type)}` }; $('export-info').textContent = `Redigerad video klar · ${(result.size / 1024 ** 2).toFixed(1)} MiB · ${result.type}. Senare ändringar kräver ny export.`; status('Den redigerade videon är klar. Ladda ned den separat.'); } finally { $('export-progress').hidden = true; }
+})));
+$('download-video').addEventListener('click', guard(async () => { if (!output) return; download(await output.result.blob(), output.filename); status('Videons nedladdning har startats.'); }));
+function closeAnnotation() { if (!$('annotation-dialog').open) return; $('annotation-dialog').close(); }
+$('close-annotation').addEventListener('click', closeAnnotation);
+$('annotation-dialog').addEventListener('close', () => { pendingDraw = null; annotation?.dispose(); annotation = null; $('annotation-canvas').width = 1; $('annotation-canvas').height = 1; controls(); });
+$('capture-frame').addEventListener('click', guard(async () => { if (openingImage || annotation) return; if (model.images.length >= LIMITS.images) throw new Error('Du har redan tolv bilder. Ta bort en bild först.'); openingImage = true; pause(); draw(); const epoch = previewEpoch; annotationTime = video.currentTime; let base; try { base = await createImageBitmap(canvas); if (!source || previewEpoch !== epoch || job) { base.close(); return; } const target = $('annotation-canvas'); target.width = canvas.width; target.height = canvas.height; annotation = new AnnotationModel(base, target); annotation.render(); $('annotation-status').textContent = 'Dra i bilden eller använd positionsfälten.'; annotationCount(); $('annotation-dialog').showModal(); } finally { openingImage = false; } }));
+function annotationCount() { $('annotation-count').textContent = `${annotation?.cursor ?? 0} / 64`; $('annotation-undo').disabled = !annotation?.cursor; $('annotation-redo').disabled = !annotation || annotation.cursor >= annotation.actions.length; }
+function actionFrom(points) { return { tool: $('annotation-tool').value, color: $('annotation-color').value, size: readNum('annotation-size'), text: $('annotation-text').value, points }; }
+function annotationError(error) { $('annotation-status').textContent = error.message; }
+function addAnnotation(points) { try { annotation.add(actionFrom(points)); annotationCount(); $('annotation-status').textContent = 'Markeringen är tillagd.'; } catch (error) { annotationError(error); } }
+$('annotation-add').addEventListener('click', () => addAnnotation([{ x: readNum('annotation-x'), y: readNum('annotation-y') }, { x: readNum('annotation-end-x'), y: readNum('annotation-end-y') }]));
+$('annotation-undo').addEventListener('click', () => { annotation?.undo(); annotationCount(); }); $('annotation-redo').addEventListener('click', () => { annotation?.redo(); annotationCount(); });
+const annotationCanvas = $('annotation-canvas');
+annotationCanvas.addEventListener('pointerdown', event => { if (!annotation) return; pendingDraw = [relativePoint(event, annotationCanvas)]; annotationCanvas.setPointerCapture(event.pointerId); });
+annotationCanvas.addEventListener('pointermove', event => { if (!pendingDraw) return; const p = relativePoint(event, annotationCanvas); if ($('annotation-tool').value === 'pen') { if (pendingDraw.length < LIMITS.points) pendingDraw.push(p); } else pendingDraw[1] = p; try { annotation.render(actionFrom(pendingDraw)); } catch (error) { annotationError(error); } });
+annotationCanvas.addEventListener('pointerup', event => { if (!pendingDraw) return; const points = pendingDraw; pendingDraw = null; if (points.length < LIMITS.points) points.push(relativePoint(event, annotationCanvas)); addAnnotation(points); });
+annotationCanvas.addEventListener('pointercancel', () => { pendingDraw = null; annotation?.render(); });
+$('save-annotation').addEventListener('click', guard(async () => { if (!annotation) return; const blob = await annotation.flatten(); const thumbnail = document.createElement('canvas'); thumbnail.width = 200; thumbnail.height = Math.round(200 * annotationCanvas.height / annotationCanvas.width); thumbnail.getContext('2d').drawImage(annotationCanvas, 0, 0, thumbnail.width, thumbnail.height); const thumbnailBlob = await canvasBlob(thumbnail); model.addImage({ blob, thumbnailUrl: URL.createObjectURL(thumbnailBlob), time: annotationTime }); hasWork = true; renderImages(); closeAnnotation(); status('Den utplattade bilden är vald för promptpaketet.'); }));
+function imageButton(text, label, action) { const button = document.createElement('button'); button.textContent = text; button.setAttribute('aria-label', label); button.addEventListener('click', guard(action)); return button; }
+function renderImages() {
+  $('image-list').replaceChildren(); $('image-count').textContent = `${model.images.length} / 12`; $('image-empty').hidden = Boolean(model.images.length);
+  model.images.forEach((image, i) => { const li = document.createElement('li'), img = document.createElement('img'), content = document.createElement('div'), label = document.createElement('label'), checkbox = document.createElement('input'), actions = document.createElement('div'); img.src = image.thumbnailUrl; img.width = 100; img.height = 56; img.alt = `Utvald bild ${i + 1} vid ${image.time.toFixed(2)} sekunder`; img.loading = 'lazy'; checkbox.type = 'checkbox'; checkbox.checked = image.selected; checkbox.addEventListener('change', () => { image.selected = checkbox.checked; hasWork = true; }); label.append(checkbox, ` Bild ${i + 1} · ${image.time.toFixed(2)} s`); actions.className = 'image-actions'; actions.append(imageButton('↑', `Flytta bild ${i + 1} uppåt`, () => { model.move(image.id, -1); renderImages(); }), imageButton('↓', `Flytta bild ${i + 1} nedåt`, () => { model.move(image.id, 1); renderImages(); }), imageButton('Kopiera', `Kopiera bild ${i + 1} som PNG`, async () => { try { if (!navigator.clipboard?.write || !globalThis.ClipboardItem) throw new Error('PNG-urklipp saknas.'); await navigator.clipboard.write([new ClipboardItem({ 'image/png': image.blob })]); status('Den utplattade PNG-bilden är kopierad. Kontrollera inklistringen i mottagarappen.'); } catch { download(image.blob, `ScreenPrompt-bild-${i + 1}.png`); status('PNG-urklipp kunde inte användas. Bilden laddas ned i stället.'); } }), imageButton('PNG', `Ladda ned bild ${i + 1}`, () => download(image.blob, `ScreenPrompt-bild-${i + 1}.png`)), imageButton('Ta bort', `Ta bort bild ${i + 1}`, () => { URL.revokeObjectURL(model.remove(image.id).thumbnailUrl); renderImages(); })); content.append(label, actions); li.append(img, content); $('image-list').append(li); }); controls();
+}
+$('commit-original').addEventListener('click', guard(() => { model.commit($('original-input').value); $('original-text').value = model.original; $('original-details').open = true; hasWork = true; status('Originalunderlaget är bevarat. Skapa ett utkast eller redigera ditt befintliga utkast.'); }));
+$('generate-draft').addEventListener('click', guard(() => { const current = $('prompt-draft').value; if (current && current !== model.original && !confirm('Ersätt ditt nuvarande utkast med originalunderlaget?')) return; $('prompt-draft').value = model.generate(); hasWork = true; $('prompt-draft').focus(); status('Utkastet innehåller originalunderlaget. Redigera det innan du kopierar.'); }));
+$('prompt-draft').addEventListener('input', guard(() => { model.setDraft($('prompt-draft').value); hasWork = true; }));
+$('original-input').addEventListener('input', () => { hasWork = true; });
+$('copy-prompt').addEventListener('click', guard(async () => { model.setDraft($('prompt-draft').value); try { if (!navigator.clipboard?.writeText) throw new Error('Texturklipp saknas.'); await navigator.clipboard.writeText(model.draft); $('clipboard-status').textContent = 'Ditt aktuella promptutkast är kopierat.'; } catch { $('prompt-draft').focus(); $('prompt-draft').select(); $('clipboard-status').textContent = 'Urklipp nekades. Utkastet är markerat; använd Ctrl+C eller kopiera via menyn.'; } }));
+$('download-package').addEventListener('click', guard(() => transact('package', async current => { if ([...downloadUrls.values()].some(item => item.filename === 'ScreenPrompt-promptpaket.zip')) throw new Error('Det senaste promptpaketets nedladdning pågår. Vänta högst 30 sekunder innan du skapar ett nytt.'); model.setDraft($('prompt-draft').value); const selected = model.selected().map(image => ({ blob: image.blob })), draft = model.draft; const blob = await promptZip(draft, selected); if (current.controller.signal.aborted) throw new DOMException('Avbruten', 'AbortError'); download(blob, 'ScreenPrompt-promptpaket.zip'); status(`Promptpaketet innehåller aktuellt utkast och ${selected.length} valda PNG-bilder.`); })));
+async function reset() {
+  if (job) { const pending = job.done; cancelJob(); await pending?.catch(() => {}); }
+  pause(); closeAnnotation(); releaseVideo(video);
+  if (source) { await releaseOwned(source); source = null; }
+  if (output) { await releaseOwned(output); output = null; }
+  for (const [url, entry] of downloadUrls) { clearTimeout(entry.timer); URL.revokeObjectURL(url); } downloadUrls.clear(); model.images.forEach(image => URL.revokeObjectURL(image.thumbnailUrl)); model.images = []; model.original = ''; model.draft = ''; for (const id of ['original-input', 'original-text', 'prompt-draft']) $(id).value = ''; edits = { start: 0, end: 0, cuts: [], covers: [] }; renderEditLists(); renderImages(); context.clearRect(0, 0, canvas.width, canvas.height); $('empty-stage').hidden = false; $('source-info').textContent = 'Ingen video vald.'; $('track-status').textContent = 'Inga ljudspår har spelats in.'; $('recording-clock').textContent = '00:00'; $('timecode').textContent = '0,00 / 0,00 s'; $('seek').value = '0'; $('seek').max = '0'; $('clipboard-status').textContent = ''; hasWork = false; controls(); status('Arbetsytan är rensad.');
+}
+$('reset-work').addEventListener('click', guard(reset));
+addEventListener('beforeunload', event => { if (hasWork || job) { event.preventDefault(); event.returnValue = ''; } });
+addEventListener('pagehide', () => { job?.controller.abort(); job?.session?.cancel(); pause(); releaseVideo(video); annotation?.dispose(); if (source) URL.revokeObjectURL(source.url); if (output) URL.revokeObjectURL(output.url); for (const [url, entry] of downloadUrls) { clearTimeout(entry.timer); URL.revokeObjectURL(url); } model.images.forEach(image => URL.revokeObjectURL(image.thumbnailUrl)); void store.dispose(); });

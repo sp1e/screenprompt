@@ -1,0 +1,50 @@
+import { LIMITS, fitSize } from './domain.mjs';
+import { chooseMime, loadVideo, releaseVideo, stopTracks } from './media.mjs';
+export class CaptureSession {
+  constructor(store) { this.store = store; this.cancelled = false; this.stopping = false; this.streams = []; this.state = 'idle'; this.cancellation = new Promise(resolve => { this.resolveCancellation = resolve; }); }
+  cancel() { this.cancelled = true; this.resolveCancellation(); this.stop(); this.streams.forEach(stopTracks); }
+  stop() { this.stopping = true; if (this.recorder?.state !== 'inactive') { try { this.recorder?.stop(); } catch {} } }
+  async start({ displayPromise, microphone = true, computerAudio = true, onState = () => {}, onTick = () => {} }) {
+    let sink, video, canvasStream, audioContext, timer, frameTimer, failure, result;
+    const check = () => { if (this.cancelled || this.stopping) throw new DOMException('Inspelningen avbröts.', 'AbortError'); };
+    const own = promise => Promise.race([Promise.resolve(promise).then(stream => { this.streams.push(stream); if (this.cancelled || this.stopping) { stopTracks(stream); check(); } return stream; }), this.cancellation.then(() => { throw new DOMException('Inspelningen avbröts.', 'AbortError'); })]);
+    const state = (value, details = {}) => { this.state = value; onState(value, details); };
+    try {
+      state('choosing'); const display = await own(displayPromise); check();
+      if (!display.getVideoTracks().length) throw new Error('Webbläsaren gav ingen bildkälla. Välj en skärm, ett fönster eller en flik.');
+      let mic;
+      if (microphone) { state('microphone'); try { mic = await own(navigator.mediaDevices.getUserMedia({ audio: true, video: false })); } catch (error) { if (this.cancelled || this.stopping) check(); throw new Error('Mikrofonen kunde inte användas. Tillåt mikrofonen eller stäng av reglaget och börja om.', { cause: error }); } if (!mic.getAudioTracks().length) throw new Error('Mikrofonen gav inget ljudspår.'); }
+      check();
+      const track = display.getVideoTracks()[0];
+      try { await track.applyConstraints({ width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 }, frameRate: { ideal: 20, max: 20 } }); } catch {}
+      check();
+      video = document.createElement('video'); video.muted = true; video.playsInline = true; video.srcObject = display; await video.play(); check();
+      const settings = track.getSettings(); const size = fitSize(video.videoWidth || settings.width || 1280, video.videoHeight || settings.height || 720);
+      const needsNormalization = video.videoWidth > 1280 || video.videoHeight > 720 || !Number.isFinite(settings.frameRate) || settings.frameRate > 20.01;
+      let canvas, ctx;
+      if (needsNormalization) { canvas = document.createElement('canvas'); Object.assign(canvas, size); ctx = canvas.getContext('2d', { alpha: false }); if (!canvas.captureStream) throw new Error('Webbläsaren kan inte normalisera den valda källan till 720p20.'); ctx.drawImage(video, 0, 0, size.width, size.height); canvasStream = canvas.captureStream(20); }
+      else canvasStream = new MediaStream([track]);
+      this.streams.push(canvasStream);
+      const audioTracks = [...(computerAudio ? display.getAudioTracks() : []), ...(mic?.getAudioTracks() ?? [])];
+      if (audioTracks.length) { audioContext = new AudioContext(); const destination = audioContext.createMediaStreamDestination(); for (const audioTrack of audioTracks) audioContext.createMediaStreamSource(new MediaStream([audioTrack])).connect(destination); await audioContext.resume(); destination.stream.getAudioTracks().forEach(t => canvasStream.addTrack(t)); }
+      check();
+      const mimeType = chooseMime();
+      sink = await this.store.createSink({ type: mimeType, onError: error => { failure = error; this.stop(); } }); check();
+      const recorder = this.recorder = new MediaRecorder(canvasStream, { mimeType, videoBitsPerSecond: 2_000_000, audioBitsPerSecond: 96_000 });
+      const ended = new Promise((resolve, reject) => { recorder.addEventListener('stop', resolve, { once: true }); recorder.addEventListener('error', event => { failure = event.error ?? new Error('Inspelaren misslyckades.'); reject(failure); }, { once: true }); }); ended.catch(() => {});
+      recorder.addEventListener('dataavailable', event => { if (event.data.size && !this.cancelled) sink.append(event.data).catch(error => { failure = error; this.stop(); }); });
+      track.addEventListener('ended', () => this.stop(), { once: true });
+      recorder.start(250); const started = performance.now();
+      state('recording', { microphone: mic?.getAudioTracks().length ?? 0, computerAudio: computerAudio ? display.getAudioTracks().length : 0, requestedMicrophone: microphone, requestedComputerAudio: computerAudio, width: size.width, height: size.height, type: recorder.mimeType });
+      const draw = () => { if (ctx && recorder.state === 'recording' && !this.cancelled) { ctx.drawImage(video, 0, 0, size.width, size.height); frameTimer = setTimeout(draw, 50); } }; draw();
+      // Leave room for the recorder's final audio/video packets below the
+      // import ceiling; stopping at exactly 300s can produce a >300s file.
+      timer = setInterval(() => { const seconds = (performance.now() - started) / 1000; onTick(Math.min(LIMITS.seconds, seconds)); if (seconds >= LIMITS.seconds - .5) this.stop(); }, 100);
+      await ended; clearInterval(timer); clearTimeout(frameTimer); if (this.cancelled) throw new DOMException('Inspelningen avbröts.', 'AbortError'); if (failure) throw failure;
+      state('processing'); result = await sink.close(); if (!result.size) { await result.dispose(); throw new Error('Inspelningen blev tom. Prova en annan källa.'); }
+      state('complete'); return result;
+    } catch (error) { if (sink) await sink.abort(); throw error; }
+    finally { clearInterval(timer); clearTimeout(frameTimer); this.streams.forEach(stopTracks); if (video) releaseVideo(video); if (audioContext) await audioContext.close().catch(() => {}); this.recorder = null; this.state = 'idle'; }
+  }
+}
+export { validateMediaBlob } from './media.mjs';

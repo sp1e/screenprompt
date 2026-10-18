@@ -1,0 +1,41 @@
+export const LIMITS = Object.freeze({ fileBytes: 128 * 1024 ** 2, ramBytes: 64 * 1024 ** 2, pendingBytes: 16 * 1024 ** 2, seconds: 300, width: 3840, height: 2160, images: 12, actions: 64, points: 1024, text: 131072 });
+export function finite(value, name = 'Värde') { const n = Number(value); if (!Number.isFinite(n)) throw new Error(`${name} måste vara ett ändligt tal.`); return n; }
+export function interval(start, end, duration) { start = finite(start, 'Start'); end = finite(end, 'Slut'); if (start < 0 || end <= start || end > duration) throw new Error('Ange ett intervall inom videon, med slut efter start.'); return { start, end }; }
+export function keepIntervals(duration, edits = {}) {
+  duration = finite(duration, 'Videolängd');
+  const trim = interval(edits.start ?? 0, edits.end ?? duration, duration);
+  const cuts = (edits.cuts ?? []).map(c => interval(c.start, c.end, duration)).filter(c => c.end > trim.start && c.start < trim.end).sort((a, b) => a.start - b.start);
+  const kept = []; let cursor = trim.start;
+  for (const cut of cuts) { if (cut.start > cursor) kept.push({ start: cursor, end: Math.min(cut.start, trim.end) }); cursor = Math.max(cursor, cut.end); }
+  if (cursor < trim.end) kept.push({ start: cursor, end: trim.end });
+  if (!kept.length) throw new Error('Behåll minst ett avsnitt av videon.');
+  return kept;
+}
+export function normalizedRect(rect) {
+  const r = Object.fromEntries(['x', 'y', 'width', 'height'].map(k => [k, finite(rect[k], k)]));
+  if (r.x < 0 || r.y < 0 || r.width <= 0 || r.height <= 0 || r.x + r.width > 1.000001 || r.y + r.height > 1.000001) throw new Error('Rektangeln måste rymmas i bilden. Ange värden mellan 0 och 1.');
+  return r;
+}
+export function validateEdits(duration, edits) {
+  const ranges = keepIntervals(duration, edits);
+  const covers = (edits.covers ?? []).map(c => ({ ...interval(c.start, c.end, duration), ...normalizedRect(c) }));
+  return structuredClone({ start: edits.start ?? 0, end: edits.end ?? duration, cuts: edits.cuts ?? [], covers, ranges });
+}
+export function renderFrame(ctx, video, time, covers = []) {
+  const { width, height } = ctx.canvas; ctx.drawImage(video, 0, 0, width, height);
+  ctx.save(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#000';
+  for (const c of covers) if (time >= c.start && time < c.end) { const x = Math.floor(c.x * width), y = Math.floor(c.y * height); ctx.fillRect(x, y, Math.ceil((c.x + c.width) * width) - x, Math.ceil((c.y + c.height) * height) - y); }
+  ctx.restore();
+}
+export function fitSize(width, height) { const scale = Math.min(1, 1280 / width, 720 / height); return { width: Math.max(2, Math.round(width * scale / 2) * 2), height: Math.max(2, Math.round(height * scale / 2) * 2) }; }
+export function boundedText(text) { text = String(text); if (text.length > LIMITS.text) throw new Error('Texten får innehålla högst 131 072 tecken.'); return text; }
+export class PromptModel {
+  original = ''; draft = ''; images = [];
+  commit(text) { this.original = boundedText(text); }
+  setDraft(text) { this.draft = boundedText(text); }
+  generate() { this.draft = this.original; return this.draft; }
+  addImage(image) { if (this.images.length >= LIMITS.images) throw new Error('Du kan behålla högst tolv bilder. Ta bort en bild först.'); this.images.push({ ...image, id: crypto.randomUUID(), selected: true }); return this.images.at(-1); }
+  move(id, direction) { const i = this.images.findIndex(x => x.id === id), j = i + direction; if (i >= 0 && j >= 0 && j < this.images.length) [this.images[i], this.images[j]] = [this.images[j], this.images[i]]; }
+  remove(id) { const i = this.images.findIndex(x => x.id === id); return i >= 0 ? this.images.splice(i, 1)[0] : null; }
+  selected() { return this.images.filter(x => x.selected); }
+}

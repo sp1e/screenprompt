@@ -1,0 +1,54 @@
+# ScreenPrompt webb 0.4
+
+Webbversionen fungerar fristående från Windows-appen. Du kan spela in, granska, markera bilder och exportera. Medier och text bearbetas i webbläsaren. Appen skickar inget till Claude, Codex eller någon transkriberingstjänst.
+
+## Starta och avsluta
+
+Du behöver Node.js och en webbläsare med stöd för skärminspelning. Node finns redan på den första måldatorn. Paketet innehåller statiska webbfiler och en lokal server, utan Windows-appen, modellvikter eller npm-paket. Den verifierade testwebbläsaren är Chromium 151.0.7922.34. Faktisk skärmdelning och ljud måste provas i den webbläsare du använder.
+
+Kör från paketets mapp:
+
+```powershell
+powershell -NoProfile -File scripts/Start-Web.ps1
+```
+
+Startskriptet öppnar `http://127.0.0.1:42730` och startar den lokala servern dolt. `-NoOpen` startar utan att öppna en flik. Skriptet återanvänder en server för samma paketmapp och port. Det ersätter inte en annan server som använder porten. Du kan välja en annan port med `-Port 42731`.
+
+När du är färdig, rensa arbetet och stäng fliken. Avsluta den lokala servern med:
+
+```powershell
+powershell -NoProfile -File scripts/Stop-Web.ps1
+```
+
+Använd samma `-Port` om du valde en annan port. Stoppskriptet kontrollerar paketmapp och process innan det avslutar servern.
+
+## Spela in och granska
+
+1. Behåll eller stäng av Mikrofon och Begär datorljud. Välj **Starta inspelning** och välj flik, fönster eller skärm i webbläsarens dialog. Webbläsaren bestämmer vilka källor den kan dela. Appen visar de ljudspår som faktiskt kom tillbaka. Datorljud kan saknas även när reglaget är på.
+2. Välj **Stoppa** när du är klar. Inspelningen avslutas automatiskt strax före fem minuter så att de sista paketen ryms inom filens tidsgräns. Du kan också importera en avkodningsbar video på högst fem minuter, 128 MiB och 3840 × 2160 bildpunkter.
+3. Ange Behåll från/till och välj **Använd trimning**. Lägg till mittavsnitt som ska bort. För svarta övertäckningar anger du ett tidsintervall och en ruta, med musen eller de numeriska fälten. Tiderna följer originalvideon. Uppspelning hoppar över borttagna delar; vid paus kan du söka även i källmaterialet.
+4. Välj **Exportera redigerad video** och därefter **Ladda ned video**. Exporten kör i realtid, upp till 720p/20 fps. Den innehåller de granskade övertäckningarna och vald ljudmix. Klippgränser får en liten säkerhetsmarginal, upp till 65 ms per behållet avsnitt. Filen kan därför bli något kortare. Ett exportfel använder aldrig originalvideon som reserv.
+
+Du kan avbryta ett pågående jobb. Källan och det senaste färdiga exportresultatet finns kvar vid ett exportfel. Avsluta eller neka en eventuell öppen behörighetsdialog också. Appen stoppar strömmar som kommer tillbaka efter ett avbrott.
+
+## Bilder och prompt
+
+Välj en källtid och **Ta bild**. Markera med penna, ellips, rektangel, pil, text eller svart övertäckning. Verktygen har både musstyrning och positionsfält. Ångra/Gör om behåller högst 64 markeringar; ett penndrag har högst 1 024 punkter. **Behåll bilden** skapar en PNG med de synliga markeringarna.
+
+Du kan behålla tolv bilder. Kryssrutorna väljer vilka som ska ingå i promptpaketet; pilknapparna ändrar ordningen. **Kopiera** kopierar en utplattad PNG när webbläsaren tillåter det. Om det nekas hämtar appen en PNG-fil. Kontrollera själv vilket format Claude eller Codex tar emot.
+
+Skriv eller klistra in förklaringen i Originalunderlag och välj **Bevara originalunderlaget**. **Skapa från original** fyller det separata promptutkastet. Redigera texten där. Appen ber om ett uttryckligt ersättningsval om du försöker skriva över ett ändrat utkast. **Kopiera prompt** kopierar endast den aktuella utkasttexten. Vid nekad åtkomst markerar appen texten för Ctrl+C.
+
+**Ladda ned promptpaket** skapar en ZIP med `prompt.txt` och enbart valda, utplattade PNG-bilder. Originalunderlaget och videon följer inte med som dolda bilagor. Videon exporteras separat. Webbläsarens urklipp motsvarar inte Windows filurklipp; videon hämtas som en fil.
+
+## Lagring, resurser och funktionsgränser
+
+Webbversionen har ingen automatisk transkribering, livetext, områdesväljare eller ritning under inspelning. Dessa funktioner hör till Windows-appen. Redigerbara `.screenprompt`-projekt kan inte öppnas här. I webben använder du egen text och bilder efter stopp.
+
+Arbetsytan sparar inget permanent projektbibliotek. Exportera det du vill behålla innan du lämnar fliken. **Rensa arbete** frigör tillfälliga medier. Vänta tills en nedladdning är färdig innan du rensar eller stänger fliken.
+
+När det går använder appen webbläsarens tillfälliga diskcache, OPFS, med fillås som skyddar andra flikars aktiva filer. Varje videofil är begränsad till 128 MiB och skrivkön till 16 MiB. Äldre inaktiv cache städas efter sju dagar eller över en mjuk gräns på 256 MiB. Utan stöd använder appen en RAM-reserv på sammanlagt högst 64 MiB för sina videofiler. Större jobb ger ett synligt fel. Bildantal, ritdata och nedladdningslänkar har egna gränser.
+
+Inspelaren använder källans videospår direkt när storlek och bildfrekvens passar. Den skalar ned större källor vid behov. Förhandsvisningen arbetar när du spelar upp, söker eller ändrar innehåll. Exporten startar först på begäran och frigör sin bildloop och ljudväg efteråt. Webbversionen laddar ingen AI-modell eller WASM-videomotor.
+
+Temaväljaren har System, Ljust och Mörkt. System följer datorns inställning. Ett uttryckligt val sparas lokalt när webbläsaren tillåter det; annars gäller det tills fliken laddas om.

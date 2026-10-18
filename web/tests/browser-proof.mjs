@@ -1,0 +1,162 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdir,readFile,writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { resolve,join } from 'node:path';
+import { pathToFileURL,fileURLToPath } from 'node:url';
+import { crc32 } from 'node:zlib';
+import { createHash } from 'node:crypto';
+import { makeFixture } from './make-fixture.mjs';
+import { installSyntheticMedia } from './synthetic-media.mjs';
+import { audioTones,frame,probe,verifyEditedFile } from './probe-media.mjs';
+
+const ROOT=process.env.SCREENPROMPT_REPO || resolve(fileURLToPath(new URL('../../',import.meta.url)));
+const option=flag=>{const index=process.argv.indexOf(flag);return index>=0?process.argv[index+1]:undefined;};
+const WEBROOT=option('--web-root') || process.env.SCREENPROMPT_WEB_ROOT || join(ROOT,'web');
+const OUT=process.env.SCREENPROMPT_PROOF_OUTPUT || join(ROOT,'artifacts/verification/phase4',option('--suite')==='measure'?'resource-proof':'release-proof');
+await mkdir(OUT,{recursive:true});await mkdir(join(OUT,'tmp'),{recursive:true});
+process.env.TEMP=process.env.TMP=join(OUT,'tmp');
+const playwrightPath=process.env.PLAYWRIGHT_MODULE || join(homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs');
+const {chromium}=await import(pathToFileURL(playwrightPath));
+const PORT=Number(process.env.SCREENPROMPT_TEST_PORT || 42731); const baseURL=`http://127.0.0.1:${PORT}`;
+const suite=option('--suite') || 'release';
+const report={suite,startedUtc:new Date().toISOString(),webRoot:WEBROOT,syntheticOnly:true,checks:[],errors:[],requests:[]};
+const {PRODUCT_FILES}=await import(pathToFileURL(join(ROOT,'scripts/Serve-Web.mjs')));
+report.subject=[];
+for(const relative of PRODUCT_FILES){const bytes=await readFile(join(WEBROOT,relative));report.subject.push({path:`web/${relative}`,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')});}
+for(const relative of ['scripts/Serve-Web.mjs','scripts/Start-Web.ps1','scripts/Stop-Web.ps1']){const bytes=await readFile(join(ROOT,relative));report.subject.push({path:relative,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')});}
+await makeFixture(join(ROOT,'artifacts/verification/phase4/three-segments.mp4'));
+let server,browserServer,browser,context,page;
+class Workspace {
+  constructor(page){this.page=page;}
+  id(value){return this.page.locator(`#${value}`);}
+  async ready(){await this.id('start-recording').waitFor();}
+  async import(path){await this.id('import-video').setInputFiles(path);await this.page.waitForFunction(()=>!document.querySelector('#export-video').disabled&&document.querySelector('#review-canvas').width>0);}
+  async number(id,value){await this.id(id).fill(String(value));await this.id(id).dispatchEvent('change');}
+  async export(name){await this.id('export-video').click();await this.page.waitForFunction(()=>!document.querySelector('#download-video').disabled,{},{timeout:20000});const download=this.page.waitForEvent('download',{timeout:10000});await this.id('download-video').click();const file=await download;assert.equal(await file.failure(),null);const path=join(OUT,name||file.suggestedFilename());await file.saveAs(path);return path;}
+}
+async function check(name,action){const started=performance.now();const result=await action();report.checks.push({name,passed:true,seconds:(performance.now()-started)/1000,result});console.log(`PASS ${name}`);}
+async function serverReady(child){
+  let output='';child.stdout.on('data',b=>output+=b);child.stderr.on('data',b=>output+=b);
+  const until=Date.now()+15000;
+  while(Date.now()<until){if(child.exitCode!==null)throw Error(`Server exited: ${output}`);try{const r=await fetch(baseURL);if(r.ok)return;}catch{}await new Promise(r=>setTimeout(r,100));}
+  throw Error(`Server did not start: ${output}`);
+}
+async function assertReleased(){await page.waitForFunction(()=>window.__synthetic.tracks.every(t=>t.readyState==='ended')&&window.__synthetic.contexts.every(c=>c.state==='closed'),{},{timeout:8000});}
+async function measureBrowser(name,warmup=15,seconds=60){
+  const path=join(OUT,`${name}-processes.json`);console.log(`MEASURE ${name}: ${warmup}s warmup + ${seconds}s samples; whole own browser tree`);
+  const child=spawn('powershell',['-NoProfile','-File',join(ROOT,'scripts/Measure-WebProcesses.ps1'),'-RootProcessId',String(browserServer.process().pid),'-WarmupSeconds',String(warmup),'-SampleSeconds',String(seconds),'-OutputPath',path],{windowsHide:true});
+  let output='';child.stdout.on('data',b=>output+=b);child.stderr.on('data',b=>output+=b);await new Promise((resolve,reject)=>{child.on('error',reject);child.on('exit',code=>code===0?resolve():reject(Error(output)));});
+  const raw=JSON.parse((await readFile(path,'utf8')).replace(/^\uFEFF/,''));const summary={rootPid:raw.rootPid,cpuPercent:raw.cpuPercent,peakWorkingSetBytes:raw.peakWorkingSetBytes,peakPrivateBytes:raw.peakPrivateBytes,actualSeconds:raw.actualSeconds,processes:raw.processLedger.length};console.log(JSON.stringify({measurement:name,...summary}));return summary;
+}
+async function rendererMetrics(){const session=await context.newCDPSession(page);await session.send('Performance.enable');const {metrics}=await session.send('Performance.getMetrics');await session.detach();return Object.fromEntries(metrics.filter(m=>['JSHeapUsedSize','JSHeapTotalSize','TaskDuration','Nodes','Documents'].includes(m.name)).map(m=>[m.name,m.value]));}
+function zipEntries(bytes){
+  const entries=new Map();let offset=0;
+  while(bytes.readUInt32LE(offset)===0x04034b50){
+    assert.equal(bytes.readUInt16LE(offset+8),0,'Expected STORE ZIP');const size=bytes.readUInt32LE(offset+18),nameLength=bytes.readUInt16LE(offset+26),extra=bytes.readUInt16LE(offset+28);
+    const name=bytes.subarray(offset+30,offset+30+nameLength).toString('utf8'),start=offset+30+nameLength+extra;
+    const body=bytes.subarray(start,start+size);assert.equal(crc32(body),bytes.readUInt32LE(offset+14),'ZIP CRC mismatch');entries.set(name,body);offset=start+size;
+  }
+  assert.equal(bytes.readUInt32LE(offset),0x02014b50,'Missing central directory');return entries;
+}
+try {
+  server=spawn(process.execPath,[join(ROOT,'scripts/Serve-Web.mjs'),'--port',String(PORT),'--web-root',WEBROOT],{cwd:ROOT,windowsHide:true,stdio:['ignore','pipe','pipe']});await serverReady(server);
+  browserServer=await chromium.launchServer({headless:true,downloadsPath:join(OUT,'downloads')});report.browserPid=browserServer.process().pid;
+  browser=await chromium.connect(browserServer.wsEndpoint());report.browserVersion=browser.version();
+  context=await browser.newContext({baseURL,acceptDownloads:true,viewport:{width:1440,height:1000}});
+  await context.addInitScript(installSyntheticMedia);page=await context.newPage();
+  page.on('pageerror',error=>report.errors.push(error.message));page.on('request',req=>report.requests.push(req.url()));
+  const app=new Workspace(page);
+  if(suite==='measure'){
+    report.measurements={baseline:await measureBrowser('blank-browser-baseline')};
+    await page.goto(baseURL);await app.ready();report.measurements.before=await measureBrowser('app-idle-before');report.measurements.rendererBefore=await rendererMetrics();report.measurements.cycles=[];
+    await page.evaluate(()=>{__synthetic.width=1280;__synthetic.height=720;});await app.id('start-recording').click();await page.waitForFunction(()=>!document.querySelector('#stop-recording').disabled);
+    const captureMeasurement=measureBrowser('active-capture-720p',15,60);const progressTimer=setInterval(()=>{void app.id('recording-clock').textContent().then(clock=>console.log(`FIVE-MINUTE CAPTURE ${clock}`)).catch(()=>{});},30000);
+    try{await page.waitForFunction(()=>__synthetic.frames>100&&__synthetic.tracks.every(t=>t.readyState==='ended')&&!document.querySelector('#start-recording').disabled,{},{timeout:330000});}finally{clearInterval(progressTimer);}
+    report.measurements.capture=await captureMeasurement;const sourceInfo=await app.id('source-info').textContent();assert.match(sourceInfo,/Inspelning/,'Automatic duration limit must preserve the completed capture');report.measurements.longCapture={sourceInfo,status:await app.id('status').textContent()};await app.id('reset-work').click();await assertReleased();
+    for(let cycle=1;cycle<=3;cycle++){
+      console.log(`CYCLE ${cycle}/3: import, frame, export, reset`);
+      await app.import(join(ROOT,'artifacts/verification/phase4/three-segments.mp4'));await app.id('capture-frame').click();await app.id('save-annotation').click();
+      const active=cycle===1?measureBrowser('active-export',0,6):null;
+      await app.export(`cycle-${cycle}.webm`);if(active)report.measurements.active=await active;
+      await app.id('reset-work').click();await page.waitForFunction(()=>document.querySelector('#source-info').textContent==='Ingen video vald.'&&window.__synthetic.urls.size===0&&window.__synthetic.animationFrames.size===0&&window.__synthetic.videoFrames.size===0&&window.__synthetic.intervals.size===0);
+      await assertReleased();report.measurements.cycles.push({cycle,renderer:await rendererMetrics(),resources:await page.evaluate(()=>({urls:__synthetic.urls.size,animationFrames:__synthetic.animationFrames.size,videoFrames:__synthetic.videoFrames.size,intervals:__synthetic.intervals.size,openContexts:__synthetic.contexts.filter(c=>c.state!=='closed').length}))});
+    }
+    report.measurements.after=await measureBrowser('app-idle-after');report.measurements.rendererAfter=await rendererMetrics();report.passed=true;
+  }else{
+  await page.goto(baseURL);await app.ready();
+  await check('local static boundary and headers',async()=>{
+    for(const url of ['/AGENTS.md','/.git/config','/../README.md','/web/tests/browser-proof.mjs','/%2e%2e/README.md'])assert.equal((await fetch(baseURL+url)).status,404,url);
+    const response=await fetch(baseURL);assert.ok(response.headers.get('content-security-policy')?.includes("connect-src 'none'"));
+  });
+  await check('theme persistence, system preference and keyboard focus',async()=>{
+    await app.id('theme').selectOption('system');await page.emulateMedia({colorScheme:'dark'});await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');await page.emulateMedia({colorScheme:'light'});await page.waitForFunction(()=>document.documentElement.dataset.theme==='light');
+    await app.id('theme').selectOption('dark');await page.emulateMedia({colorScheme:'light'});await page.reload();await app.ready();assert.equal(await app.id('theme').inputValue(),'dark');assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+    await page.screenshot({path:join(OUT,'dark-desktop.png'),fullPage:true});
+    await app.id('theme').selectOption('light');await page.screenshot({path:join(OUT,'light-desktop.png'),fullPage:true});
+    await app.id('theme').focus();await page.keyboard.press('Tab');assert.notEqual(await page.evaluate(()=>document.activeElement.tagName),'BODY');
+    await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.screenshot({path:join(OUT,'light-mobile.png'),fullPage:true});await page.setViewportSize({width:1440,height:1000});
+  });
+  await check('capture denial releases devices',async()=>{
+    await page.evaluate(()=>window.__synthetic.denial='microphone');await app.id('start-recording').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.match(/nek|fel|microphone|mikrofon/i));await assertReleased();await page.evaluate(()=>window.__synthetic.denial='');
+  });
+  await check('native capture with mixed synthetic audio then own-file reimport',async()=>{
+    await app.id('start-recording').click();await app.id('stop-recording').waitFor({state:'visible'});await page.waitForFunction(()=>window.__synthetic.frames>=65);await app.id('stop-recording').click();await page.waitForFunction(()=>!document.querySelector('#export-video').disabled);await assertReleased();
+    const file=await app.export('native-capture.webm');const metadata=probe(file);assert.ok(metadata.streams.some(s=>s.codec_type==='audio'));assert.ok(Number(metadata.format.duration)>2);const tones=audioTones(file,[440,880]);assert.ok(tones[440]>.03&&tones[880]>.03,'Native mix lost one requested audio source');await app.import(file);return {duration:metadata.format.duration,bytes:(await readFile(file)).length,tones};
+  });
+  if(suite!=='capture'){
+    await check('import fixture and cancelled export retains source',async()=>{
+      await app.import(join(ROOT,'artifacts/verification/phase4/three-segments.mp4'));await app.id('export-video').click();await app.id('cancel-job').click();await page.waitForFunction(()=>!document.querySelector('#export-video').disabled);assert.ok((await app.id('source-info').textContent()).length>0);
+    });
+    await check('decoded edited video preserves masks and excludes middle segment',async()=>{
+      await app.number('trim-start',0.5);await app.number('trim-end',5.5);await app.id('apply-trim').click();await app.number('cut-start',2);await app.number('cut-end',4);await app.id('add-cut').click();
+      await page.getByText('Tidsstyrda övertäckningar',{exact:true}).click();
+      for(const [id,value] of Object.entries({'cover-start':0,'cover-end':6,'cover-x':0.1,'cover-y':0.1,'cover-width':0.2,'cover-height':0.2}))await app.number(id,value);await app.id('add-cover').click();
+      const file=await app.export('edited-video.webm');return await verifyEditedFile(file);
+    });
+    await check('annotation tools, flattened PNG, selected-image ZIP and independent draft',async()=>{
+      await app.id('seek').fill('0.8');await app.id('seek').dispatchEvent('input');await app.id('capture-frame').click();await app.id('annotation-dialog').waitFor({state:'visible'});
+      await page.getByText('Placera med tangentbord eller exakta värden',{exact:true}).click();await app.id('annotation-color').fill('#ffffff');await app.number('annotation-size',8);
+      for(const [tool,x,y,endX,endY] of [['pen',.1,.5,.3,.6],['ellipse',.35,.1,.65,.35],['rectangle',.4,.4,.6,.5],['arrow',.1,.8,.4,.85],['text',.05,.05,.1,.1],['cover',.55,.55,.8,.8]]){
+        await app.id('annotation-tool').selectOption(tool);await app.id('annotation-text').fill('KLART');
+        for(const [id,value] of Object.entries({'annotation-x':x,'annotation-y':y,'annotation-end-x':endX,'annotation-end-y':endY}))await app.number(id,value);
+        await app.id('annotation-add').click();
+      }
+      assert.match(await app.id('annotation-count').textContent(),/6/);await app.id('annotation-undo').click();assert.match(await app.id('annotation-count').textContent(),/5/);await app.id('annotation-redo').click();
+      await app.id('annotation-dialog').screenshot({path:join(OUT,'annotation-light.png')});await app.id('close-annotation').focus();await page.keyboard.press('Shift+Tab');assert.equal(await page.evaluate(()=>document.activeElement.id),'save-annotation');await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.id),'close-annotation');await app.id('save-annotation').click();await app.id('annotation-dialog').waitFor({state:'hidden'});
+      await app.id('theme').selectOption('dark');await page.screenshot({path:join(OUT,'review-dark.png'),fullPage:true});await app.id('capture-frame').click();await app.id('annotation-dialog').screenshot({path:join(OUT,'annotation-dark.png')});await app.id('save-annotation').click();await app.id('theme').selectOption('light');
+      await app.id('image-list').getByRole('checkbox').nth(1).uncheck();
+      await app.id('original-input').fill('ORIGINAL_PRIVATE_UNSELECTED');await app.id('commit-original').click();await app.id('generate-draft').click();
+      assert.equal(await app.id('original-text').inputValue(),'ORIGINAL_PRIVATE_UNSELECTED');assert.equal(await app.id('original-text').getAttribute('readonly'),'');
+      await app.id('prompt-draft').fill('Min ändrade prompt, med åäö.');await app.id('copy-prompt').click();assert.equal(await page.evaluate(()=>window.__synthetic.clipboard.text),'Min ändrade prompt, med åäö.');
+      const download=page.waitForEvent('download');await app.id('download-package').click();const file=await download;const zipPath=join(OUT,'prompt-package.zip');await file.saveAs(zipPath);const entries=zipEntries(await readFile(zipPath));
+      assert.deepEqual([...entries.keys()],['prompt.txt','bild-01.png']);assert.equal(entries.get('prompt.txt').toString('utf8'),'Min ändrade prompt, med åäö.');const pngPath=join(OUT,'annotated.png');await writeFile(pngPath,entries.get('bild-01.png'));
+      const png=frame(pngPath,0),center=(Math.floor(.67*180)*320+Math.floor(.67*320))*3;assert.ok([...png.subarray(center,center+3)].every(v=>v<12),'PNG cover leaked source pixels');
+      const inkRegions={pen:[.09,.48,.31,.62],ellipse:[.34,.09,.66,.36],rectangle:[.39,.39,.61,.51],arrow:[.09,.78,.42,.88],text:[.04,.04,.35,.13]};const ink={};
+      for(const [tool,[x1,y1,x2,y2]] of Object.entries(inkRegions)){let count=0;for(let y=Math.floor(y1*180);y<y2*180;y++)for(let x=Math.floor(x1*320);x<x2*320;x++){const offset=(y*320+x)*3;if(png[offset]>200&&png[offset+1]>200&&png[offset+2]>200)count++;}assert.ok(count>5,`${tool} absent from exported PNG`);ink[tool]=count;}
+      return {entries:[...entries.keys()],bytes:(await readFile(zipPath)).length,inkPixels:ink};
+    });
+    await check('edited draft survives cancelled regeneration and clipboard denial has fallback',async()=>{
+      const draft=await app.id('prompt-draft').inputValue();page.once('dialog',dialog=>dialog.dismiss());await app.id('generate-draft').click();assert.equal(await app.id('prompt-draft').inputValue(),draft);
+      await page.evaluate(()=>navigator.clipboard.writeText=async()=>{throw new DOMException('Synthetic denial','NotAllowedError');});await app.id('copy-prompt').click();assert.match(await app.id('clipboard-status').textContent(),/Ctrl\+C/);assert.equal(await page.evaluate(()=>getSelection().toString()||document.querySelector('#prompt-draft').value.slice(document.querySelector('#prompt-draft').selectionStart,document.querySelector('#prompt-draft').selectionEnd)),draft);
+      await app.id('image-list').getByRole('button',{name:'Kopiera bild 1 som PNG',exact:true}).click();assert.equal(await page.evaluate(()=>__synthetic.clipboard.items[0].types[0]),'image/png');
+      await page.evaluate(()=>navigator.clipboard.write=async()=>{throw Error('Synthetic PNG denial');});const pending=page.waitForEvent('download');await app.id('image-list').getByRole('button',{name:'Kopiera bild 1 som PNG',exact:true}).click();const file=await pending;await file.saveAs(join(OUT,'clipboard-fallback.png'));assert.ok((await readFile(join(OUT,'clipboard-fallback.png'))).equals(await readFile(join(OUT,'annotated.png'))),'PNG clipboard fallback changed flattened bytes');
+    });
+    await check('invalid media and unsupported export keep prior source and completed output',async()=>{
+      const previous=await app.id('source-info').textContent();await app.id('import-video').setInputFiles({name:'broken.webm',mimeType:'video/webm',buffer:Buffer.from('not a video')});await page.waitForFunction(()=>document.querySelector('#status').classList.contains('error')&&!document.querySelector('#start-recording').disabled);assert.equal(await app.id('source-info').textContent(),previous);
+      await page.evaluate(()=>{window.__oldSupported=MediaRecorder.isTypeSupported;MediaRecorder.isTypeSupported=()=>false;});await app.id('export-video').click();await page.waitForFunction(()=>document.querySelector('#status').classList.contains('error')&&!document.querySelector('#start-recording').disabled);assert.match(await app.id('status').textContent(),/format/);assert.equal(await app.id('download-video').isEnabled(),true);await page.evaluate(()=>MediaRecorder.isTypeSupported=window.__oldSupported);await app.id('theme').selectOption('dark');await page.screenshot({path:join(OUT,'error-dark.png'),fullPage:true});await app.id('theme').selectOption('light');
+    });
+    await check('real OPFS and Web Locks protect another tabs active file',async()=>{
+      const name=await page.evaluate(async()=>{const {TemporaryStore}=await import('/lib/storage.mjs');const store=window.__cacheTest=await new TemporaryStore().init();if(store.mode!=='OPFS')throw Error('Actual OPFS unavailable in test browser');const sink=await store.createSink();await sink.append(new Blob(['active-owned-by-first-tab']));window.__cacheResult=await sink.close();const stale=await store.dir.getFileHandle('sp-v1-test-stale.media',{create:true});const writer=await stale.createWritable();await writer.write('stale');await writer.close();const foreign=await store.dir.getFileHandle('foreign-test.keep',{create:true});const other=await foreign.createWritable();await other.write('foreign');await other.close();return __cacheResult.name;});
+      const second=await context.newPage();await second.goto(baseURL);await second.locator('#start-recording').waitFor();const result=await second.evaluate(async name=>{const {TemporaryStore}=await import('/lib/storage.mjs');const store=await new TemporaryStore().init();await store.cleanup({maxAge:-1,softBytes:0});const active=await(await store.dir.getFileHandle(name)).getFile();const foreign=await(await store.dir.getFileHandle('foreign-test.keep')).getFile();const activeText=await active.text(),foreignText=await foreign.text();let stale=false;try{await store.dir.getFileHandle('sp-v1-test-stale.media');stale=true;}catch{}await store.dir.removeEntry('foreign-test.keep');await store.dispose();return {active:activeText,foreign:foreignText,stale};},name);assert.deepEqual(result,{active:'active-owned-by-first-tab',foreign:'foreign',stale:false});await page.evaluate(async()=>{await __cacheResult.dispose();await __cacheTest.dispose();});await second.close();return result;
+    });
+    await check('RAM fallback and unavailable capture stay usable for import and export',async()=>{
+      const fallbackContext=await browser.newContext({baseURL,acceptDownloads:true});await fallbackContext.addInitScript(installSyntheticMedia);await fallbackContext.addInitScript(()=>{Object.defineProperty(navigator.storage,'getDirectory',{configurable:true,value:undefined});Object.defineProperty(navigator.mediaDevices,'getDisplayMedia',{configurable:true,value:undefined});Object.defineProperty(window,'localStorage',{configurable:true,get(){throw new DOMException('Synthetic storage denial','SecurityError');}});});
+      const fallbackPage=await fallbackContext.newPage();const fallback=new Workspace(fallbackPage);await fallbackPage.goto(baseURL);await fallback.ready();assert.equal(await fallback.id('start-recording').isDisabled(),true);assert.match(await fallback.id('storage-info').textContent(),/RAM/);await fallback.id('theme').selectOption('dark');await fallback.import(join(ROOT,'artifacts/verification/phase4/three-segments.mp4'));await fallback.number('trim-end',1);await fallback.id('apply-trim').click();const file=await fallback.export('ram-fallback.webm');assert.ok(Number(probe(file).format.duration)>.5);await fallback.id('reset-work').click();await fallbackContext.close();
+    });
+  }
+  assert.deepEqual(report.errors,[],'Uncaught application errors');assert.ok(report.requests.every(url=>url.startsWith(baseURL)||url.startsWith('blob:')||url.startsWith('data:')),'External app request');
+  report.passed=true;
+  }
+}catch(error){report.passed=false;report.failure=error.stack;console.error(error);if(page){report.failureState=await page.evaluate(()=>({status:document.querySelector('#status')?.textContent,source:document.querySelector('#source-info')?.textContent,export:document.querySelector('#export-info')?.textContent,quality:document.querySelector('#source-video')?.getVideoPlaybackQuality?.()})).catch(()=>null);console.error(JSON.stringify(report.failureState));await page.screenshot({path:join(OUT,'failure.png'),fullPage:true}).catch(()=>{});}process.exitCode=1;}
+finally {await context?.close().catch(()=>{});await browser?.close().catch(()=>{});await browserServer?.close().catch(()=>{});server?.kill();report.finishedUtc=new Date().toISOString();await writeFile(join(OUT,'browser-proof.json'),JSON.stringify(report,null,2));console.log(JSON.stringify({passed:report.passed,checks:report.checks.length,report:join(OUT,'browser-proof.json')}));}
