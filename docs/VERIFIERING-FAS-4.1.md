@@ -1,5 +1,7 @@
 # ScreenPrompt 0.4.1: teknisk uppföljning av fas 4
 
+Senaste uppföljning: [webb 0.4.3](VERIFIERING-FAS-4.3.md). Rapporten nedan bevarar 0.4.1:s prov och paketidentitet, inklusive dess femminutersinspelning.
+
 Datum: 2026-10-18. Tekniska kontroller är godkända. Full produktacceptans är fortsatt **human_needed**. Simon valde att fortsätta med tekniska kontroller före verklig inspelning och inklistring. Windows 0.3 har inte ändrats eller installerats om.
 
 ## Rättningar

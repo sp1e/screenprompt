@@ -1,6 +1,6 @@
 # ScreenPrompt: teknisk verifiering av fas 4
 
-Senaste uppföljning: [webb 0.4.1](VERIFIERING-FAS-4.1.md). Rapporten nedan bevarar 0.4.0-leveransens prov och identitet.
+Senaste uppföljning: [webb 0.4.3](VERIFIERING-FAS-4.3.md). Rapporten nedan bevarar 0.4.0-leveransens prov och identitet.
 
 Datum: 2026-10-18. Omfattning: fristående webbversion 0.4 och dess Impeccable-gränssnitt. Windows 0.3 har inte byggts om eller installerats om i denna fas.
 

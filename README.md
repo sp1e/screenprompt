@@ -18,7 +18,7 @@ Välj inspelning eller import, granska en tidpunkt och välj **Ta bild**. Marker
 
 Webben transkriberar inte ljud och har inte Windows filurklipp, ritning under inspelning eller stöd för redigerbara `.screenprompt`-projekt. Inspelnings- och datorljudsstöd beror på webbläsaren och vald källa. Arbetsfiler hanteras lokalt, med begränsad diskcache eller RAM-reserv. Inga modeller eller externa tjänster laddas i webbappen.
 
-Se [webbguiden](docs/WEBBVERSION.md), [teknisk verifiering av 0.4.1](docs/VERIFIERING-FAS-4.1.md), [tidigare fas 4-prov](docs/VERIFIERING-FAS-4.md) och fasens [återstående handprov](.planning/phases/04-frist-ende-webbversion-och-helhetsacceptans/04-HUMAN-UAT.md). Det lokala webbpaketet skapas med `scripts/Package-Web.ps1`; det innehåller inga personliga medier och kräver ingen publik driftsättning.
+Se [webbguiden](docs/WEBBVERSION.md), [teknisk verifiering av 0.4.3](docs/VERIFIERING-FAS-4.3.md), [tidigare fas 4-prov](docs/VERIFIERING-FAS-4.md) och fasens [återstående handprov](.planning/phases/04-frist-ende-webbversion-och-helhetsacceptans/04-HUMAN-UAT.md). Det lokala webbpaketet skapas med `scripts/Package-Web.ps1`; det innehåller inga personliga medier och kräver ingen publik driftsättning.
 
 ## Använda
 
