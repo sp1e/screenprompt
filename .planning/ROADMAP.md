@@ -28,3 +28,15 @@ Alla fyra faser ingår i kravbilden. Windows-grunden, fas 2 och fas 3:s tekniska
 - [x] 04-02: granskning, videoexport, bildmarkering och promptpaket.
 - [x] 04-03: avkodade prov, resurser, extraherat paket och Impeccable-UI med dokumenterat designsystem.
 - [ ] Handprov och helhetsacceptans enligt 04-HUMAN-UAT.md; tidigare fas 2/3-prov kvarstår.
+
+## Phase 5: Version 1.0 och slutverifiering
+Goal: Leverera tekniskt verifierade Windows 1.0.0 och webb 1.0.0-web med rättade avbrott, sammanhängande versions-/paketväg, aktuell resursrapport och spårbara paket. Full fysisk användaracceptans redovisas separat som human_needed.
+
+Tillagd 2026-10-18 enligt Simons uppdrag att fortsätta utvecklingen till version 1.0. Befintlig kravbild består; inga nya produktfunktioner eller publik drift ingår.
+
+Requirements: WIN-01, WIN-02, CAP-01, CAP-02, CLIP-01, CLIP-02, PERF-01, REC-01, REC-02, REC-03, EDIT-01, STT-01, PROMPT-01, SAVE-01, WEB-01, UI-01.
+
+Plans: 3 sekventiella planer.
+- [ ] 05-01-PLAN.md: avbrott och sen städning i webbimport/export.
+- [ ] 05-02-PLAN.md: version 1.0, separat kandidatbygge och verifierbar paketering.
+- [ ] 05-03-PLAN.md: extraherade paketprov, resursmätning, slutrapport och privat källpush.

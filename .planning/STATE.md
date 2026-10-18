@@ -1,6 +1,6 @@
 # State
 
-Fas: 4 av 4. Webbversion 0.4.3 har avbrytbar inspelningsstart och verifierad städning av sena resultat. Full fas- och produktacceptans: **human_needed**.
+Fas: 5 av 5, planering av version 1.0 enligt Simons uppdrag 2026-10-18. Tre sekventiella planer täcker kvarvarande webbavbrott, releaseverktyg och slutverifiering. Nuvarande leverans är Windows 0.3 och webb 0.4.3. Full fysisk fas- och produktacceptans: **human_needed**.
 
 Senaste aktivitet 2026-10-18: quick 261018-nrt är complete. 36/36 enhetstester och 17/17 browserprov passerade, även mot extraherat 0.4.3-paket. Measure-ui, tre resurscykler, OPFS-senstädning samt start/reuse/stop passerade. Källcommit 5103cfe8290e19921865c43f5c11545a553f0315; ZIP SHA-256 7903401A2BCB510C3BC8AB9C8714C544F608119C93B3652A201C02CAA1AA619C. Senaste detaljer: docs/VERIFIERING-FAS-4.3.md.
 
