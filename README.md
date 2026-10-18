@@ -2,7 +2,7 @@
 
 Ett personligt Windows-verktyg för att förklara uppgifter för Claude Desktop och Codex Desktop med skärmbilder, markeringar och korta inspelningar.
 
-Windows 0.3 innehåller lokal transkribering efter stopp, ett separat redigerbart promptförslag och valda markerade bilder. Den fristående webbversionen 0.4.3 har inspelning, granskning, bildmarkering och separat export av video och promptpaket.
+Windows 1.0 innehåller lokal transkribering efter stopp, ett separat redigerbart promptförslag och valda markerade bilder. Den fristående webbversionen 1.0 har inspelning, granskning, bildmarkering och separat export av video och promptpaket. Versionen anger den tekniska leveransen; handproven med dina enheter och mottagarappar återstår.
 
 ## Fristående webbversion
 
@@ -22,7 +22,7 @@ Se [webbguiden](docs/WEBBVERSION.md), [teknisk verifiering av 0.4.3](docs/VERIFI
 
 ## Använda
 
-Starta `artifacts/release/win-x64/ScreenPrompt.exe`. Appen fortsätter i bakgrunden när huvudfönstret stängs. Dubbelklicka på ikonen vid Windows-klockan för att öppna den igen. Avsluta i ikonens meny stänger appen med spara/kasta/avbryt-val för osparad videoredigering.
+Packa upp Windows-paketet och starta `ScreenPrompt.exe`. Appen fortsätter i bakgrunden när huvudfönstret stängs. Dubbelklicka på ikonen vid Windows-klockan för att öppna den igen. Avsluta i ikonens meny stänger appen med spara/kasta/avbryt-val för osparad videoredigering. Avsluta en tidigare version själv före bytet; en byggning ersätter inte installationen eller autostarten.
 
 - **Ctrl+Alt+Shift+S** tar en områdesskärmbild. Under inspelning tar det en bild från videokällan.
 - **Ctrl+Alt+Shift+R** öppnar inspelningsvalet eller stoppar inspelningen.
@@ -68,21 +68,22 @@ Inget permanent projektbibliotek sparas automatiskt. Temporära sessioner städa
 Kräver Windows x64 och .NET 10 SDK vid byggning. Appen kräver .NET 10 Windows Desktop Runtime, VC++ x64 Runtime och Media Foundation. Videobearbetning kräver lokalt installerade `ffmpeg` och `ffprobe` på PATH. De finns på måldatorn men ingår inte i ZIP och laddas inte ned av appen. ScreenRecorderLib 7.0.1 är versionslåst och MIT-texten följer med inspelningsmotorn. Se `docs/BEROENDEN.md`.
 
 ```powershell
-rtk proxy powershell -NoProfile -File scripts/Build.ps1
-rtk proxy powershell -NoProfile -File scripts/Install-Startup.ps1 -StartNow
+rtk proxy powershell -NoProfile -File scripts/Build.ps1 -OutputDirectory artifacts/candidate-1.0/win-x64
 ```
 
 Bygg en separat kandidat och verifiera dess exakta DLL-filer innan den används:
 
 ```powershell
-rtk proxy powershell -NoProfile -File scripts/Build.ps1 -OutputDirectory artifacts/candidate-0.3/win-x64
-rtk proxy powershell -NoProfile -File scripts/Verify-Phase3.ps1
-rtk proxy powershell -NoProfile -File scripts/Measure-Transcription.ps1
-rtk proxy powershell -NoProfile -File scripts/Measure-Idle.ps1 -ApplicationDirectory artifacts/candidate-0.3/win-x64 -ReportDirectory artifacts/verification/phase3
-rtk proxy powershell -NoProfile -File scripts/Measure-Idle.ps1 -ApplicationDirectory artifacts/candidate-0.3/win-x64 -ReportDirectory artifacts/verification/phase3 -ExerciseTranscription
+rtk proxy powershell -NoProfile -File scripts/Verify-Release.ps1 -ApplicationDirectory artifacts/candidate-1.0/win-x64 -ReportDirectory artifacts/verification/v1.0/native
+rtk proxy powershell -NoProfile -File scripts/Package.ps1 -ApplicationDirectory artifacts/candidate-1.0/win-x64
+rtk proxy powershell -NoProfile -File scripts/Package-Web.ps1
 ```
 
-Stäng den körande tray-appen inför resursproven. Fas 3:s ljudprov använder den genererade engelska testfilen från forskningsprovet under `artifacts/verification/phase3-research`. Den ingår inte i Git. `Package.ps1 -ApplicationDirectory artifacts/candidate-0.3/win-x64` skapar ZIP och verifierar varje fil mot kandidaten. Bygg inte över en körande installation. Fas 2:s tidigare inspelnings-/exportbevis finns kvar i `docs/VERIFIERING-FAS-2.md`.
+Byggskriptet kräver en ny kandidatmapp. Det kopierar en redan hämtad, hashkontrollerad motor om den finns, men installerar ingen modell i användarmappen. Modellknappen i appen förbereder lokal transkribering när du väljer det. Befintliga projekt i format 1 och 2 kan öppnas; produktversion 1.0 ändrar inte projektformatet.
+
+Verifieraren använder sex befintliga provsviter och binder resultaten till kandidatens DLL-filer. Du kan ange `-VideoSource`, `-SpeechSource`, `-RuntimeDirectory` och `-ModelPath` för egna syntetiska provfiler och redan hämtade beroenden. Standardfilerna ligger under `artifacts/verification/samples`, `artifacts/verification/phase3-research` och `artifacts/dependencies`; de ingår inte i Git. `-Preflight` kontrollerar indata utan att köra prov. Om urklippet inte kan bevaras redovisar kärnsviten berörda prov som ej körda. Resursprov får inte stoppa en körande användarsession.
+
+Paketering kräver en ren källcommit, rätt produktversion och ett bygge från samma commit. Skripten vägrar ersätta tidigare paket. Bygg om i en ny kandidatmapp efter källändringar. Historiska bevis finns kvar i `docs/VERIFIERING-FAS-2.md` och `docs/VERIFIERING-FAS-3.md`.
 
 Tester använder konstruerade filmer, ljudsignaler och ett eget täckt testfönster. Automatiska captureprov fångar endast detta HWND med ljud av. De spelar inte in användarskrivbord eller mikrofon. Faktiska ljudenheter, skärmlägen/DPI och mottagarinklistrning provas enligt `docs/MANUELL-VERIFIERING-FAS-2.md`.
 

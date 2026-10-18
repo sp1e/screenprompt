@@ -1,4 +1,4 @@
-# ScreenPrompt webb 0.4.3
+# ScreenPrompt webb 1.0.0
 
 Webbversionen fungerar fristående från Windows-appen. Du kan spela in, granska, markera bilder och exportera. Medier och text bearbetas i webbläsaren. Appen skickar inget till Claude, Codex eller någon transkriberingstjänst.
 
