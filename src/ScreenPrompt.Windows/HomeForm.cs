@@ -7,39 +7,44 @@ public sealed class HomeForm : Form
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool DiagnosticMode { get; set; }
     protected override bool ShowWithoutActivation => DiagnosticMode;
-    private readonly Font headingFont = new("Segoe UI", 27, FontStyle.Bold);
-    private readonly Font subtitleFont = new("Segoe UI", 14);
-    private readonly ComboBox theme = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 180, AccessibleName = "Välj systemtema, ljust eller mörkt tema" };
+    private const int ContentWidth = 620;
+    private readonly ComboBox theme = new UiComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 180, AccessibleName = "Utseende: följ systemet, ljust eller mörkt" };
     private bool syncingTheme;
-    private readonly Label feedback = new() { AutoSize = true, MaximumSize = new(740, 0), Margin = new(0, 14, 0, 8), AccessibleName = "Status" };
+    private readonly Label feedback = Ui.Text("", margin: new(0, 10, 0, 0));
 
-    public HomeForm(Action capture, string hotkeyStatus, Action? record = null, Action? openVideo = null, Action? openProject = null)
+    public HomeForm(Action capture, bool captureHotkey, bool recordHotkey, Action? record = null, Action? openVideo = null, Action? openProject = null)
     {
         Text = "ScreenPrompt";
-        ClientSize = new(840, 740);
-        MinimumSize = new(700, 620);
+        ClientSize = new(720, 800);
+        MinimumSize = new(600, 560);
         StartPosition = FormStartPosition.CenterScreen;
-        var body = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new(30) };
-        body.Controls.Add(new Label { Text = "ScreenPrompt", AutoSize = true, Font = headingFont, Margin = new(0, 0, 0, 4) });
-        body.Controls.Add(new Label { Text = "Visa vad du menar.", AutoSize = true, Font = subtitleFont, Margin = new(0, 0, 0, 20) });
-        body.Controls.Add(Paragraph("Ta en skärmbild, markera det viktiga och kopiera bilden direkt till din prompt. Du behöver inte spara först."));
+        feedback.AccessibleName = "Status";
+        var body = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new(32, 28, 32, 24) };
+        body.Controls.Add(Ui.Text("ScreenPrompt", UiRole.Title, margin: new(0, 0, 0, 4)));
+        body.Controls.Add(Ui.Text("Ta en skärmbild eller spela in skärmen, markera det viktiga och kopiera resultatet till din prompt.", UiRole.Muted, ContentWidth, new(0, 0, 0, 8)));
 
-        var actions = new FlowLayoutPanel { AutoSize = true, MaximumSize = new(740, 0), Margin = new(0, 12, 0, 12), WrapContents = true };
-        actions.Controls.Add(Button("Ny skärmbild", capture));
-        actions.Controls.Add(Button("Öppna bild…", ImportImage));
-        actions.Controls.Add(Button("Kopiera prompttext…", CopyPrompt));
-        actions.Controls.Add(Button("Kopiera videofil…", CopyVideo));
-        body.Controls.Add(actions);
-        var videoActions = new FlowLayoutPanel { AutoSize = true, MaximumSize = new(740, 0), Margin = new(0, 0, 0, 10), WrapContents = true };
-        videoActions.Controls.Add(Button("Spela in video…", record ?? (() => { })));
-        videoActions.Controls.Add(Button("Öppna video…", openVideo ?? (() => { })));
-        videoActions.Controls.Add(Button("Öppna projekt…", openProject ?? (() => { })));
-        body.Controls.Add(videoActions);
-        body.Controls.Add(Paragraph(hotkeyStatus));
-        body.Controls.Add(Paragraph("I bildeditorn: penna, inringning, ruta, pil, text och täckning. Ctrl+C kopierar den färdiga bilden. Ctrl+Z ångrar."));
+        body.Controls.Add(Section("Skärmbild", "Markera ett område, rita i bilden och kopiera den med Ctrl+C. PrintScreen lämnas till Lightshot.",
+            Ui.Button("Ny skärmbild", capture, ButtonRole.Primary, captureHotkey ? "Ctrl+Alt+Shift+S" : null),
+            Ui.Button("Öppna bild…", ImportImage)));
+        body.Controls.Add(Section("Inspelning", "Spela in upp till fem minuter. Efter stopp granskar du videon och en separat prompt med de bilder du väljer.",
+            Ui.Button("Spela in…", record ?? (() => { }), hint: recordHotkey ? "Ctrl+Alt+Shift+R" : null),
+            Ui.Button("Öppna video…", openVideo ?? (() => { })),
+            Ui.Button("Öppna projekt…", openProject ?? (() => { }))));
+        body.Controls.Add(Section("Kopiera utan att spela in", "Granska en text eller lägg en befintlig videofil i urklipp.",
+            Ui.Button("Kopiera prompttext…", CopyPrompt),
+            Ui.Button("Kopiera videofil…", CopyVideo)));
+        var blocked = (captureHotkey, recordHotkey) switch
+        {
+            (false, false) => "Ctrl+Alt+Shift+S och Ctrl+Alt+Shift+R används av ett annat program. Använd knapparna här eller ikonen vid klockan.",
+            (false, true) => "Ctrl+Alt+Shift+S används av ett annat program. Använd knappen Ny skärmbild.",
+            (true, false) => "Ctrl+Alt+Shift+R används av ett annat program. Använd knappen Spela in.",
+            _ => null,
+        };
+        if (blocked is not null) body.Controls.Add(Ui.Text(blocked, UiRole.Danger, ContentWidth, new(0, 4, 0, 0)));
 
-        var themeRow = new FlowLayoutPanel { AutoSize = true, Margin = new(0, 20, 0, 10) };
-        themeRow.Controls.Add(new Label { Text = "Utseende", AutoSize = true, Padding = new(0, 7, 12, 0) });
+        body.Controls.Add(Ui.Text("Inställningar", UiRole.Heading, margin: new(0, 26, 0, 8)));
+        var themeRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new(0, 0, 0, 8) };
+        themeRow.Controls.Add(Ui.Text("Utseende", margin: new(0, 6, 14, 0)));
         theme.Items.AddRange(["Följ systemet", "Ljust", "Mörkt"]);
         theme.SelectedIndex = (int)AppSettings.Load().Theme;
         theme.SelectedIndexChanged += (_, _) =>
@@ -51,36 +56,51 @@ public sealed class HomeForm : Form
         themeRow.Controls.Add(theme);
         body.Controls.Add(themeRow);
 
-        var startup = new CheckBox { Text = "Starta med Windows i bakgrunden", AutoSize = true, Margin = new(0, 4, 0, 8), AccessibleName = "Starta med Windows" };
+        var startup = new CheckBox { Text = "Starta med Windows i bakgrunden", AutoSize = true, Margin = new(0, 2, 0, 0), AccessibleName = "Starta med Windows" };
         startup.Checked = StartupRegistration.IsEnabled(Environment.ProcessPath!);
         startup.CheckedChanged += (_, _) =>
         {
-            try { StartupRegistration.SetEnabled(Environment.ProcessPath!, startup.Checked); feedback.Text = startup.Checked ? "Autostart är aktiverad för ditt Windows-konto." : "Autostart är avaktiverad."; }
+            try { StartupRegistration.SetEnabled(Environment.ProcessPath!, startup.Checked); feedback.Text = startup.Checked ? "Autostart är på för ditt Windows-konto." : "Autostart är av."; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
             { feedback.Text = "Autostart kunde inte ändras. Försök igen eller kontrollera Windows-inställningarna."; }
         };
         body.Controls.Add(startup);
         body.Controls.Add(feedback);
-        body.Controls.Add(Paragraph("Windows 0.3 · Spela in och redigera, transkribera lokalt efter stopp och granska en separat prompt med dina valda bilder. Ctrl+Alt+Shift+R startar eller stoppar. Öppna Transkript och prompt i videogranskningen."));
-        body.Controls.Add(Paragraph("Stäng fönstret för att fortsätta i bakgrunden. Avsluta programmet via ikonen vid klockan."));
+        body.Controls.Add(Ui.Text($"Version {Version()} · Stänger du fönstret fortsätter ScreenPrompt i bakgrunden. Avsluta via ikonen vid klockan.",
+            UiRole.Muted, ContentWidth, new(0, 26, 0, 0)));
         Controls.Add(body);
-        body.SizeChanged += (_, _) =>
-        {
-            var width = Math.Max(350, body.ClientSize.Width - body.Padding.Horizontal - 24);
-            foreach (var label in body.Controls.OfType<Label>()) label.MaximumSize = new(width, 0);
-            actions.MaximumSize = new(width, 0);
-            videoActions.MaximumSize = new(width, 0);
-        };
+        body.SizeChanged += (_, _) => Constrain(body, Math.Clamp(body.ClientSize.Width - body.Padding.Horizontal - 8, 320, Ui.Scale(this, ContentWidth)));
         Palette.Apply(this, AppSettings.Load().Theme);
     }
 
-    private static Label Paragraph(string text) => new() { Text = text, AutoSize = true, MaximumSize = new(740, 0), Margin = new(0, 0, 0, 12) };
-    private static Button Button(string text, Action action)
+    private static string Version()
     {
-        var button = new Button { Text = text, AutoSize = true, MinimumSize = new(162, 45), Padding = new(10, 6, 10, 6), Margin = new(0, 0, 10, 10), AccessibleName = text };
-        button.Click += (_, _) => action();
-        return button;
+        var version = Application.ProductVersion;
+        var build = version.IndexOf('+');
+        return build < 0 ? version : version[..build];
     }
+
+    private static FlowLayoutPanel Section(string title, string description, params UiButton[] buttons)
+    {
+        var section = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new(0, 18, 0, 0) };
+        section.Controls.Add(Ui.Text(title, UiRole.Heading, margin: new(0, 0, 0, 4)));
+        section.Controls.Add(Ui.Text(description, UiRole.Muted, ContentWidth, new(0, 0, 0, 10)));
+        var row = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = Padding.Empty };
+        foreach (var button in buttons) { button.MinimumSize = new(150, 0); row.Controls.Add(button); }
+        section.Controls.Add(row);
+        return section;
+    }
+
+    // Wrap text and button rows at the readable width instead of the window width.
+    private static void Constrain(Control parent, int width)
+    {
+        foreach (Control child in parent.Controls)
+        {
+            if (child is Label or FlowLayoutPanel) child.MaximumSize = new(width, 0);
+            if (child is FlowLayoutPanel) Constrain(child, width);
+        }
+    }
+
     private void ImportImage()
     {
         using var picker = new OpenFileDialog { Filter = "Bilder|*.png;*.jpg;*.jpeg;*.bmp|Alla filer|*.*", Title = "Välj en bild att markera" };
@@ -95,7 +115,7 @@ public sealed class HomeForm : Form
     }
     private void CopyPrompt()
     {
-        var text = TextDialog.Ask(this, "Granska prompttext", "Skriv eller klistra in din text. Transkribering och promptförslag kommer i en senare etapp.");
+        var text = TextDialog.Ask(this, "Kopiera prompttext", "Skriv eller klistra in texten. Du kan ändra den innan du kopierar.", "Kopiera");
         if (string.IsNullOrEmpty(text)) return;
         try { ClipboardService.CopyText(text); feedback.Text = "Texten är kopierad. Klistra in med Ctrl+V."; }
         catch (ExternalException) { feedback.Text = "Urklipp är upptaget. Försök kopiera igen."; }
@@ -115,10 +135,5 @@ public sealed class HomeForm : Form
         try { theme.SelectedIndex = (int)choice; }
         finally { syncingTheme = false; }
         Palette.Apply(this, choice);
-    }
-    protected override void Dispose(bool disposing)
-    {
-        base.Dispose(disposing);
-        if (disposing) { headingFont.Dispose(); subtitleFont.Dispose(); }
     }
 }

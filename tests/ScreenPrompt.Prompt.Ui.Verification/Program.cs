@@ -101,9 +101,9 @@ internal static class Program
                 theme.SelectedIndex = (int)selection;
                 Application.DoEvents();
                 var palette = Palette.For(selection);
-                Record($"{selection} theme gives transcript, draft and image list readable foregrounds",
+                Record($"{selection} theme gives transcript, draft and image list readable foregrounds; the read-only original sits on the sunken surface",
                     original.ForeColor == palette.Foreground && draft.ForeColor == palette.Foreground && list.ForeColor == palette.Foreground
-                    && original.BackColor == palette.Surface && draft.BackColor == palette.Surface);
+                    && original.BackColor == palette.Sunken && draft.BackColor == palette.Surface);
                 Record($"{selection} theme persists explicit selection", AppSettings.Load().Theme == selection);
                 form.ClientSize = new(960, 700);
                 using var rendered = new Bitmap(form.Width, form.Height);

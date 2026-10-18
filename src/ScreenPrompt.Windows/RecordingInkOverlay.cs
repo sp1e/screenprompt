@@ -63,7 +63,7 @@ public sealed class RecordingInkOverlay : Form
         if (!drawing || e.Button != MouseButtons.Left || layers.Count >= 48) return;
         if (Tool == AnnotationTool.Text)
         {
-            var text = TextDialog.Ask(this, "Text i inspelningen", "Text att visa:");
+            var text = TextDialog.Ask(this, "Text i inspelningen", "Skriv texten som ska synas i inspelningen.", "Visa text");
             if (!string.IsNullOrWhiteSpace(text)) { document.Add(new(Tool, [e.Location], StrokeColor, StrokeWidth, text)); SaveState(); }
             return;
         }

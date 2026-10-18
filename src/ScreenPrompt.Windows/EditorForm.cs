@@ -10,10 +10,10 @@ public sealed class EditorForm : Form
     protected override bool ShowWithoutActivation => DiagnosticMode;
     private readonly AnnotationDocument document;
     private readonly AnnotationCanvas canvas;
-    private readonly StatusStrip status = new();
-    private readonly ToolStripStatusLabel message = new();
+    private readonly Label message = Ui.Role(new Label { AutoSize = false, Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false, Margin = new(0, 0, 12, 0) }, UiRole.Muted);
     private readonly List<ToolStripButton> toolButtons = [];
-    private readonly ToolStripComboBox themes = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 115, AccessibleName = "Ljust eller mörkt tema" };
+    private readonly ToolStripButton colorButton;
+    private readonly UiComboBox themes = new() { Width = 130, AccessibleName = "Utseende: följ systemet, ljust eller mörkt" };
     private bool syncingTheme;
     private readonly Action<Bitmap>? acceptedImage;
 
@@ -26,43 +26,39 @@ public sealed class EditorForm : Form
         MinimumSize = new(860, 500);
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
-        canvas = new(document) { Dock = DockStyle.Fill };
+        canvas = Ui.Role(new AnnotationCanvas(document) { Dock = DockStyle.Fill }, UiRole.Stage);
         canvas.Initialize();
         canvas.Changed += UpdateStatus;
         Controls.Add(canvas);
 
-        var toolbar = new ToolStrip { Dock = DockStyle.Top, GripStyle = ToolStripGripStyle.Hidden, Padding = new(8), AutoSize = true, CanOverflow = true };
+        var toolbar = new ToolStrip { Dock = DockStyle.Top, GripStyle = ToolStripGripStyle.Hidden, Padding = new(10, 6, 10, 6), AutoSize = true, CanOverflow = true };
         var tools = new (AnnotationTool Tool, string Text)[] { (AnnotationTool.Pen, "1 Penna"), (AnnotationTool.Ellipse, "2 Ringa in"), (AnnotationTool.Rectangle, "3 Ruta"), (AnnotationTool.Arrow, "4 Pil"), (AnnotationTool.Text, "5 Text"), (AnnotationTool.Cover, "6 Täck över") };
         foreach (var (tool, text) in tools)
         {
-            var button = new ToolStripButton(text) { Tag = tool, DisplayStyle = ToolStripItemDisplayStyle.Text, AccessibleName = text };
+            var button = new ToolStripButton(text) { Tag = tool, DisplayStyle = ToolStripItemDisplayStyle.Text, AccessibleName = text, Padding = new(6, 4, 6, 4) };
             button.Click += (_, _) => SelectTool(tool);
             toolButtons.Add(button);
             toolbar.Items.Add(button);
         }
         toolbar.Items.Add(new ToolStripSeparator());
-        toolbar.Items.Add(MakeButton("Färg…", "Välj ritfärg", () =>
+        colorButton = MakeButton("Färg…", "Välj ritfärg", () =>
         {
             using var dialog = new ColorDialog { Color = canvas.StrokeColor, FullOpen = true };
-            if (dialog.ShowDialog(this) == DialogResult.OK) canvas.StrokeColor = dialog.Color;
-        }));
-        var widths = new ToolStripComboBox { DropDownStyle = ComboBoxStyle.DropDownList, AutoSize = false, Width = 72, AccessibleName = "Linjebredd i pixlar" };
-        // Inherit the toolbar font instead of allocating a deferred native HFONT per editor.
-        widths.ComboBox.ResetFont();
+            if (dialog.ShowDialog(this) == DialogResult.OK) { canvas.StrokeColor = dialog.Color; UpdateSwatch(); }
+        });
+        colorButton.DisplayStyle = ToolStripItemDisplayStyle.ImageAndText;
+        UpdateSwatch();
+        toolbar.Items.Add(colorButton);
+        var widths = new UiComboBox { Width = 72, AccessibleName = "Linjebredd i pixlar" };
         widths.Items.AddRange(["2 px", "4 px", "8 px", "12 px"]);
         widths.SelectedIndex = 1;
         widths.SelectedIndexChanged += (_, _) => canvas.StrokeWidth = new[] { 2, 4, 8, 12 }[widths.SelectedIndex];
-        toolbar.Items.Add(widths);
+        toolbar.Items.Add(new ToolStripControlHost(widths) { Margin = new(4, 3, 4, 3) });
+        toolbar.Items.Add(new ToolStripSeparator());
         toolbar.Items.Add(MakeButton("Ångra", "Ångra (Ctrl+Z)", Undo));
         toolbar.Items.Add(MakeButton("Gör om", "Gör om (Ctrl+Y)", Redo));
 
-        var actions = new ToolStrip { Dock = DockStyle.Top, GripStyle = ToolStripGripStyle.Hidden, Padding = new(8), CanOverflow = true };
-        actions.Items.Add(MakeButton("Kopiera bild  Ctrl+C", "Kopiera den färdiga bilden", CopyImage));
-        actions.Items.Add(MakeButton("Kopiera som PNG-fil", "Kopiera PNG-fil för mottagare som använder filurklipp", CopyFile));
-        actions.Items.Add(MakeButton("Spara PNG…", "Spara en bildfil (Ctrl+S)", SaveImage));
-        actions.Items.Add(new ToolStripSeparator());
-        themes.ComboBox.ResetFont();
-        themes.Items.AddRange(["Systemtema", "Ljust tema", "Mörkt tema"]);
+        themes.Items.AddRange(["Följ systemet", "Ljust", "Mörkt"]);
         themes.SelectedIndex = (int)AppSettings.Load().Theme;
         themes.SelectedIndexChanged += (_, _) =>
         {
@@ -70,11 +66,23 @@ public sealed class EditorForm : Form
             try { new AppSettings { Theme = (ThemeChoice)themes.SelectedIndex }.Save(); Palette.Apply(this, (ThemeChoice)themes.SelectedIndex); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { ShowError("Temavalet kunde inte sparas."); }
         };
-        actions.Items.Add(themes);
-        status.Items.Add(message);
-        Controls.Add(status);
+        toolbar.Items.Add(new ToolStripControlHost(themes) { Alignment = ToolStripItemAlignment.Right, Margin = new(4, 3, 0, 3) });
+
+        var footer = Ui.Role(new TableLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, ColumnCount = 2, Padding = new(16, 10, 12, 10) }, UiRole.Surface);
+        footer.ColumnStyles.Add(new(SizeType.Percent, 100));
+        footer.ColumnStyles.Add(new(SizeType.AutoSize));
+        footer.Controls.Add(message, 0, 0);
+        var actions = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
+        var save = Ui.Button("Spara PNG…", SaveImage, ButtonRole.Quiet);
+        save.AccessibleDescription = "Spara en bildfil, Ctrl+S";
+        var copyFile = Ui.Button("Kopiera som PNG-fil", CopyFile);
+        copyFile.AccessibleDescription = "För mottagare som tar emot filer i stället för bilder";
+        var copy = Ui.Button("Kopiera bild", CopyImage, ButtonRole.Primary, "Ctrl+C");
+        copy.Margin = Padding.Empty;
+        actions.Controls.AddRange([save, copyFile, copy]);
+        footer.Controls.Add(actions, 1, 0);
+        Controls.Add(footer);
         Controls.Add(toolbar);
-        Controls.Add(actions);
         SelectTool(AnnotationTool.Pen);
         UpdateStatus();
         Palette.Apply(this, AppSettings.Load().Theme);
@@ -92,7 +100,21 @@ public sealed class EditorForm : Form
         foreach (var button in toolButtons) button.Checked = (AnnotationTool)button.Tag! == tool;
         canvas.Focus();
     }
-    private void UpdateStatus() => message.Text = $"{document.Source.Width} × {document.Source.Height} px  ·  {document.Count} markeringar  ·  Ctrl+C kopierar  ·  Esc stänger";
+    private void UpdateStatus() => message.Text = $"{document.Source.Width} × {document.Source.Height} px · {document.Count} {(document.Count == 1 ? "markering" : "markeringar")} · Esc stänger";
+    private void UpdateSwatch()
+    {
+        var previous = colorButton.Image;
+        var swatch = new Bitmap(14, 14);
+        using (var g = Graphics.FromImage(swatch))
+        using (var fill = new SolidBrush(canvas.StrokeColor))
+        using (var edge = new Pen(Color.FromArgb(110, 0, 0, 0)))
+        {
+            g.FillRectangle(fill, 0, 0, 13, 13);
+            g.DrawRectangle(edge, 0, 0, 13, 13);
+        }
+        colorButton.Image = swatch;
+        previous?.Dispose();
+    }
     private void Undo() { document.Undo(); canvas.Invalidate(); UpdateStatus(); }
     private void Redo() { document.Redo(); canvas.Invalidate(); UpdateStatus(); }
     private void ShowError(string text) => MessageBox.Show(this, text, "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -137,7 +159,7 @@ public sealed class EditorForm : Form
     }
     protected override void Dispose(bool disposing)
     {
-        if (disposing) document.Dispose();
+        if (disposing) { document.Dispose(); colorButton.Image?.Dispose(); }
         base.Dispose(disposing);
     }
 }

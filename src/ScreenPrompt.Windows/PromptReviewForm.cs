@@ -21,10 +21,15 @@ public sealed class PromptReviewForm : Form
     private readonly ComboBox provider = Choice("provider", "Transkriberingstjänst", ["Lokalt på datorn", "Extern tjänst"]);
     private readonly ComboBox theme = Choice("theme", "Ljust eller mörkt tema", ["Systemtema", "Ljust tema", "Mörkt tema"]);
     private readonly CheckBox consent = new ReadableDisabledCheckBox() { Name = "externalConsent", Text = "Jag godkänner att valda ljudkällor skickas till min konfigurerade tjänst för detta jobb.", AutoSize = true, MaximumSize = new(1000, 0), Enabled = false };
-    private readonly Label sources = new() { Name = "audioSources", AutoSize = true, Dock = DockStyle.Fill, MaximumSize = new(1100, 0), Padding = new(0, 4, 0, 4) };
-    private readonly Label modelStatus = new() { Name = "modelStatus", AutoSize = true, Padding = new(4, 6, 4, 0) };
-    private readonly Label status = new() { Name = "jobStatus", AutoSize = true, Dock = DockStyle.Fill, Padding = new(4), AccessibleName = "Jobbstatus" };
-    private readonly Button cancel = new() { Name = "cancelTranscription", Text = "Avbryt jobb", AutoSize = true, Enabled = false };
+    private readonly Label sources = Ui.Role(new Label { Name = "audioSources", AutoSize = true, MaximumSize = new(1100, 0), Margin = new(0, 2, 0, 6), UseMnemonic = false }, UiRole.Muted);
+    private readonly Label modelStatus = Ui.Role(new Label { Name = "modelStatus", AutoSize = true, Margin = new(6, 10, 0, 0) }, UiRole.Muted);
+    private readonly Label status = new() { Name = "jobStatus", AutoSize = true, Margin = new(0, 0, 0, 2), UseMnemonic = false, AccessibleName = "Jobbstatus" };
+    private readonly UiButton cancel = new() { Name = "cancelTranscription", Text = "Avbryt jobb", AccessibleName = "Avbryt jobb", Role = ButtonRole.Quiet, Enabled = false, Visible = false };
+    private readonly UiButton installModel;
+    private readonly UiButton configureExternal;
+    private readonly FlowLayoutPanel toolbar = new() { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Margin = new(0, 0, 0, 4) };
+    // Label and theme list wrap together on a narrow window.
+    private readonly FlowLayoutPanel appearance = new() { AutoSize = true, WrapContents = false, Margin = new(12, 0, 0, 0) };
     private readonly List<Control> jobControls = [];
     private CancellationTokenSource? operationCancellation;
     private Task operationTask = Task.CompletedTask;
@@ -54,79 +59,103 @@ public sealed class PromptReviewForm : Form
         MinimumSize = new(960, 700);
         StartPosition = FormStartPosition.CenterParent;
 
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new(10) };
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new(16, 12, 16, 8) };
         root.ColumnStyles.Add(new(SizeType.Percent, 100));
         root.RowStyles.Add(new(SizeType.AutoSize));
         root.RowStyles.Add(new(SizeType.AutoSize));
         root.RowStyles.Add(new(SizeType.Percent, 100));
-        root.RowStyles.Add(new(SizeType.AutoSize));
-        root.RowStyles.Add(new(SizeType.AutoSize));
-        var toolbar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true };
-        toolbar.Controls.Add(ActionButton("transcribe", "Transkribera", StartTranscriptionAsync, true));
-        toolbar.Controls.Add(ActionButton("installModel", "Installera lokal modell…", InstallModelAsync, true));
-        toolbar.Controls.Add(cancel);
+
+        // Transcription settings on the left, appearance on the right. A narrow window wraps the row.
+        toolbar.Controls.Add(FieldLabel("Språk", 0));
         toolbar.Controls.Add(language);
+        toolbar.Controls.Add(FieldLabel("Tjänst", 10));
         toolbar.Controls.Add(provider);
-        toolbar.Controls.Add(ActionButton("configureExternal", "Konfigurera extern tjänst…", () =>
+        var transcribeButton = ActionButton("transcribe", "Transkribera", StartTranscriptionAsync, true);
+        transcribeButton.Margin = new(14, 0, 6, 6);
+        toolbar.Controls.Add(transcribeButton);
+        configureExternal = ActionButton("configureExternal", "Konfigurera extern tjänst…", () =>
         {
             if (TranscriptionServices.ConfigureExternal(this)) SetStatus("Extern tjänst konfigurerad. Godkänn ljudöverföring före varje jobb.");
             return Task.CompletedTask;
-        }, true));
-        toolbar.Controls.Add(theme);
+        }, true);
+        toolbar.Controls.Add(configureExternal);
+        installModel = ActionButton("installModel", "Installera lokal modell…", InstallModelAsync, true);
+        toolbar.Controls.Add(installModel);
+        toolbar.Controls.Add(cancel);
         toolbar.Controls.Add(modelStatus);
+        appearance.Controls.Add(FieldLabel("Utseende", 0));
+        theme.Margin = new(0, 6, 0, 6);
+        appearance.Controls.Add(theme);
+        toolbar.Controls.Add(appearance);
+        toolbar.SizeChanged += (_, _) => AlignAppearance();
+        Shown += (_, _) => AlignAppearance();
         root.Controls.Add(toolbar, 0, 0);
 
-        var information = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1 };
+        var information = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, Margin = new(0, 2, 0, 6) };
         information.Controls.Add(sources);
         information.Controls.Add(consent);
         root.Controls.Add(information, 0, 1);
 
-        var split = new SplitContainer { Dock = DockStyle.Fill, Size = new(1140, 560), SplitterDistance = 790, Panel1MinSize = 430, Panel2MinSize = 270, FixedPanel = FixedPanel.Panel2, SplitterWidth = 8 };
-        var text = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5 };
+        var split = new SplitContainer { Dock = DockStyle.Fill, Size = new(1140, 560), SplitterDistance = 790, Panel1MinSize = 430, Panel2MinSize = 270, FixedPanel = FixedPanel.Panel2, SplitterWidth = 16, Margin = Padding.Empty };
+        var text = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Margin = Padding.Empty };
         text.RowStyles.Add(new(SizeType.AutoSize));
         text.RowStyles.Add(new(SizeType.Percent, 45));
         text.RowStyles.Add(new(SizeType.AutoSize));
         text.RowStyles.Add(new(SizeType.Percent, 55));
         text.RowStyles.Add(new(SizeType.AutoSize));
-        text.Controls.Add(Heading("Originaltranskript · bevaras när du ändrar prompten"), 0, 0);
-        text.Controls.Add(original, 0, 1);
-        text.Controls.Add(Heading("Promptförslag · granska och ändra före kopiering"), 0, 2);
-        text.Controls.Add(draft, 0, 3);
-        text.Controls.Add(ActionButton("regenerateDraft", "Skapa nytt promptförslag från originalet…", RegenerateDraftAsync, true), 0, 4);
+        text.Controls.Add(Header("Originaltranskript", "Skrivskyddat. Ändringar i prompten påverkar inte originalet."), 0, 0);
+        text.Controls.Add(Ui.Framed(original, 8, UiRole.Sunken), 0, 1);
+        text.Controls.Add(Header("Prompt", "Granska och ändra texten före kopiering."), 0, 2);
+        text.Controls.Add(Ui.Framed(draft, 8), 0, 3);
+        var regenerate = ActionButton("regenerateDraft", "Skapa nytt förslag från originalet…", RegenerateDraftAsync, true, compact: true);
+        regenerate.Margin = new(0, 2, 0, 0);
+        text.Controls.Add(regenerate, 0, 4);
         split.Panel1.Controls.Add(text);
-        var pictures = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new(4, 0, 0, 0) };
+        var pictures = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Margin = Padding.Empty };
         pictures.RowStyles.Add(new(SizeType.AutoSize));
-        pictures.RowStyles.Add(new(SizeType.Absolute, 160));
+        pictures.RowStyles.Add(new(SizeType.Percent, 52));
         pictures.RowStyles.Add(new(SizeType.AutoSize));
-        pictures.RowStyles.Add(new(SizeType.Percent, 100));
+        pictures.RowStyles.Add(new(SizeType.Percent, 48));
         pictures.RowStyles.Add(new(SizeType.AutoSize));
-        pictures.Controls.Add(Heading("Välj markerade bilder att bifoga"), 0, 0);
-        pictures.Controls.Add(images, 0, 1);
-        var imageActions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
-        imageActions.Controls.Add(ActionButton("imageUp", "Flytta upp", () => { MoveImage(-1); return Task.CompletedTask; }, true));
-        imageActions.Controls.Add(ActionButton("imageDown", "Flytta ned", () => { MoveImage(1); return Task.CompletedTask; }, true));
+        pictures.Controls.Add(Header("Bilder", "Ikryssade bilder följer med, i den här ordningen."), 0, 0);
+        pictures.Controls.Add(Ui.Framed(images, 2), 0, 1);
+        var imageActions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false, Margin = new(0, 0, 0, 4) };
+        imageActions.Controls.Add(ActionButton("imageUp", "Flytta upp", () => { MoveImage(-1); return Task.CompletedTask; }, true, compact: true));
+        imageActions.Controls.Add(ActionButton("imageDown", "Flytta ned", () => { MoveImage(1); return Task.CompletedTask; }, true, compact: true));
         pictures.Controls.Add(imageActions, 0, 2);
-        pictures.Controls.Add(preview, 0, 3);
-        pictures.Controls.Add(new Label { AutoSize = true, Dock = DockStyle.Fill, MaximumSize = new(320, 0), Text = "Endast ikryssade, färdigmarkerade bilder följer med. Videon kopieras separat i videogranskningen." }, 0, 4);
+        pictures.Controls.Add(Ui.Framed(Ui.Role(preview, UiRole.Stage), 0, UiRole.Stage), 0, 3);
+        pictures.Controls.Add(Ui.Text("Bara färdigmarkerade bilder visas här. Videon kopierar du i videogranskningen.", UiRole.Muted, 320, new(0, 2, 0, 0)), 0, 4);
         split.Panel2.Controls.Add(pictures);
         root.Controls.Add(split, 0, 2);
-        var copy = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Padding = new(0, 6, 0, 0) };
-        copy.Controls.Add(ActionButton("copyText", "Kopiera text", () => CopyAsync(true, false)));
-        copy.Controls.Add(ActionButton("copyImages", "Kopiera bilder", () => CopyAsync(false, true)));
-        copy.Controls.Add(ActionButton("copyCombined", "Kopiera prompt och bilder", () => CopyAsync(true, true)));
-        copy.Controls.Add(new Label { AutoSize = true, Padding = new(4, 6, 0, 0), Text = "Du klistrar in och skickar själv i Claude eller Codex." });
-        root.Controls.Add(copy, 0, 3);
-        root.Controls.Add(status, 0, 4);
         Controls.Add(root);
+
+        // Status and delivery stay visible at the bottom, like the other review windows.
+        var footer = Ui.Role(new TableLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, ColumnCount = 2, Padding = new(16, 10, 12, 10) }, UiRole.Surface);
+        footer.ColumnStyles.Add(new(SizeType.Percent, 100));
+        footer.ColumnStyles.Add(new(SizeType.AutoSize));
+        var notes = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new(0, 2, 12, 0) };
+        notes.Controls.Add(status);
+        notes.Controls.Add(Ui.Text("Du klistrar in och skickar själv i Claude eller Codex.", UiRole.Muted, margin: Padding.Empty));
+        footer.Controls.Add(notes, 0, 0);
+        var copy = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
+        copy.Controls.Add(ActionButton("copyText", "Kopiera text", () => CopyAsync(true, false), role: ButtonRole.Quiet));
+        copy.Controls.Add(ActionButton("copyImages", "Kopiera bilder", () => CopyAsync(false, true)));
+        var copyCombined = ActionButton("copyCombined", "Kopiera prompt och bilder", () => CopyAsync(true, true), role: ButtonRole.Primary);
+        copyCombined.Margin = Padding.Empty;
+        copy.Controls.Add(copyCombined);
+        footer.Controls.Add(copy, 1, 0);
+        Controls.Add(footer);
         root.SizeChanged += (_, _) =>
         {
             var available = Math.Max(200, root.ClientSize.Width - root.Padding.Horizontal - 8);
             sources.MaximumSize = new(available, 0);
             consent.MaximumSize = new(available, 0);
-            status.MaximumSize = new(available, 0);
         };
+        footer.SizeChanged += (_, _) =>
+            status.MaximumSize = new(Math.Max(200, footer.ClientSize.Width - footer.Padding.Horizontal - copy.Width - 24), 0);
 
         jobControls.AddRange([language, provider, consent]);
+        cancel.Margin = new(6, 0, 6, 6);
         cancel.Click += (_, _) => operationCancellation?.Cancel();
         draft.TextChanged += (_, _) => { if (!syncing && !closing) { Project.Prompt.Draft = draft.Text; NotifyChanged(); } };
         language.SelectedIndexChanged += (_, _) =>
@@ -137,6 +166,7 @@ public sealed class PromptReviewForm : Form
         {
             consent.Checked = false;
             consent.Enabled = !busy && provider.SelectedIndex == 1;
+            ShowProviderControls();
             if (!syncing && provider.SelectedIndex >= 0) { Project.Prompt.Provider = provider.SelectedIndex == 1 ? "external" : "local"; NotifyChanged(); }
         };
         theme.SelectedIndexChanged += (_, _) =>
@@ -160,8 +190,9 @@ public sealed class PromptReviewForm : Form
         theme.SelectedIndex = (int)AppSettings.Load().Theme;
         syncing = false;
         RefreshImages();
-        Palette.Apply(this, (ThemeChoice)theme.SelectedIndex);
+        ShowProviderControls();
         RefreshModelStatus();
+        Palette.Apply(this, (ThemeChoice)theme.SelectedIndex);
         SetStatus("Granska originalet, ändra prompten och välj bilder. Inget skickas automatiskt.");
     }
 
@@ -174,14 +205,22 @@ public sealed class PromptReviewForm : Form
     };
     private static ComboBox Choice(string name, string accessibleName, string[] items)
     {
-        var choice = new ComboBox { Name = name, AccessibleName = accessibleName, DropDownStyle = ComboBoxStyle.DropDownList, Width = 155 };
+        var choice = new UiComboBox { Name = name, AccessibleName = accessibleName, DropDownStyle = ComboBoxStyle.DropDownList, Width = 155 };
         choice.Items.AddRange(items.Cast<object>().ToArray());
         return choice;
     }
-    private static Label Heading(string value) => new() { Text = value, AutoSize = true, Padding = new(0, 6, 0, 4), Dock = DockStyle.Fill };
-    private Button ActionButton(string name, string label, Func<Task> action, bool disabledDuringJob = false)
+    // Section heading with a short muted explanation on the same line when it fits.
+    private static FlowLayoutPanel Header(string title, string note)
     {
-        var button = new Button { Name = name, Text = label, AutoSize = true, AccessibleName = label };
+        var header = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Margin = new(0, 6, 0, 2) };
+        header.Controls.Add(Ui.Text(title, UiRole.Heading, margin: new(0, 0, 10, 4)));
+        header.Controls.Add(Ui.Text(note, UiRole.Muted, margin: new(0, 3, 0, 4)));
+        return header;
+    }
+    private static Label FieldLabel(string text, int left) => Ui.Text(text, UiRole.Muted, margin: new(left, 9, 6, 0));
+    private UiButton ActionButton(string name, string label, Func<Task> action, bool disabledDuringJob = false, ButtonRole role = ButtonRole.Secondary, bool compact = false)
+    {
+        var button = new UiButton { Name = name, Text = label, AccessibleName = label, Role = role, Compact = compact };
         button.Click += async (_, _) =>
         {
             try { await action(); }
@@ -351,7 +390,27 @@ public sealed class PromptReviewForm : Form
         foreach (var control in jobControls) control.Enabled = !value;
         consent.Enabled = !value && provider.SelectedIndex == 1;
         images.Enabled = !value;
-        cancel.Enabled = value;
+        cancel.Enabled = cancel.Visible = value;
+        AlignAppearance();
+    }
+    private void AlignAppearance()
+    {
+        var used = toolbar.Controls.Cast<Control>().Where(c => c.Visible).Sum(c => c.Width + c.Margin.Horizontal) - appearance.Margin.Left;
+        var spare = toolbar.ClientSize.Width - toolbar.Padding.Horizontal - used - 2;
+        if (spare < 12) spare = 0; // Wraps to its own line; start it at the left edge.
+        if (appearance.Margin.Left != spare) appearance.Margin = appearance.Margin with { Left = spare };
+    }
+    // External settings and consent only matter once the external service is chosen.
+    private void ShowProviderControls()
+    {
+        var external = provider.SelectedIndex == 1;
+        configureExternal.Visible = external;
+        consent.Visible = external;
+        var missing = !external && !TranscriptionServices.Runtime.IsInstalled;
+        installModel.Visible = missing;
+        // The install button already says the model is missing.
+        modelStatus.Visible = !external && !missing;
+        AlignAppearance();
     }
 
     private Task RegenerateDraftAsync()
@@ -377,7 +436,11 @@ public sealed class PromptReviewForm : Form
         SetStatus($"Kopierat: {(includeText && !string.IsNullOrWhiteSpace(text) ? "prompttext" : "ingen text")} och {paths.Count} bilder. Klistra in och kontrollera i mottagarappen.");
         return Task.CompletedTask;
     }
-    private void RefreshModelStatus() => modelStatus.Text = TranscriptionServices.Runtime.IsInstalled ? "Lokal modell finns" : "Lokal modell saknas";
+    private void RefreshModelStatus()
+    {
+        modelStatus.Text = TranscriptionServices.Runtime.IsInstalled ? "Lokal modell installerad" : "Lokal modell saknas";
+        ShowProviderControls();
+    }
     private void SetStatus(string value) { if (!disposed && !IsDisposed) status.Text = value; }
     private void NotifyChanged() => Changed?.Invoke(this, EventArgs.Empty);
 

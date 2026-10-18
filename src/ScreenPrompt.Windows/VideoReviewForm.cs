@@ -19,8 +19,8 @@ public sealed class VideoReviewForm : Form
     private Task previewTask = Task.CompletedTask;
     private Task operationTask = Task.CompletedTask;
     private readonly System.Windows.Forms.Timer seekDelay = new() { Interval = 220 };
-    private readonly PreviewCanvas preview = new() { Dock = DockStyle.Fill, AccessibleName = "Videobild. Dra för att välja ett område att täcka över." };
-    private readonly TrackBar seek = new() { Dock = DockStyle.Fill, Minimum = 0, Maximum = 100000, TickStyle = TickStyle.None, AccessibleName = "Sök i originalvideon" };
+    private readonly PreviewCanvas preview = Ui.Role(new PreviewCanvas { Dock = DockStyle.Fill, AccessibleName = "Videobild. Dra för att välja ett område att täcka över." }, UiRole.Stage);
+    private readonly UiSlider seek = new() { Dock = DockStyle.Fill, Maximum = 100000, AccessibleName = "Sök i originalvideon" };
     private readonly NumericUpDown current = TimeControl("Bildrutans tid i originalvideon");
     private readonly NumericUpDown trimStart = TimeControl("Behåll från, sekunder i originalvideon");
     private readonly NumericUpDown trimEnd = TimeControl("Behåll till, sekunder i originalvideon");
@@ -30,19 +30,19 @@ public sealed class VideoReviewForm : Form
     private readonly NumericUpDown coverY = CoordinateControl("Övertäckning Y");
     private readonly NumericUpDown coverWidth = CoordinateControl("Övertäckning bredd");
     private readonly NumericUpDown coverHeight = CoordinateControl("Övertäckning höjd");
-    private readonly ListBox cuts = new() { Height = 88, Dock = DockStyle.Top, AccessibleName = "Borttagna mittavsnitt" };
-    private readonly ListBox covers = new() { Height = 88, Dock = DockStyle.Top, AccessibleName = "Tidsatta övertäckningar" };
-    private readonly ListBox bookmarks = new() { Height = 80, Dock = DockStyle.Top, AccessibleName = "Manuellt markerade bilder under inspelningen" };
+    private readonly ListBox cuts = new() { Height = 76, IntegralHeight = false, AccessibleName = "Borttagna mittavsnitt" };
+    private readonly ListBox covers = new() { Height = 76, IntegralHeight = false, AccessibleName = "Tidsatta övertäckningar" };
+    private readonly ListBox bookmarks = new() { Height = 76, IntegralHeight = false, AccessibleName = "Manuellt markerade bilder under inspelningen" };
     private readonly CheckBox microphone = new() { Text = "Mikrofon i videoexporten", AutoSize = true };
     private readonly CheckBox systemAudio = new() { Text = "Datorljud i videoexporten", AutoSize = true };
     private readonly CheckBox transcribeMicrophone = new() { Text = "Mikrofon till transkribering", AutoSize = true };
     private readonly CheckBox transcribeSystem = new() { Text = "Datorljud till transkribering", AutoSize = true };
-    private readonly ComboBox themes = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 125, AccessibleName = "Ljust eller mörkt tema" };
-    private readonly Label timing = new() { AutoSize = true, Padding = new(8, 6, 8, 2) };
-    private readonly Label rectangleStatus = new() { AutoSize = true, MaximumSize = new(340, 0), Text = "Dra i videobilden eller ange rektangelns pixlar." };
-    private readonly ToolStripStatusLabel message = new() { Spring = true, TextAlign = ContentAlignment.MiddleLeft };
+    private readonly ComboBox themes = new UiComboBox { Width = 140, AccessibleName = "Utseende: följ systemet, ljust eller mörkt", Margin = new(0, 6, 0, 0) };
+    private readonly Label timing = Ui.Text("", UiRole.Muted, margin: new(4, 2, 0, 0));
+    private readonly Label rectangleStatus = Ui.Text("Dra i videobilden eller ange rektangelns pixlar.", UiRole.Muted, 320);
+    private readonly Label message = Ui.Role(new Label { AutoSize = false, Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false, AccessibleName = "Status" }, UiRole.Muted);
     private readonly List<Control> actions = [];
-    private readonly Button cancelOperation = new() { Text = "Avbryt jobb", AutoSize = true, Enabled = false };
+    private readonly UiButton cancelOperation = new() { Text = "Avbryt jobb", Role = ButtonRole.Quiet, Enabled = false, Visible = false, AccessibleName = "Avbryt jobb" };
     private readonly Stack<string> undo = [];
     private readonly Stack<string> redo = [];
     private readonly List<FrameEditorSession> frameEditors = [];
@@ -75,23 +75,35 @@ public sealed class VideoReviewForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
 
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new(8) };
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new(12, 10, 12, 0) };
         root.RowStyles.Add(new(SizeType.AutoSize));
         root.RowStyles.Add(new(SizeType.Percent, 100));
         root.RowStyles.Add(new(SizeType.AutoSize));
         root.RowStyles.Add(new(SizeType.AutoSize));
-        var toolbar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Padding = new(0, 0, 0, 8) };
-        toolbar.Controls.Add(ActionButton("Kopiera video  Ctrl+C", () => StartOperationAsync("Renderar video för urklipp…", CopyVideoAsync)));
-        toolbar.Controls.Add(ActionButton("Spara video…", SaveVideoAsync));
-        toolbar.Controls.Add(ActionButton("Spela upp redigerad video", () => StartOperationAsync("Förbereder uppspelning…", PlayVideoAsync)));
-        toolbar.Controls.Add(ActionButton("Bildruta till bildeditor", () => StartOperationAsync("Hämtar markerad bildruta…", OpenFrameAsync)));
-        toolbar.Controls.Add(ActionButton("Spara projekt…", SaveProjectAsync));
-        toolbar.Controls.Add(ActionButton("Transkript och prompt…", () => { OpenPrompt(); return Task.CompletedTask; }));
-        toolbar.Controls.Add(ActionButton("Ångra", () => { Undo(); return Task.CompletedTask; }));
-        toolbar.Controls.Add(ActionButton("Gör om", () => { Redo(); return Task.CompletedTask; }));
+        // Edit tools on the left, delivery on the right. A narrow window wraps the row instead of hiding buttons.
+        var toolbar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Margin = new(0, 0, 0, 8) };
+        var editTools = toolbar;
+        editTools.Controls.Add(ActionButton("Ångra", () => { Undo(); return Task.CompletedTask; }, ButtonRole.Quiet, "Ångra, Ctrl+Z"));
+        editTools.Controls.Add(ActionButton("Gör om", () => { Redo(); return Task.CompletedTask; }, ButtonRole.Quiet, "Gör om, Ctrl+Y"));
+        editTools.Controls.Add(ActionButton("Bildruta till bildeditor", () => StartOperationAsync("Hämtar markerad bildruta…", OpenFrameAsync)));
+        var delivery = toolbar;
+        var firstDelivery = ActionButton("Transkript och prompt…", () => { OpenPrompt(); return Task.CompletedTask; });
+        delivery.Controls.Add(firstDelivery);
+        delivery.Controls.Add(ActionButton("Spela upp", () => StartOperationAsync("Förbereder uppspelning…", PlayVideoAsync), description: "Öppnar den redigerade videon i din videospelare"));
+        delivery.Controls.Add(ActionButton("Spara projekt…", SaveProjectAsync, description: "Sparar originalmaterial och redigeringar, Ctrl+S"));
+        delivery.Controls.Add(ActionButton("Spara video…", SaveVideoAsync));
+        var copy = ActionButton("Kopiera video", () => StartOperationAsync("Renderar video för urklipp…", CopyVideoAsync), ButtonRole.Primary);
+        copy.Hint = "Ctrl+C"; copy.AccessibleDescription = "Kortkommando Ctrl+C"; copy.Margin = new(0, 0, 0, 6);
+        delivery.Controls.Add(copy);
+        void AlignDelivery()
+        {
+            var used = toolbar.Controls.Cast<Control>().Sum(c => c.Width + c.Margin.Horizontal) - firstDelivery.Margin.Left;
+            var spare = Math.Max(0, toolbar.ClientSize.Width - toolbar.Padding.Horizontal - used - 2);
+            if (firstDelivery.Margin.Left != spare) firstDelivery.Margin = firstDelivery.Margin with { Left = spare };
+        }
+        toolbar.SizeChanged += (_, _) => AlignDelivery();
         cancelOperation.Click += (_, _) => operationCancellation?.Cancel();
-        toolbar.Controls.Add(cancelOperation);
-        themes.Items.AddRange(["Systemtema", "Ljust tema", "Mörkt tema"]);
+        themes.Items.AddRange(["Följ systemet", "Ljust", "Mörkt"]);
         themes.SelectedIndex = (int)AppSettings.Load().Theme;
         themes.SelectedIndexChanged += (_, _) =>
         {
@@ -99,52 +111,51 @@ public sealed class VideoReviewForm : Form
             try { new AppSettings { Theme = (ThemeChoice)themes.SelectedIndex }.Save(); ApplyTheme(); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { ShowError("Temavalet kunde inte sparas."); }
         };
-        toolbar.Controls.Add(themes);
         root.Controls.Add(toolbar, 0, 0);
 
-        var split = new SplitContainer { Size = new(1240, 640), Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel2, Panel1MinSize = 420, Panel2MinSize = 360, SplitterWidth = 8 };
-        split.SplitterDistance = 840;
+        var split = new SplitContainer { Size = new(1240, 640), Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel2, Panel1MinSize = 420, Panel2MinSize = 360, SplitterWidth = 10 };
+        split.SplitterDistance = 836;
         var imagePanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
         imagePanel.RowStyles.Add(new(SizeType.Percent, 100));
         imagePanel.RowStyles.Add(new(SizeType.AutoSize));
         imagePanel.Controls.Add(preview, 0, 0);
-        var previewHelp = new Label { Text = "Stillbild med dina redigeringar. Alla tider till höger gäller originalvideon.\nUppspelning öppnar den redigerade filen i din videospelare.", AutoSize = true, Dock = DockStyle.Fill, Padding = new(6) };
+        var previewHelp = Ui.Text("Stillbild med dina redigeringar. Alla tider till höger gäller originalvideon. Spela upp öppnar den redigerade filen i din videospelare.", UiRole.Muted, 820, new(2, 8, 0, 0));
         imagePanel.Controls.Add(previewHelp, 0, 1);
         split.Panel1.Controls.Add(imagePanel);
-        editPanel = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new(8) };
+        editPanel = Ui.Role(new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new(16, 12, 4, 12) }, UiRole.Surface);
         var options = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Padding = new(0, 0, 12, 8) };
         options.ColumnStyles.Add(new(SizeType.Percent, 100));
-        void Add(Control control) { control.Margin = new(0, 3, 0, 3); options.Controls.Add(control); }
-        Add(Heading("Trimma början och slutet"));
-        Add(TimeRow("Behåll från", trimStart, "till", trimEnd));
-        Add(Heading("Markerat tidsintervall"));
-        Add(TimeRow("Från", rangeStart, "till", rangeEnd));
-        Add(InlineButton("Sätt från till bildrutans tid", () => rangeStart.Value = current.Value));
-        Add(InlineButton("Sätt till till bildrutans tid", () => rangeEnd.Value = current.Value));
+        void Add(Control control, int top = 3) { control.Margin = new(0, top, 0, 3); options.Controls.Add(control); }
+        Add(Heading("Trimma början och slutet"), 0);
+        Add(FieldGrid(("Behåll från", trimStart, null), ("Behåll till", trimEnd, null)));
+        Add(Heading("Markerat tidsintervall"), 16);
+        Add(FieldGrid(("Från", rangeStart, NowButton("Sätt från till bildrutans tid", () => rangeStart.Value = current.Value)),
+            ("Till", rangeEnd, NowButton("Sätt till till bildrutans tid", () => rangeEnd.Value = current.Value))));
+        Add(Ui.Text("Nu hämtar tiden från den aktuella bildrutan.", UiRole.Muted, 320));
         Add(InlineButton("Ta bort markerat mittavsnitt", AddCut));
-        Add(cuts);
+        Add(ListFrame(cuts));
         Add(InlineButton("Återställ valt mittavsnitt", RemoveCut));
-        Add(Heading("Täck över under markerat intervall"));
+        Add(Heading("Täck över under markerat intervall"), 16);
         Add(rectangleStatus);
         Add(CoordinateRow("X", coverX, "Y", coverY));
         Add(CoordinateRow("Bredd", coverWidth, "Höjd", coverHeight));
         Add(InlineButton("Lägg till svart övertäckning", AddCover));
-        Add(covers);
+        Add(ListFrame(covers));
         Add(InlineButton("Ta bort vald övertäckning", RemoveCover));
-        Add(Heading("Ljud"));
+        Add(Heading("Ljud"), 16);
         Add(microphone); Add(systemAudio);
-        Add(new Label { AutoSize = true, MaximumSize = new(335, 0), Text = "Separata ljudval kräver inspelade källfiler. Grundmixen följer inspelningens ljudreglage." });
+        Add(Ui.Text("Separata ljudval kräver inspelade källfiler. Grundmixen följer inspelningens ljudreglage.", UiRole.Muted, 320));
         Add(transcribeMicrophone); Add(transcribeSystem);
-        Add(new Label { AutoSize = true, MaximumSize = new(335, 0), Text = "Öppna Transkript och prompt för lokal transkribering av valda källor och klipp. Ett befintligt transkript uppdateras först när du kör ett nytt jobb." });
-        Add(Heading("Bilder markerade under inspelningen"));
-        Add(bookmarks);
+        Add(Ui.Text("Transkript och prompt transkriberar valda källor och klipp lokalt. Ett befintligt transkript ändras först när du kör ett nytt jobb.", UiRole.Muted, 320));
+        Add(Heading("Bilder markerade under inspelningen"), 16);
+        Add(ListFrame(bookmarks));
         Add(InlineButton("Öppna markerad bild i bildeditorn", () =>
         {
             if (bookmarks.SelectedIndex >= 0 && bookmarks.SelectedIndex < this.project.Bookmarks.Count)
                 SetPosition(this.project.Bookmarks[bookmarks.SelectedIndex]);
             _ = StartOperationAsync("Hämtar markerad bildruta…", OpenFrameAsync);
         }));
-        Add(new Label { AutoSize = true, MaximumSize = new(335, 0), Text = "Sparade projekt innehåller originalvideo och källjud för fortsatt redigering. Kopierad/exporterad video innehåller dina färdiga redigeringar." });
+        Add(Ui.Text("Ett sparat projekt innehåller originalvideo och källjud för fortsatt redigering. Kopierad eller sparad video innehåller dina färdiga redigeringar.", UiRole.Muted, 320), 16);
         editPanel.Controls.Add(options);
         split.Panel2.Controls.Add(editPanel);
         root.Controls.Add(split, 0, 1);
@@ -154,15 +165,23 @@ public sealed class VideoReviewForm : Form
         timePanel.ColumnStyles.Add(new(SizeType.AutoSize));
         timePanel.ColumnStyles.Add(new(SizeType.AutoSize));
         timePanel.Controls.Add(seek, 0, 0);
-        timePanel.Controls.Add(new Label { Text = "Originaltid, sekunder", AutoSize = true, Anchor = AnchorStyles.Left }, 1, 0);
+        timePanel.Controls.Add(Ui.Text("Originaltid, sekunder", UiRole.Muted, margin: new(8, 0, 6, 0)), 1, 0);
+        timePanel.GetControlFromPosition(1, 0)!.Anchor = AnchorStyles.Left;
         timePanel.Controls.Add(current, 2, 0);
         timing.Dock = DockStyle.Fill;
         timePanel.Controls.Add(timing, 0, 1);
         timePanel.SetColumnSpan(timing, 3);
         root.Controls.Add(timePanel, 0, 2);
-        var status = new StatusStrip { Dock = DockStyle.Fill, SizingGrip = false };
-        status.Items.Add(message);
-        root.Controls.Add(status, 0, 3);
+        var footer = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 4, Margin = new(0, 4, 0, 6) };
+        footer.ColumnStyles.Add(new(SizeType.Percent, 100));
+        footer.ColumnStyles.Add(new(SizeType.AutoSize));
+        footer.ColumnStyles.Add(new(SizeType.AutoSize));
+        footer.ColumnStyles.Add(new(SizeType.AutoSize));
+        footer.Controls.Add(message, 0, 0);
+        footer.Controls.Add(cancelOperation, 1, 0);
+        footer.Controls.Add(Ui.Text("Utseende", UiRole.Muted, margin: new(12, 10, 8, 0)), 2, 0);
+        footer.Controls.Add(themes, 3, 0);
+        root.Controls.Add(footer, 0, 3);
         Controls.Add(root);
 
         foreach (var time in new[] { current, trimStart, trimEnd, rangeStart, rangeEnd })
@@ -197,29 +216,61 @@ public sealed class VideoReviewForm : Form
 
     private static NumericUpDown TimeControl(string name) => new() { DecimalPlaces = 3, Increment = 0.1m, Width = 94, Maximum = 86400, AccessibleName = name };
     private static NumericUpDown CoordinateControl(string name) => new() { Width = 82, Maximum = 32768, AccessibleName = name };
-    private static Label Heading(string text) => new() { Text = text, AutoSize = true, Padding = new(0, 8, 0, 0) };
-    private static FlowLayoutPanel TimeRow(string firstText, Control first, string secondText, Control second) => CoordinateRow(firstText, first, secondText, second);
+    private static Label Heading(string text) => Ui.Text(text, UiRole.Heading);
+    // Label, value and an optional "Nu" button per row, so the fields line up instead of wrapping.
+    private static TableLayoutPanel FieldGrid(params (string Label, Control Field, Control? Action)[] rows)
+    {
+        var grid = new TableLayoutPanel { AutoSize = true, ColumnCount = 3, Margin = Padding.Empty };
+        for (var column = 0; column < 3; column++) grid.ColumnStyles.Add(new(SizeType.AutoSize));
+        for (var row = 0; row < rows.Length; row++)
+        {
+            var (label, field, action) = rows[row];
+            grid.Controls.Add(FieldLabel(label, 0), 0, row);
+            field.Margin = new(0, 4, 6, 4);
+            grid.Controls.Add(field, 1, row);
+            if (action is not null) grid.Controls.Add(action, 2, row);
+        }
+        return grid;
+    }
     private static FlowLayoutPanel CoordinateRow(string firstText, Control first, string secondText, Control second)
     {
         var row = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Top, WrapContents = true };
-        row.Controls.Add(new Label { Text = firstText, AutoSize = true, Padding = new(0, 5, 0, 0) });
+        row.Controls.Add(FieldLabel(firstText, 0));
         row.Controls.Add(first);
-        row.Controls.Add(new Label { Text = secondText, AutoSize = true, Padding = new(3, 5, 0, 0) });
+        row.Controls.Add(FieldLabel(secondText, 8));
         row.Controls.Add(second);
         return row;
     }
-    private Button ActionButton(string text, Func<Task> action)
+    private static Label FieldLabel(string text, int left) => Ui.Text(text, margin: new(left, 8, 10, 0));
+    private UiButton ActionButton(string text, Func<Task> action, ButtonRole role = ButtonRole.Secondary, string? description = null)
     {
-        var button = new Button { Text = text, AutoSize = true, AccessibleName = text, Padding = new(4), Margin = new(2) };
+        var button = Ui.Button(text, () => { }, role);
+        button.Padding = new(9, 6, 9, 6); button.Margin = new(0, 0, 2, 6);
         button.Click += async (_, _) => await action();
+        if (description is not null) button.AccessibleDescription = description;
         actions.Add(button);
         return button;
     }
-    private static Button InlineButton(string text, Action action)
+    private static UiButton InlineButton(string text, Action action, ButtonRole role = ButtonRole.Secondary)
     {
-        var button = new Button { Text = text, AutoSize = true, Dock = DockStyle.Top, AccessibleName = text };
-        button.Click += (_, _) => action();
+        var button = Ui.Button(text, action, role);
+        button.Compact = true;
         return button;
+    }
+    private static UiButton NowButton(string accessibleName, Action action)
+    {
+        var button = Ui.Button("Nu", action);
+        button.AccessibleName = accessibleName;
+        button.Compact = true;
+        button.Margin = new(0, 1, 0, 0);
+        return button;
+    }
+    private static Panel ListFrame(ListBox list)
+    {
+        var frame = Ui.Framed(list, 2);
+        frame.Dock = DockStyle.Top;
+        frame.Height = list.Height + 6;
+        return frame;
     }
     protected override void OnShown(EventArgs e)
     {
@@ -446,7 +497,7 @@ public sealed class VideoReviewForm : Form
         busy = value;
         foreach (var action in actions) action.Enabled = !value;
         editPanel.Enabled = seek.Enabled = current.Enabled = preview.Enabled = !value;
-        cancelOperation.Enabled = value;
+        cancelOperation.Enabled = cancelOperation.Visible = value;
         UseWaitCursor = value;
     }
     private async Task<string> EnsureExportAsync(CancellationToken token)

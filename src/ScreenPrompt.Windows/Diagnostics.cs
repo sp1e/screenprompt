@@ -56,10 +56,12 @@ public static class Diagnostics
             foreach (var choice in new[] { ThemeChoice.Light, ThemeChoice.Dark })
             {
                 new AppSettings { Theme = choice }.Save();
-                using var home = new HomeForm(() => { }, "Kortkommando: Ctrl+Alt+Shift+S") { DiagnosticMode = true };
+                using var home = new HomeForm(() => { }, true, true) { DiagnosticMode = true };
                 using var editor = new EditorForm(CreateSampleDocument()) { DiagnosticMode = true };
                 RenderForm(home, Path.Combine(directory, $"home-{choice.ToString().ToLowerInvariant()}.png"));
                 RenderForm(editor, Path.Combine(directory, $"editor-{choice.ToString().ToLowerInvariant()}.png"));
+                using var settings = new TranscriptionServices.ExternalSettingsForm { DiagnosticMode = true };
+                RenderForm(settings, Path.Combine(directory, $"external-settings-{choice.ToString().ToLowerInvariant()}.png"));
             }
         }
         finally { original.Save(); }

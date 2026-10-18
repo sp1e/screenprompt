@@ -139,10 +139,7 @@ public sealed class TrayContext : ApplicationContext
         if (exiting || disposed) return;
         if (home is null || home.IsDisposed)
         {
-            home = new HomeForm(CaptureRegion, hotkey.Registered
-                ? "Kortkommando: Ctrl+Alt+Shift+S. Lightshots PrintScreen lämnas till Lightshot."
-                : $"Kortkommandot Ctrl+Alt+Shift+S är upptaget eller otillgängligt (Windows {hotkey.ErrorCode}). Använd knappen Ny skärmbild.",
-                ToggleRecording, OpenVideo, OpenProject);
+            home = new HomeForm(CaptureRegion, hotkey.Registered, recordHotkey.Registered, ToggleRecording, OpenVideo, OpenProject);
             home.FormClosed += (_, _) => home = null;
         }
         home.Show();

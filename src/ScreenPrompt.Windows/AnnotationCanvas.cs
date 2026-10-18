@@ -54,7 +54,7 @@ public sealed class AnnotationCanvas(AnnotationDocument document) : Control
         var first = ToImage(e.Location);
         if (Tool == AnnotationTool.Text)
         {
-            var text = TextDialog.Ask(FindForm(), "Lägg till text", "Text till bilden:");
+            var text = TextDialog.Ask(FindForm(), "Lägg till text", "Skriv texten som ska stå i bilden.", "Lägg till");
             if (!string.IsNullOrWhiteSpace(text)) { document.Add(new(Tool, [first], StrokeColor, StrokeWidth, text)); Changed?.Invoke(); Invalidate(); }
             return;
         }
@@ -95,30 +95,37 @@ public sealed class AnnotationCanvas(AnnotationDocument document) : Control
 
 public sealed class TextDialog : Form
 {
-    private readonly TextBox input = new() { Multiline = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, MaxLength = 24000, AccessibleName = "Text" };
-    private TextDialog(string title, string description, string initial)
+    private readonly TextBox input = new() { Multiline = true, ScrollBars = ScrollBars.Vertical, MaxLength = 24000, AccessibleName = "Text" };
+    private TextDialog(string title, string description, string accept, string initial)
     {
         Text = title;
-        ClientSize = new(620, 340);
-        MinimumSize = new(420, 240);
+        ClientSize = new(620, 360);
+        MinimumSize = new(440, 280);
         StartPosition = FormStartPosition.CenterParent;
-        Padding = new(18);
+        MinimizeBox = false;
         input.Text = initial;
-        var label = new Label { Text = description, Dock = DockStyle.Top, Height = 40 };
-        var bottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 48, FlowDirection = FlowDirection.RightToLeft, Padding = new(0, 8, 0, 0) };
-        var ok = new Button { Text = "Använd text", AutoSize = true, DialogResult = DialogResult.OK };
-        var cancel = new Button { Text = "Avbryt", AutoSize = true, DialogResult = DialogResult.Cancel };
-        bottom.Controls.AddRange([ok, cancel]);
-        Controls.Add(input);
-        Controls.Add(bottom);
-        Controls.Add(label);
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new(20, 18, 20, 14) };
+        layout.RowStyles.Add(new(SizeType.AutoSize));
+        layout.RowStyles.Add(new(SizeType.Percent, 100));
+        layout.RowStyles.Add(new(SizeType.AutoSize));
+        layout.Controls.Add(Ui.Text(description, UiRole.Muted, 560), 0, 0);
+        layout.Controls.Add(Ui.Framed(input), 0, 1);
+        var footer = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, Margin = new(0, 6, 0, 0) };
+        var ok = Ui.Button(accept, () => { }, ButtonRole.Primary);
+        ok.DialogResult = DialogResult.OK;
+        var cancel = Ui.Button("Avbryt", () => { });
+        cancel.DialogResult = DialogResult.Cancel;
+        ok.Margin = new(0, 0, 0, 0);
+        footer.Controls.AddRange([ok, cancel]);
+        layout.Controls.Add(footer, 0, 2);
+        Controls.Add(layout);
         AcceptButton = ok;
         CancelButton = cancel;
         Palette.Apply(this, AppSettings.Load().Theme);
     }
-    public static string? Ask(IWin32Window? owner, string title, string description, string initial = "")
+    public static string? Ask(IWin32Window? owner, string title, string description, string accept = "Använd text", string initial = "")
     {
-        using var dialog = new TextDialog(title, description, initial);
+        using var dialog = new TextDialog(title, description, accept, initial);
         return dialog.ShowDialog(owner) == DialogResult.OK ? dialog.input.Text : null;
     }
 }

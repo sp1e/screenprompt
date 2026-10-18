@@ -92,28 +92,49 @@ public static class TranscriptionServices
         }
     }
 
-    private sealed class ExternalSettingsForm : Form
+    internal sealed class ExternalSettingsForm : Form
     {
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        internal bool DiagnosticMode { get; set; }
+        protected override bool ShowWithoutActivation => DiagnosticMode;
+
         public ExternalSettingsForm()
         {
             var previous = ExternalSettings.Load();
-            Text = "Extern transkribering · frivilligt tillval"; ClientSize = new(650, 440);
-            MinimumSize = new(580, 440); StartPosition = FormStartPosition.CenterParent;
-            var body = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new(20), ColumnCount = 1, AutoScroll = true };
-            var address = new TextBox { Dock = DockStyle.Top, Text = previous.Endpoint, MaxLength = 2048, AccessibleName = "HTTPS-adress till extern transcriptions-endpoint" };
-            var model = new TextBox { Dock = DockStyle.Top, Text = previous.Model, MaxLength = 200, AccessibleName = "Modellnamn hos tjänsten" };
-            var key = new TextBox { Dock = DockStyle.Top, UseSystemPasswordChar = true, MaxLength = 4096, AccessibleName = "API-nyckel. Lämna tomt för att behålla sparad nyckel." };
-            var clear = new CheckBox { Text = "Radera sparad nyckel", AutoSize = true };
-            var feedback = new Label { AutoSize = true, MaximumSize = new(590, 0) };
-            void AddLabel(string text) => body.Controls.Add(new Label { Text = text, AutoSize = true, Margin = new(0, 8, 0, 4), MaximumSize = new(590, 0) });
-            AddLabel("Du väljer tjänst och ansvarar för dess kostnad och villkor. Ljud skickas först när du väljer Extern tjänst och godkänner ett enskilt jobb. Lokala jobb använder inte dessa inställningar.");
-            AddLabel("HTTPS-adress till transcriptions-endpoint"); body.Controls.Add(address);
-            AddLabel("Modellnamn enligt din tjänst"); body.Controls.Add(model);
-            AddLabel("API-nyckel, krypteras för ditt Windows-konto. Tom ruta behåller sparad nyckel.");
-            body.Controls.Add(key); body.Controls.Add(clear); body.Controls.Add(feedback);
-            var buttons = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Top };
-            var save = new Button { Text = "Spara inställningar", AutoSize = true };
-            var cancel = new Button { Text = "Avbryt", AutoSize = true, DialogResult = DialogResult.Cancel };
+            Text = "Extern transkribering · frivilligt tillval"; ClientSize = new(640, 580);
+            MinimumSize = new(560, 540); StartPosition = FormStartPosition.CenterParent;
+            // The panel scrolls only when large text scaling makes the fields taller than the window.
+            var scroller = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+            var body = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new(20, 16, 20, 8), ColumnCount = 1 };
+            scroller.Controls.Add(body);
+            body.ColumnStyles.Add(new(SizeType.Percent, 100));
+            var address = new TextBox { Text = previous.Endpoint, MaxLength = 2048, AccessibleName = "HTTPS-adress till extern transcriptions-endpoint" };
+            var model = new TextBox { Text = previous.Model, MaxLength = 200, AccessibleName = "Modellnamn hos tjänsten" };
+            var key = new TextBox { UseSystemPasswordChar = true, MaxLength = 4096, AccessibleName = "API-nyckel. Lämna tomt för att behålla sparad nyckel." };
+            var clear = new CheckBox { Text = "Radera sparad nyckel", AutoSize = true, Margin = new(0, 0, 0, 6) };
+            var feedback = Ui.Role(new Label { AutoSize = true, MaximumSize = new(580, 0), UseMnemonic = false, Visible = false }, UiRole.Danger);
+            void Add(Control control) => body.Controls.Add(control);
+            void Field(string label, string? help, TextBox input)
+            {
+                Add(Ui.Text(label, UiRole.Default, 580, new(0, 10, 0, 2)));
+                if (help is not null) Add(Ui.Text(help, UiRole.Muted, 580, new(0, 0, 0, 4)));
+                var frame = Ui.Framed(input, 6);
+                frame.Dock = DockStyle.Top;
+                frame.Height = input.PreferredHeight + 14;
+                Add(frame);
+            }
+            Add(Ui.Text("Extern transkribering", UiRole.Heading, margin: new(0, 0, 0, 6)));
+            Add(Ui.Text("Du väljer tjänst och står för dess kostnad och villkor. Appen skickar ljud först när du väljer Extern tjänst och godkänner ett enskilt jobb. Lokala jobb använder inte de här inställningarna.", UiRole.Muted, 580));
+            Field("HTTPS-adress till transcriptions-endpoint", null, address);
+            Field("Modellnamn", "Namnet som din tjänst anger, till exempel en Whisper-modell.", model);
+            Field("API-nyckel", "Krypteras för ditt Windows-konto. Lämna tomt för att behålla sparad nyckel.", key);
+            Add(clear);
+            Add(feedback);
+            var footer = Ui.Role(new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, Padding = new(16, 10, 14, 10) }, UiRole.Surface);
+            var save = Ui.Button("Spara inställningar", () => { }, ButtonRole.Primary);
+            save.Margin = Padding.Empty;
+            var cancel = Ui.Button("Avbryt", () => { });
+            cancel.DialogResult = DialogResult.Cancel;
             save.Click += (_, _) =>
             {
                 try
@@ -124,9 +145,13 @@ public static class TranscriptionServices
                     settings.Save(); DialogResult = DialogResult.OK; Close();
                 }
                 catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException or CryptographicException)
-                { feedback.Text = "Inställningarna kunde inte sparas. Kontrollera HTTPS-adress, modellnamn och nyckel."; }
+                {
+                    feedback.Text = "Inställningarna kunde inte sparas. Kontrollera HTTPS-adress, modellnamn och nyckel.";
+                    feedback.Visible = true;
+                }
             };
-            buttons.Controls.AddRange([save, cancel]); body.Controls.Add(buttons); Controls.Add(body);
+            footer.Controls.AddRange([save, cancel]);
+            Controls.Add(scroller); Controls.Add(footer);
             AcceptButton = save; CancelButton = cancel; Palette.Apply(this, AppSettings.Load().Theme);
         }
     }

@@ -34,7 +34,7 @@ internal static class Program
             { StartupRegistration.SetEnabled(Environment.ProcessPath!, args[0] == "--enable-autostart"); return 0; }
             if (args.Length == 2 && args[0] == "--status")
             {
-                Diagnostics.WriteJson(args[1], new { version = "0.3.0", executable = Environment.ProcessPath, autoStartEnabled = StartupRegistration.IsEnabled(Environment.ProcessPath!), theme = AppSettings.Load().Theme.ToString(), cache = AppPaths.ClipboardCache });
+                Diagnostics.WriteJson(args[1], new { version = Application.ProductVersion.Split('+')[0], executable = Environment.ProcessPath, autoStartEnabled = StartupRegistration.IsEnabled(Environment.ProcessPath!), theme = AppSettings.Load().Theme.ToString(), cache = AppPaths.ClipboardCache });
                 return 0;
             }
             if (args.Contains("--shutdown")) { SendCommand("exit"); return 0; }
