@@ -305,6 +305,17 @@ Arbetsytans statustext använder `role="status"` och `aria-live="polite"`. Separ
 
 En synlig fokuslänk leder till arbetsytan. Namngivna sektioner, fältetiketter, kontrollnamn och bilders alttexter finns i HTML och genererad DOM. Canvas har beskrivande namn; numeriska positionsfält ger en tangentbordsväg för markeringar. De granskade dialogbilderna visar en fri fokusring runt Slut Y i båda teman. Full tillgänglighetscertifiering ingår inte i detta dokument.
 
+### Windows-appen
+
+Windows-appen använder samma färgvärden via `Palette` i `src/ScreenPrompt.Windows/Theme.cs`. Varje kontroll får en roll (`UiRole`): Muted, Heading, Title, Surface, Sunken, Stage, Danger eller Frame. `Palette.Apply` färgar om hela fönstret vid temabyte.
+
+- **Knappar.** `UiButton` har rollerna Primary, Secondary och Quiet. Ett fönster har en Primary-knapp, den som levererar resultatet. Kortkommandot står i knappen som dämpad text, till exempel Ctrl+C.
+- **Fält.** Textrutor och listor sitter i `Ui.Framed`, en ram på 1 px i Border. Skrivskyddad text ligger på Sunken.
+- **Listval och reglage.** `UiComboBox` ritar egen pil och ram, med accentram vid fokus. `UiSlider` ersätter TrackBar.
+- **Fot.** Granskningsfönster och dialoger har en fot på Surface: status till vänster, knappar högerställda.
+- **Mörkt tema.** Titelrad, rullister och listor följer temat via DWM och `SetWindowTheme`.
+- **Bevis.** `--ui-proof <mapp>` och `--video-ui-proof <video> <mapp>` renderar fönstren i båda teman.
+
 ## Do's and Don'ts
 
 ### Do:
