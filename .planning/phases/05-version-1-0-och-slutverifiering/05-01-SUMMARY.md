@@ -2,7 +2,7 @@
 phase: 05-version-1-0-och-slutverifiering
 plan: 01
 subsystem: web
-status: partial
+status: complete
 tags: [cancellation, opfs, export, regression]
 requires: [04-web, quick-261018-nrt]
 provides: [signalstyrda-import-export-vantesteg, seriellt-cacheagarskap]
@@ -14,13 +14,13 @@ key-files:
   created: [web/tests/export.test.mjs]
   modified: [web/lib/media.mjs, web/lib/export.mjs, web/lib/storage.mjs, web/app.mjs, web/tests/storage.test.mjs, web/tests/browser-proof.mjs]
 completed: 2026-10-18
-tasks-completed: 1
+tasks-completed: 2
 tasks-total: 2
 ---
 
 # Fas 5, plan 01: avbrott vid import och export
 
-Import och export kan återgå efter avbrott medan ljudstart eller cacheoperationer väntar. Sen städning behåller ansvaret för fil, lås och RAM-räknare tills operationen har avslutats. Uppgift 1 är genomförd. Uppgift 2 har aktuella browserprov men är inte godkänd: upprepad export överskred befintlig längdtolerans i två körningar. Main tar över felsökningen enligt handback 2026-10-18.
+Import och export kan återgå efter avbrott medan ljudstart eller cacheoperationer väntar. Sen städning behåller ansvaret för fil, lås och RAM-räknare tills operationen har avslutats. Båda uppgifter är genomförda. Main rättade tidsstämpelfelet som de nya upprepade exportproven upptäckte. Slutprovet passerar med 53/53 enhetstester och 18/18 browserkontroller.
 
 ## Commitar
 
@@ -56,9 +56,9 @@ De nya enhetstesterna täcker sen resolve/reject vid resume/createSink/close, re
 
 Browserfallen håller resultat från verkliga API:er tills provet släpper dem. De kräver att UI återgår inom 1 s före release, att tidigare källinformation/export och nedladdade videobytes finns kvar, samt att sen OPFS-fil tas bort och låset åter kan tas. Varje fall följs av en ny import och redigerad export med oförändrade pixel-, ljud- och längdkrav.
 
-## Kvarvarande fel och nästa ägare
+## Tidigare återlämnat fel, nu rättat
 
-Main äger fortsatt felsökning av exportlängden. Ingen ytterligare bred omkörning eller toleransändring gjordes efter andra felet.
+Följande historik beskriver de två första körningarna. Main tog över efter andra felet och behöll toleransen.
 
 - Första körningen: `source-release/next-after-import-append.webm` blev **3,455 s**. Kravet i `web/tests/probe-media.mjs:35` är **3 s ±0,45 s**. Fem avbrottsfall hann verifiera UI, bytebevarande och sen städning; femte efterföljande export stoppade kontrollen. Import-close nåddes inte.
 - Omkörningen: `source-release-rerun/next-after-export-close.webm` blev **3,472 s**. Samma oförändrade gräns överskreds efter tredje avbrottsfallet. Båda misslyckade rapporter och videofiler finns kvar.
@@ -70,6 +70,14 @@ Task 2:s browserregression tillkom efter unit-GREEN. Ingen separat browser-RED k
 
 Tre återanvändningscykler längre ned i releasesviten nåddes inte i dessa två körningar. Paketering, full resursmätning, native och extraherad 1.0-release hör till efterföljande planer och är inte utförda här. Verklig skärm/mikrofon/urklipp och användarens öppna browserflikar har inte använts. Fysisk acceptans förblir `human_needed`.
 
-## Self-Check: PASSED för återlämnat delresultat
+## Slutverifiering efter tidsstämpelrättning
 
-Produkt- och testcommitarna finns. Båda rårapporterna, RED/GREEN-loggarna och de två avvikande videofilerna finns. Inga nya produktstubbar eller nätverksytor tillkom. STATE och ROADMAP har lämnats till main. Planstatus är partial tills exportlängden och hela browserkontrollen klarar verifiering.
+FFprobe visade att första ljudpaketet började vid 0,536 s medan den första canvasbilden hade tidsstämpel 0. Bildströmmen skapades före cache, sökning och uppspelning; dess köade första bild kunde därför föregå ljudstarten. Export skapar nu canvasström och recorder först efter att den första sekvensens uppspelning har startat. Ljudströmmen ägs separat under förberedelsen och stoppas även vid tidigt avbrott. Kodningsinställningar, aktiv bildloop och toleranser är oförändrade.
+
+Nya enhetskontroller kräver att ingen canvasström skapas under väntande resume, sink eller play. `source-timestamps-console.txt` och `source-timestamps/browser-proof.json` visar 53/53 enhetstester och 18/18 browserkontroller. Samtliga sex avbrott återgick inom 49–64 ms före API-svaret; efterföljande exportlängder var 2,883–3,077 s. Pixel-, ljud-, OPFS-/låskontroller och tre resetcykler passerade. Båda tidigare misslyckade körningar är bevarade.
+
+Paketering, full resursmätning och nativeprov återstår i plan 05-02/03. Fysisk acceptans är fortsatt human_needed.
+
+## Self-Check: PASSED
+
+Produkt- och testcommitarna, slutrapporten, RED/GREEN-loggarna och de två tidigare avvikande videofilerna finns. Inga nya produktstubbar eller nätverksytor tillkom. STATE och ROADMAP uppdateras av main.
