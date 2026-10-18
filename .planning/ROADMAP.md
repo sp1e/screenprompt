@@ -37,6 +37,8 @@ Tillagd 2026-10-18 enligt Simons uppdrag att fortsätta utvecklingen till versio
 Requirements: WIN-01, WIN-02, CAP-01, CAP-02, CLIP-01, CLIP-02, PERF-01, REC-01, REC-02, REC-03, EDIT-01, STT-01, PROMPT-01, SAVE-01, WEB-01, UI-01.
 
 Plans: 3 sekventiella planer.
-- [ ] 05-01-PLAN.md: avbrott och sen städning i webbimport/export.
-- [ ] 05-02-PLAN.md: version 1.0, separat kandidatbygge och verifierbar paketering.
-- [ ] 05-03-PLAN.md: extraherade paketprov, resursmätning, slutrapport och privat källpush.
+- [x] 05-01-PLAN.md: avbrott och sen städning i webbimport/export.
+- [x] 05-02-PLAN.md: version 1.0, separat kandidatbygge och verifierbar paketering.
+- [x] 05-03-PLAN.md: extraherade paketprov, resursmätning, slutrapport och privat källpush.
+
+Teknisk 1.0-leverans: lokal Windows- och webbpaketering verifierad. Se `docs/VERIFIERING-1.0.md` för prov, resursmått och tidigare misslyckade körningar. Full produktacceptans är fortsatt **human_needed**; Simon valde att leverera med handproven kvar.

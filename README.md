@@ -18,7 +18,7 @@ Välj inspelning eller import, granska en tidpunkt och välj **Ta bild**. Marker
 
 Webben transkriberar inte ljud och har inte Windows filurklipp, ritning under inspelning eller stöd för redigerbara `.screenprompt`-projekt. Inspelnings- och datorljudsstöd beror på webbläsaren och vald källa. Arbetsfiler hanteras lokalt, med begränsad diskcache eller RAM-reserv. Inga modeller eller externa tjänster laddas i webbappen.
 
-Se [webbguiden](docs/WEBBVERSION.md), [teknisk verifiering av 0.4.3](docs/VERIFIERING-FAS-4.3.md), [tidigare fas 4-prov](docs/VERIFIERING-FAS-4.md) och fasens [återstående handprov](.planning/phases/04-frist-ende-webbversion-och-helhetsacceptans/04-HUMAN-UAT.md). Det lokala webbpaketet skapas med `scripts/Package-Web.ps1`; det innehåller inga personliga medier och kräver ingen publik driftsättning.
+Se [webbguiden](docs/WEBBVERSION.md), [verifieringen av 1.0](docs/VERIFIERING-1.0.md) och [återstående handprov](.planning/phases/05-version-1-0-och-slutverifiering/05-HUMAN-UAT.md). Det lokala webbpaketet skapas med `scripts/Package-Web.ps1`; det innehåller inga personliga medier och kräver ingen publik driftsättning.
 
 ## Använda
 
@@ -60,6 +60,8 @@ Tray-läget håller ingen inspelningsmotor, videodekoder eller AI-modell igång.
 Inspelning använder provad programvarukodning med liten kodningskö på den första måldatorn. Media Foundations hårdvarukodning gav bildfel på Radeon-konfigurationen och är därför avstängd som standard. Exportens separata FFmpeg-kodare använder grafikkort när det fungerar och visar eventuell CPU-reserv i status. Se `docs/VERIFIERING-FAS-2.md` för prov och mätgränser.
 
 Arbetsfiler finns i den godkända Codex OUTPUTS-mappen under `ScreenPrompt/artifacts/user-data`. Detta är användarens OneDrive-skrivbordsmapp; eventuell synkning styrs av OneDrive-inställningarna. `SCREENPROMPT_DATA_ROOT` kan ange en annan datamapp.
+
+Välj en kort sökväg om du anger en egen datamapp. Den lokala transkriptionsmotorns stöd för djupt nästlade sökvägar är inte verifierat. Rapporten för 1.0 redovisar ett motorfel vid långa provsökvägar och tidigare tidsgränser i provkörningen, följda av godkända omprov med samma produktfiler.
 
 Inget permanent projektbibliotek sparas automatiskt. Temporära sessioner städas vid appstart och när en ny session skapas, efter sju dagar eller när arbetscachen överstiger 5 GiB. Aktiva sessioner skyddas av lås och kan tillfälligt överskrida utrymmesgränsen. Sparade användarprojekt städas inte. En separat kopierad fil överlever stängd granskning och avslutad app; aktuellt filurklipp undantas från sjudagarsstädningen.
 

@@ -1,7 +1,7 @@
 # ScreenPrompt
 
 ## What This Is
-Ett personligt verktyg för Simon som fångar skärmbilder och korta skärminspelningar när han förklarar uppgifter för Claude Desktop och Codex Desktop. Windows-appen är huvudverktyget. Den fristående webbversionen 0.4 fungerar utan Windows-appen, med webbläsarens angivna funktionsgränser.
+Ett personligt verktyg för Simon som fångar skärmbilder och korta skärminspelningar när han förklarar uppgifter för Claude Desktop och Codex Desktop. Windows-appen är huvudverktyget. Den fristående webbversionen 1.0 fungerar utan Windows-appen, med webbläsarens angivna funktionsgränser.
 
 ## Core Value
 Granska en förklaring och kopiera korrekt prompttext och annoterade skärmbilder till AI:n utan att först spara manuellt.
@@ -39,3 +39,9 @@ Datorn har Ryzen AI 7 PRO 350, cirka 64 GB RAM, Radeon 860M och .NET SDK 10.0.40
 | Programvarukodning med låg latens för inspelning på måldatorn | Media Foundations hårdvaruväg gav bildfel; programvaruvägen klarade femminutersprov | Provad standard; FFmpeg-exportens AMD-väg verifierad separat |
 
 Senast uppdaterad: 2026-10-18.
+
+## Aktuell teknisk leverans
+
+Windows 1.0.0 och webb 1.0.0-web är lokalt paketerade och tekniskt verifierade. Produktcommit: b0bb9be33a2fe3077dc85431fc64f65dd650d4e0. Fysisk användaracceptans: **human_needed**, enligt Simons uttryckliga val att leverera med handproven kvar. Befintlig Windows 0.3-installation och autostart har inte ersatts.
+
+150 Windowskontroller mot paketets DLL-filer (26 + 29 + 9 + 9 + 51 + 26), 53 webbenhetstester och 18 browserprov mot extraherad webb. Separata prov för start/återanvändning/stopp, femminutersinspelning och tre resurscykler passerade. Ljust och mörkt tema granskades visuellt; systemval, beständighet, fokus och mobil ordning provades automatiskt. Se `docs/VERIFIERING-1.0.md` för resursmått, paketidentitet och provbegränsningar. Inga nya funktioner är markerade som användargodkända.

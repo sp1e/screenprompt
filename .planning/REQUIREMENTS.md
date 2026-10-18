@@ -38,3 +38,11 @@ Definierade: 2026-10-17. Avtalade krav från intervjun.
 Kryss betyder tekniskt verifierat inom den redovisade omfattningen. Ingen full produktacceptans är ännu genomförd. REC-01/02/03 lämnas öppna tills handproven för faktiska mål, ljud och live-ritning genomförts. En intern urklippskontroll bevisar inte inklistring i Claude/Codex. Se `docs/VERIFIERING-FAS-2.md` och fasens `02-HUMAN-UAT.md`.
 
 Fas 4: webben har separat resursrapport med hela isolerade browserträdet och statisk server. Chromium omfattas inte av Windows-tray-appens verifierade 100 MB-mål. UI-01 och produktens fulla acceptans hålls öppna för användarprov.
+
+## Regression inför 1.0
+
+150 Windowskontroller mot paketets DLL-filer (26 + 29 + 9 + 9 + 51 + 26), 53 webbenhetstester och 18 browserprov mot extraherad webb. Separata prov för start/återanvändning/stopp, femminutersinspelning och tre resurscykler passerade. Ljust och mörkt tema granskades visuellt; systemval, beständighet, fokus och mobil ordning provades automatiskt. Windows i färsk vila: 0 % CPU, 48,61 MiB working set och 11,20 MiB privata byte. Efter två slutförda och en avbruten transkribering: 0.0008 % CPU, 79.8 MiB working set och 25.08 MiB privata byte. Båda viloproven klarade målen utan tvingad GC. Chromium mäts separat och omfattas inte av Windows 100 MB-mål. Åtta registrerade webbtestprocesser kontrollerades avslutade.
+
+Första nativepaketkörningen gav 149/150. Långa provsökvägar är en möjlig orsak till motorfelet. Tre omprov nådde tvåminutersgränsen; datorns höga belastning är en möjlig, inte fastställd, förklaring. Därefter passerade två kärnomprov med oförändrade produktfiler och tidsgränser. Slutantalet använder t/core.json och övriga fem sviter från native-package/. Misslyckade kvitton sparas och redovisas i slutrapporten.
+
+Kryss och öppna krav ovan behåller sin omfattning. Leverans med handprov kvar är godkänd av Simon, men ersätter inte handprovens acceptans. Aktuella bevis: `docs/VERIFIERING-1.0.md`. Samlad UAT: fas 5:s `05-HUMAN-UAT.md`.
