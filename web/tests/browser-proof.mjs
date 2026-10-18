@@ -244,6 +244,70 @@ try {
       }
       return {scenarios:['rejected','cancelled'],deadlineMs:2000,previousExportBytes:previous.length};
     });
+    await check('cancelled import and export waits preserve previous bytes and release late OPFS results',async()=>{
+      const scenarios=[];
+      for(const [kind,stage] of [['export','resume'],['export','sink'],['export','close'],['import','sink'],['import','append'],['import','close']]){
+        const previousSource=await app.id('source-info').textContent(),previousExport=await app.id('export-info').textContent();
+        const beforeDownload=page.waitForEvent('download');await app.id('download-video').click();const before=await beforeDownload,beforePath=join(OUT,`${kind}-${stage}-before.webm`);await before.saveAs(beforePath);const previousBytes=await readFile(beforePath);
+        await page.evaluate(async({kind,stage})=>{
+          const hold=window.__jobHold={kind,stage,ready:false,settled:false};
+          const wait=value=>new Promise(resolve=>{hold.ready=true;hold.release=()=>{hold.settled=true;resolve(value);};});
+          if(stage==='resume'){
+            const own=Object.getOwnPropertyDescriptor(AudioContext.prototype,'resume'),resume=AudioContext.prototype.resume;
+            AudioContext.prototype.resume=async function(...args){const value=await resume.apply(this,args);if(document.documentElement.dataset.job===kind&&!hold.used){hold.used=true;return wait(value);}return value;};
+            hold.restore=()=>{if(own)Object.defineProperty(AudioContext.prototype,'resume',own);else delete AudioContext.prototype.resume;};
+          }else{
+            const {TemporaryStore}=await import('/lib/storage.mjs'),create=TemporaryStore.prototype.createSink;
+            TemporaryStore.prototype.createSink=async function(...args){
+              const sink=await create.apply(this,args);
+              if(document.documentElement.dataset.job!==kind||hold.used)return sink;
+              hold.used=true;hold.store=this;hold.sink=sink;
+              if(stage==='sink')return wait(sink);
+              const original=sink[stage].bind(sink);sink[stage]=async(...values)=>{
+                const value=await original(...values);
+                if(hold.ready)return value;
+                if(stage==='close')hold.result=value;
+                return wait(value);
+              };
+              return sink;
+            };
+            hold.restore=()=>{TemporaryStore.prototype.createSink=create;};
+          }
+        },{kind,stage});
+        let abortMilliseconds,cache;
+        try{
+          if(kind==='import')await app.id('import-video').setInputFiles(join(ROOT,'artifacts/verification/phase4/three-segments.mp4'));else await app.id('export-video').click();
+          await page.waitForFunction(()=>__jobHold.ready);
+          const started=performance.now();await app.id('cancel-job').click();
+          await page.waitForFunction(()=>document.documentElement.dataset.job==='idle'&&document.querySelector('#status').textContent.includes('Jobbet avbröts'),{},{timeout:1000});
+          abortMilliseconds=performance.now()-started;
+          assert.equal(await page.evaluate(()=>__jobHold.settled),false,'Job must return before the held operation settles');
+          assert.equal(await app.id('source-info').textContent(),previousSource);assert.equal(await app.id('export-info').textContent(),previousExport);assert.equal(await app.id('download-video').isDisabled(),false);
+          await assertReleased();
+          const afterDownload=page.waitForEvent('download');await app.id('download-video').click();const after=await afterDownload,afterPath=join(OUT,`${kind}-${stage}-after.webm`);await after.saveAs(afterPath);assert.deepEqual(await readFile(afterPath),previousBytes);
+          await page.evaluate(()=>__jobHold.release());
+          if(stage!=='resume'){
+            await page.waitForFunction(()=>__jobHold.settled&&!__jobHold.store.sinks.has(__jobHold.sink)&&(!__jobHold.result||!__jobHold.store.results.has(__jobHold.result)));
+            cache=await page.evaluate(async()=>{
+              const {store,sink}=__jobHold;
+              // dispose/abort may still be completing disk deletion after removal from the ownership sets.
+              if(__jobHold.result)await __jobHold.result.dispose();else await sink.abort();
+              const available=await navigator.locks.request(`screenprompt-temporary-v1:${sink.name}`,{ifAvailable:true,mode:'exclusive'},lock=>Boolean(lock));
+              let fileExists=false;try{await store.dir.getFileHandle(sink.name);fileExists=true;}catch(error){if(error.name!=='NotFoundError')throw error;}
+              return {mode:store.mode,available,fileExists,ramBytes:store.ramBytes};
+            });
+            assert.deepEqual(cache,{mode:'OPFS',available:true,fileExists:false,ramBytes:0});
+          }
+        }finally{await page.evaluate(()=>{__jobHold.restore();__jobHold.release?.();});}
+        // Prove a new import and edited export after each individual cancellation.
+        await app.import(join(ROOT,'artifacts/verification/phase4/three-segments.mp4'));
+        await app.number('trim-start',0.5);await app.number('trim-end',5.5);await app.id('apply-trim').click();await app.number('cut-start',2);await app.number('cut-end',4);await app.id('add-cut').click();
+        for(const [id,value] of Object.entries({'cover-start':0,'cover-end':6,'cover-x':0.1,'cover-y':0.1,'cover-width':0.2,'cover-height':0.2}))await app.number(id,value);await app.id('add-cover').click();
+        const next=await app.export(`next-after-${kind}-${stage}.webm`),edited=await verifyEditedFile(next);
+        scenarios.push({kind,stage,abortMilliseconds,cache,previousBytes:previousBytes.length,nextEdited:edited});
+      }
+      return {deadlineMs:1000,scenarios};
+    });
     await check('annotation tools, flattened PNG, selected-image ZIP and independent draft',async()=>{
       await app.id('seek').fill('0.8');await app.id('seek').dispatchEvent('input');await app.id('capture-frame').click();await app.id('annotation-dialog').waitFor({state:'visible'});
       await page.getByText('Placera med tangentbord eller exakta värden',{exact:true}).click();await app.id('annotation-color').fill('#ffffff');await app.number('annotation-size',8);
