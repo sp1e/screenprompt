@@ -28,6 +28,16 @@ Kärnverifieringen (`ScreenPrompt.Verification`) kördes inte. Den skriver till 
 ## Kvar
 
 - Handprov på riktig skärm: DPI 125–200 %, blandade skärmar, tangentbordsfokus och skärmläsare.
-- Installerad 1.0 i `artifacts/release/win-x64` är orörd. Ett nytt paket med putsningen är inte byggt.
+- Installerad 1.0 i `artifacts/release/win-x64` är orörd. Putsningen finns som paket 1.0.1, inte installerat (se nedan).
 - `.impeccable/design.json` beskriver fortfarande webbens komponenter.
 - `scripts/Promote-Candidate.ps1` är fortfarande bundet till 0.3.0.
+
+## Paket 1.0.1
+
+Simon bad om ett paket med putsningen 2026-10-19. Versionen höjdes till 1.0.1 i commit 0381304 så att 1.0.0-arkivet inte skrivs över.
+
+- Kandidat: `artifacts/candidate-1.0.1/win-x64`, byggd med `scripts/Build.ps1` från ren källa 0381304. 36 filer, whisper-körtiden ingår.
+- Arkiv: `artifacts/packages/ScreenPrompt-1.0.1-win-x64.zip`, SHA-256 5A742A20A4F2425229B8A68AA83075CAA6ECDAC62DACB4832D673CDCDFD53EC9. `Package.ps1` kontrollerade varje post mot kandidatens hashar och skrev `manifest-1.0.1.json`.
+- Röktest från uppackat arkiv med egen datarot: `--status` gav version 1.0.1 och `--ui-proof` renderade sex bilder (exit 0 båda).
+- 1.0.0-arkivet har kvar SHA-256 16F96249…1328B1 enligt `manifest-1.0.0.json`.
+- Varken installation, autostart eller `Promote-Candidate.ps1` rördes.

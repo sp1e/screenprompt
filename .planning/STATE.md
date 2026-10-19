@@ -19,4 +19,4 @@ Källkod levereras till privata sp1e/screenprompt. Paket, modellvikter och råkv
 | 261018-jdy | 2026-10-18 | Capture-livscykel, tomma canvasbuffertar och exportstart; teknisk verifiering och paket 0.4.1-web | d1bcef7 | complete; fysisk acceptans human_needed |
 | 261018-kqh | 2026-10-18 | Konkreta svenska UI-texter med stop-slop; båda teman och paket 0.4.2-web | 0993491 | complete; fysisk acceptans human_needed |
 | 261018-nrt | 2026-10-18 | Avbrytbara startsteg och sen resursstädning; paket 0.4.3-web | 5103cfe | complete; fysisk acceptans human_needed |
-| 261019-wui | 2026-10-19 | Windows-UI/UX: delat tema, egenritade kontroller och samma fönsterupplägg i nio fönster; inget nytt paket | f3b59d8 | complete; handprov human_needed |
+| 261019-wui | 2026-10-19 | Windows-UI/UX: delat tema, egenritade kontroller och samma fönsterupplägg i nio fönster; paket 1.0.1 byggt, inte installerat | f3b59d8, 0381304 | complete; handprov human_needed |
