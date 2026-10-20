@@ -53,13 +53,23 @@ public sealed class TrayContext : ApplicationContext
         startupItem.Click += (_, _) =>
         {
             try { StartupRegistration.SetEnabled(Environment.ProcessPath!, !StartupRegistration.IsEnabled(Environment.ProcessPath!)); }
+            catch (InvalidOperationException e) { MessageBox.Show(e.Message, "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Information); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
             { MessageBox.Show("Autostart kunde inte ändras.", "ScreenPrompt"); }
         };
         menu.Items.Add(startupItem);
+        var startupBlocked = StartupRegistration.BlockReason(Environment.ProcessPath!);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Avsluta", null, (_, _) => ExitThread());
-        menu.Opening += (_, _) => { startupItem.Checked = StartupRegistration.IsEnabled(Environment.ProcessPath!); Palette.Apply(menu, AppSettings.Load().Theme); };
+        menu.Opening += (_, _) =>
+        {
+            startupItem.Checked = StartupRegistration.IsEnabled(Environment.ProcessPath!);
+            // An existing registration can still be turned off.
+            startupItem.Enabled = startupBlocked is null || startupItem.Checked;
+            startupItem.Text = startupItem.Enabled ? "Starta med Windows" : "Starta med Windows (spärrad i OneDrive)";
+            startupItem.ToolTipText = startupBlocked;
+            Palette.Apply(menu, AppSettings.Load().Theme);
+        };
         tray = new NotifyIcon { Text = "ScreenPrompt · Ctrl+Alt+Shift+S", Icon = appIcon, ContextMenuStrip = menu, Visible = true };
         tray.DoubleClick += (_, _) => ShowHome();
         _ = ListenAsync();

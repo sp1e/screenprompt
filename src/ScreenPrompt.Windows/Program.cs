@@ -31,10 +31,15 @@ internal static class Program
             if (args.Length == 3 && args[0] == "--transcription-proof") { Diagnostics.RunTranscriptionProof(args[1], args[2]); return 0; }
             if (args.Length == 3 && args[0] == "--video-ui-proof") { Diagnostics.WriteVideoUiProof(args[1], args[2]); return 0; }
             if (args.Length == 1 && args[0] is "--enable-autostart" or "--disable-autostart")
-            { StartupRegistration.SetEnabled(Environment.ProcessPath!, args[0] == "--enable-autostart"); return 0; }
+            {
+                // Exit code 3: blocked by policy, nothing was written.
+                if (args[0] == "--enable-autostart" && StartupRegistration.BlockReason(Environment.ProcessPath!) is not null) return 3;
+                StartupRegistration.SetEnabled(Environment.ProcessPath!, args[0] == "--enable-autostart"); return 0;
+            }
             if (args.Length == 2 && args[0] == "--status")
             {
-                Diagnostics.WriteJson(args[1], new { version = Application.ProductVersion.Split('+')[0], executable = Environment.ProcessPath, autoStartEnabled = StartupRegistration.IsEnabled(Environment.ProcessPath!), theme = AppSettings.Load().Theme.ToString(), cache = AppPaths.ClipboardCache });
+                Diagnostics.WriteJson(args[1], new { version = Application.ProductVersion.Split('+')[0], executable = Environment.ProcessPath, autoStartEnabled = StartupRegistration.IsEnabled(Environment.ProcessPath!),
+                    autoStartBlockedReason = StartupRegistration.BlockReason(Environment.ProcessPath!), theme = AppSettings.Load().Theme.ToString(), cache = AppPaths.ClipboardCache });
                 return 0;
             }
             if (args.Contains("--shutdown")) { SendCommand("exit"); return 0; }

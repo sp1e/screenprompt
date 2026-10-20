@@ -88,6 +88,16 @@ internal static partial class Program
             Throws<ArgumentException>(() => StartupRegistration.CommandFor("relative.exe"));
             Throws<ArgumentException>(() => StartupRegistration.CommandFor("C:\\bad\"path.exe"));
         });
+        Run("startup.blocked-for-unsigned-onedrive-copy", () =>
+        {
+            string?[] roots = [@"C:\Users\u\OneDrive - Org", null, " ", "relative"];
+            const string inside = @"C:\Users\u\OneDrive - Org\Apps\ScreenPrompt\ScreenPrompt.exe";
+            Equal<string?>(StartupRegistration.BlockedMessage, StartupRegistration.BlockReason(inside, roots, signed: false), "Unsigned OneDrive copy");
+            Equal<string?>(null, StartupRegistration.BlockReason(inside, roots, signed: true), "Signed OneDrive copy");
+            Equal<string?>(null, StartupRegistration.BlockReason(@"C:\Program Files\ScreenPrompt\ScreenPrompt.exe", roots, signed: false), "Outside OneDrive");
+            Equal<string?>(null, StartupRegistration.BlockReason(@"C:\Users\u\OneDrive - Org2\ScreenPrompt.exe", roots, signed: false), "Sibling folder with shared prefix");
+            Equal<string?>(StartupRegistration.BlockedMessage, StartupRegistration.BlockReason(@"c:\users\U\onedrive - org\ScreenPrompt.exe", [@"C:\Users\u\OneDrive - Org\"], signed: false), "Case and trailing separator");
+        });
         Run("settings.invalid-enum-recovers", () =>
         {
             File.WriteAllText(AppPaths.Settings, "{\"Theme\":99}");

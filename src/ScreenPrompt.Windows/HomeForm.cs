@@ -57,14 +57,28 @@ public sealed class HomeForm : Form
         body.Controls.Add(themeRow);
 
         var startup = new CheckBox { Text = "Starta med Windows i bakgrunden", AutoSize = true, Margin = new(0, 2, 0, 0), AccessibleName = "Starta med Windows" };
+        var startupBlocked = StartupRegistration.BlockReason(Environment.ProcessPath!);
         startup.Checked = StartupRegistration.IsEnabled(Environment.ProcessPath!);
+        // An existing registration can still be turned off.
+        startup.Enabled = startupBlocked is null || startup.Checked;
         startup.CheckedChanged += (_, _) =>
         {
-            try { StartupRegistration.SetEnabled(Environment.ProcessPath!, startup.Checked); feedback.Text = startup.Checked ? "Autostart är på för ditt Windows-konto." : "Autostart är av."; }
+            try
+            {
+                StartupRegistration.SetEnabled(Environment.ProcessPath!, startup.Checked);
+                feedback.Text = startup.Checked ? "Autostart är på för ditt Windows-konto." : "Autostart är av.";
+                if (startupBlocked is not null) startup.Enabled = false;
+            }
+            catch (InvalidOperationException e) { startup.Checked = false; startup.Enabled = false; feedback.Text = e.Message; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
             { feedback.Text = "Autostart kunde inte ändras. Försök igen eller kontrollera Windows-inställningarna."; }
         };
         body.Controls.Add(startup);
+        if (startupBlocked is not null)
+        {
+            startup.AccessibleDescription = startupBlocked;
+            body.Controls.Add(Ui.Text(startupBlocked, UiRole.Muted, ContentWidth, new(20, 4, 0, 0)));
+        }
         body.Controls.Add(feedback);
         body.Controls.Add(Ui.Text($"Version {Version()} · Stänger du fönstret fortsätter ScreenPrompt i bakgrunden. Avsluta via ikonen vid klockan.",
             UiRole.Muted, ContentWidth, new(0, 26, 0, 0)));

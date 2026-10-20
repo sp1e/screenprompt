@@ -20,7 +20,7 @@ Kontrollerat 2026-10-20: ingen ScreenPrompt-process körs och HKCU Run saknar v�
 - 2026-10-19 01:09 tog Microsoft Defender bort `ScreenPrompt.exe` och Run-värdet `ScreenPrompt.sp1e` (`Behavior:Win32/SuspiciousFileInRunKey.A!cl`, hot-id 2147763638). De övriga 35 filerna i 1.0-installationen ligger kvar. 01:20 tog Defender även bort `ScreenPrompt.exe` i tre testmappar under `tests/*/bin/Release`, med samma hot-id.
 - 1.0.1 finns som `artifacts/packages/ScreenPrompt-1.0.1-win-x64.zip`, SHA-256 5A742A20A4F2425229B8A68AA83075CAA6ECDAC62DACB4832D673CDCDFD53EC9, och som kandidat i `artifacts/candidate-1.0.1/win-x64`. Mot 1.0.1 passerade promptgranskningen 26/26 och videogranskningens stängning 9/9. Kärn-, capture-, media- och transkriberingssviterna kördes inte.
 
-Registrera inte autostart på nytt för en osignerad EXE under OneDrive och återställ inte filen ur karantän. Nästa installation kräver ett undantag från IT eller en signerad installation utanför OneDrive.
+Registrera inte autostart på nytt för en osignerad EXE under OneDrive och återställ inte filen ur karantän. Nästa installation kräver ett undantag från IT eller en signerad installation utanför OneDrive. Från källcommit för 261020-asp spärrar appen själv autostart för osignerade kopior i OneDrive; paket 1.0.1 saknar spärren.
 
 ## Quick Tasks Completed
 
@@ -30,3 +30,4 @@ Registrera inte autostart på nytt för en osignerad EXE under OneDrive och åte
 | 261018-kqh | 2026-10-18 | Konkreta svenska UI-texter med stop-slop; båda teman och paket 0.4.2-web | 0993491 | complete; fysisk acceptans human_needed |
 | 261018-nrt | 2026-10-18 | Avbrytbara startsteg och sen resursstädning; paket 0.4.3-web | 5103cfe | complete; fysisk acceptans human_needed |
 | 261019-wui | 2026-10-19 | Windows-UI/UX: delat tema, egenritade kontroller och samma fönsterupplägg i nio fönster; paket 1.0.1 byggt, inte installerat | f3b59d8, 0381304 | complete; handprov human_needed |
+| 261020-asp | 2026-10-20 | Autostart spärrad för osignerade kopior i OneDrive: hemfönster, ikonmeny och `--enable-autostart` (exitkod 3); inget nytt paket | se git-loggen | complete; kärnsviten ej körd, handprov human_needed |
