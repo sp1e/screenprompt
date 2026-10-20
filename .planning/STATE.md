@@ -30,4 +30,4 @@ Registrera inte autostart på nytt för en osignerad EXE under OneDrive och åte
 | 261018-kqh | 2026-10-18 | Konkreta svenska UI-texter med stop-slop; båda teman och paket 0.4.2-web | 0993491 | complete; fysisk acceptans human_needed |
 | 261018-nrt | 2026-10-18 | Avbrytbara startsteg och sen resursstädning; paket 0.4.3-web | 5103cfe | complete; fysisk acceptans human_needed |
 | 261019-wui | 2026-10-19 | Windows-UI/UX: delat tema, egenritade kontroller och samma fönsterupplägg i nio fönster; paket 1.0.1 byggt, inte installerat | f3b59d8, 0381304 | complete; handprov human_needed |
-| 261020-asp | 2026-10-20 | Autostart spärrad för osignerade kopior i OneDrive: hemfönster, ikonmeny och `--enable-autostart` (exitkod 3); inget nytt paket | se git-loggen | complete; kärnsviten ej körd, handprov human_needed |
+| 261020-asp | 2026-10-20 | Autostart spärrad för osignerade kopior i OneDrive: hemfönster, ikonmeny och `--enable-autostart` (exitkod 3); inget nytt paket | se git-loggen | complete; kärnsviten 27/27 (kort rapportrot), handprov human_needed |

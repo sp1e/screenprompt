@@ -19,9 +19,14 @@ Regeln ligger i `StartupRegistration.BlockReason`. Signaturen kontrolleras med `
 - Bygget i OneDrive: `--status` gav version 1.0.1 och `autoStartBlockedReason` satt. `--enable-autostart` gav exitkod 3. Run-värdet `ScreenPrompt.sp1e` saknades före och efter.
 - `--ui-proof` visar den grå rutan och förklaringen i båda teman. Bilder och statusfiler ligger lokalt i `artifacts/autostart-guard-20261020-215624/`.
 
-Kärnverifieringen (`ScreenPrompt.Verification`) har fått kontrollen `startup.blocked-for-unsigned-onedrive-copy` men kördes inte, eftersom sviten skriver till urklippet. Inget nytt paket är byggt; 1.0.1-arkivet saknar spärren.
+Kärnverifieringen (`ScreenPrompt.Verification`) kördes 2026-10-20 när Simon sa att urklippet var fritt. Den fick den nya kontrollen `startup.blocked-for-unsigned-onedrive-copy`.
+
+- Utan fas 3-argumenten: 18/18.
+- Med fas 3-argumenten som i `Verify-Release.ps1`, rapportrot `artifacts/autostart-guard-20261020-215624/core-full/`: 26/27. `phase3.live.real-local-chunks-skip-old-preview-and-cancel-cleanly` gav motorfelet "Den lokala motorn kunde inte transkribera ljudet.", samma fel som `native-package/core.json` fick i 1.0 med en lång rapportrot.
+- Omprov med kort rapportrot `artifacts/verification/v1.0/u/`: 27/27. Motor och modell kom från `artifacts/candidate-1.0.1/win-x64/transcription` och `artifacts/dependencies/models/ggml-base-q5_1.bin`.
+
+Inget nytt paket är byggt; 1.0.1-arkivet saknar spärren.
 
 ## Kvar
 
-- Kör kärnverifieringen när urklippet är fritt.
 - Handprov: öppna hemfönstret och ikonmenyn från en kopia i OneDrive och kontrollera texten.
