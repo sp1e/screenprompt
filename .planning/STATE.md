@@ -1,6 +1,6 @@
 # State
 
-Fas: 5 av 5, teknisk leverans klar 2026-10-18. Windows 1.0.0 och webb 1.0.0-web är lokalt paketerade och tekniskt verifierade. Produktcommit: b0bb9be33a2fe3077dc85431fc64f65dd650d4e0. Fysisk användaracceptans: **human_needed**, enligt Simons uttryckliga val att leverera med handproven kvar. Befintlig Windows 0.3-installation och autostart har inte ersatts.
+Fas: 5 av 5, teknisk leverans klar 2026-10-18. Windows 1.0.0 och webb 1.0.0-web är lokalt paketerade och tekniskt verifierade. Produktcommit: b0bb9be33a2fe3077dc85431fc64f65dd650d4e0. Fysisk användaracceptans: **human_needed**, enligt Simons uttryckliga val att leverera med handproven kvar. Windows 1.0.1 med UI-putsningen (261019-wui) är paketerad men inte installerad. Ingen fungerande installation finns just nu; se Installation nedan.
 
 150 Windowskontroller mot paketets DLL-filer (26 + 29 + 9 + 9 + 51 + 26), 53 webbenhetstester och 18 browserprov mot extraherad webb. Separata prov för start/återanvändning/stopp, femminutersinspelning och tre resurscykler passerade. Ljust och mörkt tema granskades visuellt; systemval, beständighet, fokus och mobil ordning provades automatiskt.
 
@@ -11,6 +11,16 @@ Första nativepaketkörningen gav 149/150. Långa provsökvägar är en möjlig 
 Detaljer och pakethashar: [slutrapport](../docs/VERIFIERING-1.0.md). Nästa steg för användaren: [återstående handprov](phases/05-version-1-0-och-slutverifiering/05-HUMAN-UAT.md). Öppna krav står kvar. Webben saknar transkribering, liveritning, Windows filurklipp och redigerbara Windowsprojekt.
 
 Källkod levereras till privata sp1e/screenprompt. Paket, modellvikter och råkvitton ligger lokalt under artifacts och ingår inte i Git. Pushidentitet kontrolleras efter dokumentationscommit; paketens produktcommit förblir den ovan.
+
+## Installation
+
+Kontrollerat 2026-10-20: ingen ScreenPrompt-process körs och HKCU Run saknar värdet `ScreenPrompt.sp1e`.
+
+- 2026-10-18 ersatte Codex 0.3 med 1.0.0 i `artifacts/release/win-x64` och satte autostart med `--tray`. Kvitto: `artifacts/verification/v1.0/installation-20261018-214112.json`. Rollback av 0.3: `artifacts/rollback/before-1.0-20261018-214112`.
+- 2026-10-19 01:09 tog Microsoft Defender bort `ScreenPrompt.exe` och Run-värdet `ScreenPrompt.sp1e` (`Behavior:Win32/SuspiciousFileInRunKey.A!cl`, hot-id 2147763638). De övriga 35 filerna i 1.0-installationen ligger kvar. 01:20 tog Defender även bort `ScreenPrompt.exe` i tre testmappar under `tests/*/bin/Release`, med samma hot-id.
+- 1.0.1 finns som `artifacts/packages/ScreenPrompt-1.0.1-win-x64.zip`, SHA-256 5A742A20A4F2425229B8A68AA83075CAA6ECDAC62DACB4832D673CDCDFD53EC9, och som kandidat i `artifacts/candidate-1.0.1/win-x64`. Mot 1.0.1 passerade promptgranskningen 26/26 och videogranskningens stängning 9/9. Kärn-, capture-, media- och transkriberingssviterna kördes inte.
+
+Registrera inte autostart på nytt för en osignerad EXE under OneDrive och återställ inte filen ur karantän. Nästa installation kräver ett undantag från IT eller en signerad installation utanför OneDrive.
 
 ## Quick Tasks Completed
 

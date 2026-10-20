@@ -4,6 +4,8 @@ Ett personligt Windows-verktyg för att förklara uppgifter för Claude Desktop 
 
 Windows 1.0 innehåller lokal transkribering efter stopp, ett separat redigerbart promptförslag och valda markerade bilder. Den fristående webbversionen 1.0 har inspelning, granskning, bildmarkering och separat export av video och promptpaket. Versionen anger den tekniska leveransen; handproven med dina enheter och mottagarappar återstår.
 
+Windows 1.0.1 har samma funktioner med putsat gränssnitt: knappar, listor, reglage och rullister följer mörkt tema, och alla nio fönster har samma upplägg med leveransknappen till höger i foten. `--status` visar nu rätt version.
+
 ## Fristående webbversion
 
 Starta från projektroten med Node.js installerat:
@@ -23,6 +25,8 @@ Se [webbguiden](docs/WEBBVERSION.md), [verifieringen av 1.0](docs/VERIFIERING-1.
 ## Använda
 
 Packa upp Windows-paketet och starta `ScreenPrompt.exe`. Appen fortsätter i bakgrunden när huvudfönstret stängs. Dubbelklicka på ikonen vid Windows-klockan för att öppna den igen. Avsluta i ikonens meny stänger appen med spara/kasta/avbryt-val för osparad videoredigering. Avsluta en tidigare version själv före bytet; en byggning ersätter inte installationen eller autostarten.
+
+**Autostart på måldatorn:** Microsoft Defender tog 2026-10-19 bort den installerade `ScreenPrompt.exe` och autostartvärdet (`SuspiciousFileInRunKey`). Samma natt tog Defender även bort ScreenPrompt.exe i tre testmappar som saknade autostart. Registrera inte autostart på nytt för en osignerad kopia under OneDrive. Installera först när IT har godkänt ett undantag eller med en signerad kopia utanför OneDrive. Läget står i `.planning/STATE.md`.
 
 - **Ctrl+Alt+Shift+S** tar en områdesskärmbild. Under inspelning tar det en bild från videokällan.
 - **Ctrl+Alt+Shift+R** öppnar inspelningsvalet eller stoppar inspelningen.
