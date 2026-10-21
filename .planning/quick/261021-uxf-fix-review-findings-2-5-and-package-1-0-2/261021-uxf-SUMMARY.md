@@ -23,9 +23,12 @@ Fynd 2–5 från UX-granskningen 2026-10-20 är åtgärdade i källcommit 4008f8
 - Kandidat `artifacts/candidate-1.0.2/win-x64`: 36 filer, ProductVersion 1.0.2+3ceaf68. `--status` gav version 1.0.2 och `autoStartBlockedReason` satt. HKCU Run saknar `ScreenPrompt.sp1e`.
 - Arkiv `artifacts/packages/ScreenPrompt-1.0.2-win-x64.zip`, SHA-256 DAF704CBFF9828E37BF0C15678EA2A3D72EBDE70B705C5D296EA0ABBD4AA52A7. `Package.ps1` jämförde varje post mot kandidatens hashar.
 
-Kärnsviten använder urklippet och kördes inte. Capture-, media- och transkriberingssviterna kördes inte heller. Ändringen rör bara Windows-projektets fönster.
+Kärnsviten (`ScreenPrompt.Verification`) kördes 2026-10-21 när Simon sa att urklippet var fritt, med fas 3-argumenten och motorn från `artifacts/candidate-1.0.2/win-x64/transcription`. Två körningar (`artifacts/verification/v1.0/x/` och `y/`) gav båda 26/27. `phase3.live.real-local-chunks-skip-old-preview-and-cancel-cleanly` transkriberade det första avsnittet rätt ("0–20 s: This is a local test recording …") men väntade förgäves i 70 s på det andra. Processorn låg på 100 % före och efter omprovet, och OneDrive använde 1,9 GB arbetsminne. Samma svit med samma låsta motorfiler gav 27/27 den 2026-10-20. `LiveTranscriptionSession` och provet är oförändrade sedan dess. Hög belastning är en trolig förklaring, men den är inte fastställd. De övriga 26 kontrollerna passerade, bland dem alla urklippsprov och `startup.blocked-for-unsigned-onedrive-copy`.
+
+Capture-, media- och transkriberingssviterna kördes inte mot 1.0.2. Ändringen rör bara Windows-projektets fönster.
 
 ## Kvar
 
 - Handprov med 1.0.2: promptgranskning efter ändrad tidslinje, videogranskningens tidsfält med komma och de tomma listorna.
+- Omprov av livetextprovet när datorn är mindre belastad.
 - Installation kräver IT-undantag eller signerad kopia utanför OneDrive.
