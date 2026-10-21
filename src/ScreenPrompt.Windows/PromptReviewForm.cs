@@ -22,6 +22,7 @@ public sealed class PromptReviewForm : Form
     private readonly ComboBox theme = Choice("theme", "Ljust eller mörkt tema", ["Systemtema", "Ljust tema", "Mörkt tema"]);
     private readonly CheckBox consent = new ReadableDisabledCheckBox() { Name = "externalConsent", Text = "Jag godkänner att valda ljudkällor skickas till min konfigurerade tjänst för detta jobb.", AutoSize = true, MaximumSize = new(1000, 0), Enabled = false };
     private readonly Label sources = Ui.Role(new Label { Name = "audioSources", AutoSize = true, MaximumSize = new(1100, 0), Margin = new(0, 2, 0, 6), UseMnemonic = false }, UiRole.Muted);
+    private readonly Label staleWarning = Ui.Role(new Label { Name = "staleTranscript", AutoSize = true, MaximumSize = new(1100, 0), Margin = new(0, 0, 0, 6), UseMnemonic = false, Visible = false }, UiRole.Danger);
     private readonly Label modelStatus = Ui.Role(new Label { Name = "modelStatus", AutoSize = true, Margin = new(6, 10, 0, 0) }, UiRole.Muted);
     private readonly Label status = new() { Name = "jobStatus", AutoSize = true, Margin = new(0, 0, 0, 2), UseMnemonic = false, AccessibleName = "Jobbstatus" };
     private readonly UiButton cancel = new() { Name = "cancelTranscription", Text = "Avbryt jobb", AccessibleName = "Avbryt jobb", Role = ButtonRole.Quiet, Enabled = false, Visible = false };
@@ -93,6 +94,7 @@ public sealed class PromptReviewForm : Form
 
         var information = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, Margin = new(0, 2, 0, 6) };
         information.Controls.Add(sources);
+        information.Controls.Add(staleWarning);
         information.Controls.Add(consent);
         root.Controls.Add(information, 0, 1);
 
@@ -148,7 +150,7 @@ public sealed class PromptReviewForm : Form
         root.SizeChanged += (_, _) =>
         {
             var available = Math.Max(200, root.ClientSize.Width - root.Padding.Horizontal - 8);
-            sources.MaximumSize = new(available, 0);
+            sources.MaximumSize = staleWarning.MaximumSize = new(available, 0);
             consent.MaximumSize = new(available, 0);
         };
         footer.SizeChanged += (_, _) =>
@@ -247,7 +249,7 @@ public sealed class PromptReviewForm : Form
             original.Text = project.Prompt.OriginalTranscript?.Text ?? "";
             draft.Text = project.Prompt.Draft;
             images.Items.Clear();
-            foreach (var path in ordered) images.Items.Add(new ImageChoice(path), selected.Contains(path));
+            for (var i = 0; i < ordered.Length; i++) images.Items.Add(new ImageChoice(ordered[i], i + 1), selected.Contains(ordered[i]));
             var focusIndex = Array.FindIndex(ordered, path => string.Equals(path, focused, StringComparison.OrdinalIgnoreCase));
             if (ordered.Length > 0) images.SelectedIndex = focusIndex >= 0 ? focusIndex : 0;
             RefreshSources();
@@ -265,17 +267,25 @@ public sealed class PromptReviewForm : Form
         var requestedText = requested.Count == 0 ? "inga ljudkällor" : string.Join(" + ", requested);
         var actual = p.Prompt.OriginalTranscript;
         sources.Text = $"Nästa jobb: {requestedText}. Transkriberar den behållna tidslinjen."
-            + (actual is null ? "" : $"\nOriginalets källor: {string.Join(", ", actual.SourceNames)} · språk: {actual.Language} · motor: {actual.Engine}.");
+            + (actual is null ? "" : $"\nOriginalets källor: {string.Join(", ", actual.SourceNames.Select(SourceLabel))} · språk: {LanguageLabel(actual.Language)} · motor: {EngineLabel(actual.Engine)}.");
+        var warning = "";
         if (actual is not null)
         {
             try
             {
                 if (!string.Equals(actual.SourceFingerprint, MediaEngine.GetTranscriptionFingerprint(p), StringComparison.OrdinalIgnoreCase))
-                    sources.Text += "\nLjudkällor eller tidslinje skiljer sig från originaltranskriptets underlag. Transkribera igen för ett aktuellt original.";
+                    warning = "Originaltranskriptet gäller inte längre: ljudkällor eller tidslinje har ändrats. Transkribera igen innan du kopierar prompten.";
             }
-            catch (ArgumentException) { sources.Text += "\nKontrollera projektets källor och tidslinje före nästa transkribering."; }
+            catch (ArgumentException) { warning = "Kontrollera projektets källor och tidslinje före nästa transkribering."; }
         }
+        staleWarning.Text = warning;
+        staleWarning.Visible = warning.Length > 0;
     }
+    // Transcripts store machine names; the window shows the Swedish words used elsewhere in the app.
+    private static string SourceLabel(string name) => name switch { "microphone" => "mikrofon", "system" => "datorljud", "mixed" => "blandat ljud", _ => name };
+    private static string LanguageLabel(string code) => code switch { "sv" => "svenska", "en" => "engelska", "auto" or "" => "automatiskt", _ => code };
+    private static string EngineLabel(string engine) => engine.StartsWith("external:", StringComparison.Ordinal)
+        ? $"extern tjänst ({engine["external:".Length..]})" : $"lokal ({engine})";
 
     private void ShowSelectedImage()
     {
@@ -304,7 +314,18 @@ public sealed class PromptReviewForm : Form
         var item = images.Items[index];
         var check = images.GetItemChecked(index);
         syncing = true;
-        try { images.Items.RemoveAt(index); images.Items.Insert(destination, item); images.SetItemChecked(destination, check); images.SelectedIndex = destination; }
+        try
+        {
+            images.Items.RemoveAt(index); images.Items.Insert(destination, item); images.SetItemChecked(destination, check);
+            // Keep "Bild n" equal to the row position after the swap.
+            foreach (var row in new[] { index, destination })
+            {
+                var on = images.GetItemChecked(row);
+                images.Items[row] = (ImageChoice)images.Items[row] with { Number = row + 1 };
+                images.SetItemChecked(row, on);
+            }
+            images.SelectedIndex = destination;
+        }
         finally { syncing = false; }
         Project.Prompt.SelectedImagePaths = images.CheckedItems.Cast<ImageChoice>().Select(image => image.Path).ToList();
         NotifyChanged();
@@ -475,9 +496,16 @@ public sealed class PromptReviewForm : Form
         }
         base.Dispose(disposing);
     }
-    private sealed record ImageChoice(string Path)
+    private sealed record ImageChoice(string Path, int Number)
     {
-        public override string ToString() => System.IO.Path.GetFileName(Path);
+        // File names carry a GUID; the list shows the row number and where the image came from.
+        public override string ToString() => $"Bild {Number} · " + System.IO.Path.GetFileName(Path) switch
+        {
+            var name when name.StartsWith("frame-", StringComparison.OrdinalIgnoreCase) => "bildruta ur videon",
+            var name when name.StartsWith("annotated-", StringComparison.OrdinalIgnoreCase) => "bildruta med ritning",
+            var name when name.StartsWith("selected-", StringComparison.OrdinalIgnoreCase) => "tagen under inspelningen",
+            var name => System.IO.Path.GetFileNameWithoutExtension(name),
+        };
     }
     private sealed class ReadableDisabledCheckBox : CheckBox
     {

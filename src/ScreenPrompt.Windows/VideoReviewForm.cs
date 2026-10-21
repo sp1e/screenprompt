@@ -39,6 +39,12 @@ public sealed class VideoReviewForm : Form
     private readonly CheckBox transcribeSystem = new() { Text = "Datorljud till transkribering", AutoSize = true };
     private readonly ComboBox themes = new UiComboBox { Width = 140, AccessibleName = "Utseende: följ systemet, ljust eller mörkt", Margin = new(0, 6, 0, 0) };
     private readonly Label timing = Ui.Text("", UiRole.Muted, margin: new(4, 2, 0, 0));
+    private readonly Label cutsEmpty = Ui.Text("Inga borttagna mittavsnitt. Markera ett intervall ovan och välj Ta bort markerat mittavsnitt.", UiRole.Muted, 320);
+    private readonly Label coversEmpty = Ui.Text("Inga övertäckningar. Dra i videobilden och välj Lägg till svart övertäckning.", UiRole.Muted, 320);
+    private readonly Label bookmarksEmpty = Ui.Text("Inga bilder markerades under inspelningen.", UiRole.Muted, 320);
+    private readonly UiButton restoreCut;
+    private readonly UiButton removeCover;
+    private readonly UiButton openBookmark;
     private readonly Label rectangleStatus = Ui.Text("Dra i videobilden eller ange rektangelns pixlar.", UiRole.Muted, 320);
     private readonly Label message = Ui.Role(new Label { AutoSize = false, Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false, AccessibleName = "Status" }, UiRole.Muted);
     private readonly List<Control> actions = [];
@@ -133,28 +139,30 @@ public sealed class VideoReviewForm : Form
             ("Till", rangeEnd, NowButton("Sätt till till bildrutans tid", () => rangeEnd.Value = current.Value))));
         Add(Ui.Text("Nu hämtar tiden från den aktuella bildrutan.", UiRole.Muted, 320));
         Add(InlineButton("Ta bort markerat mittavsnitt", AddCut));
-        Add(ListFrame(cuts));
-        Add(InlineButton("Återställ valt mittavsnitt", RemoveCut));
+        Add(ListFrame(cuts)); Add(cutsEmpty);
+        Add(restoreCut = InlineButton("Återställ valt mittavsnitt", RemoveCut));
         Add(Heading("Täck över under markerat intervall"), 16);
         Add(rectangleStatus);
         Add(CoordinateRow("X", coverX, "Y", coverY));
         Add(CoordinateRow("Bredd", coverWidth, "Höjd", coverHeight));
         Add(InlineButton("Lägg till svart övertäckning", AddCover));
-        Add(ListFrame(covers));
-        Add(InlineButton("Ta bort vald övertäckning", RemoveCover));
+        Add(ListFrame(covers)); Add(coversEmpty);
+        Add(removeCover = InlineButton("Ta bort vald övertäckning", RemoveCover));
         Add(Heading("Ljud"), 16);
         Add(microphone); Add(systemAudio);
         Add(Ui.Text("Separata ljudval kräver inspelade källfiler. Grundmixen följer inspelningens ljudreglage.", UiRole.Muted, 320));
         Add(transcribeMicrophone); Add(transcribeSystem);
         Add(Ui.Text("Transkript och prompt transkriberar valda källor och klipp lokalt. Ett befintligt transkript ändras först när du kör ett nytt jobb.", UiRole.Muted, 320));
         Add(Heading("Bilder markerade under inspelningen"), 16);
-        Add(ListFrame(bookmarks));
-        Add(InlineButton("Öppna markerad bild i bildeditorn", () =>
+        Add(ListFrame(bookmarks)); Add(bookmarksEmpty);
+        Add(openBookmark = InlineButton("Öppna markerad bild i bildeditorn", () =>
         {
             if (bookmarks.SelectedIndex >= 0 && bookmarks.SelectedIndex < this.project.Bookmarks.Count)
                 SetPosition(this.project.Bookmarks[bookmarks.SelectedIndex]);
             _ = StartOperationAsync("Hämtar markerad bildruta…", OpenFrameAsync);
         }));
+        // A list action stays disabled until a row is chosen; an empty list says how to fill it.
+        foreach (var list in new[] { cuts, covers, bookmarks }) list.SelectedIndexChanged += (_, _) => UpdateListActions();
         Add(Ui.Text("Ett sparat projekt innehåller originalvideo och källjud för fortsatt redigering. Kopierad eller sparad video innehåller dina färdiga redigeringar.", UiRole.Muted, 320), 16);
         editPanel.Controls.Add(options);
         split.Panel2.Controls.Add(editPanel);
@@ -214,7 +222,7 @@ public sealed class VideoReviewForm : Form
         ApplyTheme();
     }
 
-    private static NumericUpDown TimeControl(string name) => new() { DecimalPlaces = 3, Increment = 0.1m, Width = 94, Maximum = 86400, AccessibleName = name };
+    private static NumericUpDown TimeControl(string name) => new SwedishNumericUpDown { DecimalPlaces = 3, Increment = 0.1m, Width = 94, Maximum = 86400, AccessibleName = name };
     private static NumericUpDown CoordinateControl(string name) => new() { Width = 82, Maximum = 32768, AccessibleName = name };
     private static Label Heading(string text) => Ui.Text(text, UiRole.Heading);
     // Label, value and an optional "Nu" button per row, so the fields line up instead of wrapping.
@@ -300,12 +308,23 @@ public sealed class VideoReviewForm : Form
             foreach (var bookmark in project.Bookmarks) bookmarks.Items.Add(FormatTime(bookmark));
         }
         finally { syncing = false; }
+        UpdateListActions();
         preview.SourceSize = new(project.Width, project.Height);
-        timing.Text = $"Original: {FormatTime(project.DurationSeconds)}  ·  {project.Width} × {project.Height} px  ·  Export: {FormatTime(EditedDuration())}  ·  {project.Cuts.Count} mittklipp, {project.Redactions.Count} övertäckningar";
+        timing.Text = $"Original: {FormatTime(project.DurationSeconds)}  ·  {project.Width} × {project.Height} px  ·  Export: {FormatTime(EditedDuration())}  ·  {project.Cuts.Count} borttagna mittavsnitt, {project.Redactions.Count} övertäckningar";
         Text = $"ScreenPrompt · Granska och redigera video{(dirty ? " *" : "")}";
     }
     private static decimal Clamp(decimal value, NumericUpDown control) => Math.Clamp(value, control.Minimum, control.Maximum);
-    private static string FormatTime(double value) => TimeSpan.FromSeconds(Math.Max(0, value)).ToString(@"mm\:ss\.fff");
+    // Comma before milliseconds, as in the time fields (SwedishNumericUpDown), whatever the Windows region.
+    private static string FormatTime(double value) => TimeSpan.FromSeconds(Math.Max(0, value)).ToString(@"mm\:ss\,fff");
+    private void UpdateListActions()
+    {
+        restoreCut.Enabled = cuts.SelectedIndex >= 0;
+        removeCover.Enabled = covers.SelectedIndex >= 0;
+        openBookmark.Enabled = bookmarks.SelectedIndex >= 0;
+        cutsEmpty.Visible = cuts.Items.Count == 0;
+        coversEmpty.Visible = covers.Items.Count == 0;
+        bookmarksEmpty.Visible = bookmarks.Items.Count == 0;
+    }
     private double EditedDuration()
     {
         var start = Math.Clamp(project.TrimStart, 0, project.DurationSeconds);

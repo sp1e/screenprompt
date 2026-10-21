@@ -51,6 +51,7 @@ internal static class Program
             diagnostic.SetValue(review, true);
             review.Show();
             diagnostic.SetValue(review, false);
+            CheckListStatesAndTimes(review, project);
             // Request close before pumping messages: OnShown's 220 ms preview timer
             // is stopped by the real close flow before any media child can start.
             reject = (_, e) => { if (!e.Cancel) e.Cancel = true; };
@@ -127,6 +128,31 @@ internal static class Program
     {
         try { using var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return false; }
         catch (IOException) { return true; }
+    }
+    // Empty lists explain themselves, list actions wait for a chosen row and times use a decimal comma (en-GB machine included).
+    private static void CheckListStatesAndTimes(VideoReviewForm review, VideoProject project)
+    {
+        T Field<T>(string name) => (T)(typeof(VideoReviewForm).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(review)
+            ?? throw new InvalidOperationException(name + " saknas."));
+        var cuts = Field<ListBox>("cuts");
+        var restore = Field<Button>("restoreCut");
+        var empty = Field<Label>("cutsEmpty");
+        Record("Empty cut list shows how to add a cut and disables restore", empty.Visible && !restore.Enabled && !Field<Button>("removeCover").Enabled && !Field<Button>("openBookmark").Enabled);
+        project.Cuts.Add(new(0.5, 1.25));
+        typeof(VideoReviewForm).GetMethod("SyncControls", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(review, null);
+        Record("Listed cut uses a decimal comma and hides the empty text", cuts.Items.Count == 1 && (string)cuts.Items[0] == "00:00,500 – 00:01,250" && !empty.Visible);
+        Record("Restore stays disabled until a cut is chosen", !restore.Enabled);
+        cuts.SelectedIndex = 0;
+        Record("Choosing a cut enables restore", restore.Enabled);
+        project.Cuts.Clear();
+        typeof(VideoReviewForm).GetMethod("SyncControls", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(review, null);
+        using var time = new SwedishNumericUpDown { DecimalPlaces = 3, Maximum = 100 };
+        time.CreateControl();
+        time.Text = "1,5";
+        var comma = time.Value;
+        time.Text = "2.25";
+        var point = time.Value;
+        Record("Time field reads comma and point and shows a comma", comma == 1.5m && point == 2.25m && time.Text == "2,250");
     }
     private static void Record(string name, bool passed) => checks.Add(new(name, passed, passed ? null : "Kontrollen gav oväntat resultat."));
     private static void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }

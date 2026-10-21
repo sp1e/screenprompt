@@ -94,7 +94,11 @@ internal static class Program
             form.RefreshImages();
             draft.Text = "Getter resolves the new project";
             Record("Getter follows a replaced project after undo", project.Prompt.Draft == draft.Text && previous.Prompt.Draft != draft.Text);
-            Record("Changed source or timeline is visible beside preserved original", Find<Label>(form, "audioSources").Text.Contains("skiljer sig", StringComparison.Ordinal));
+            var stale = Find<Label>(form, "staleTranscript");
+            Record("Changed source or timeline shows a separate warning beside preserved original", stale.Visible && stale.Text.Contains("gäller inte längre", StringComparison.Ordinal) && Ui.RoleOf(stale) == UiRole.Danger);
+            var sourceText = Find<Label>(form, "audioSources").Text;
+            Record("Original's sources and language use Swedish words", !sourceText.Contains("microphone", StringComparison.Ordinal) && !sourceText.Contains("språk: en ·", StringComparison.Ordinal) && !sourceText.Contains("språk: auto ·", StringComparison.Ordinal));
+            Record("Image rows show position and origin, not GUID file names", list.Items.Cast<object>().Select(item => item.ToString()).SequenceEqual(["Bild 1 · bildruta med ritning", "Bild 2 · bildruta med ritning", "Bild 3 · bildruta med ritning"]));
 
             foreach (var selection in new[] { ThemeChoice.Light, ThemeChoice.Dark })
             {
