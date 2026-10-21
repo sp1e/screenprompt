@@ -6,6 +6,8 @@ Windows 1.0 innehåller lokal transkribering efter stopp, ett separat redigerbar
 
 Windows 1.0.1 har samma funktioner med putsat gränssnitt: knappar, listor, reglage och rullister följer mörkt tema, och alla nio fönster har samma upplägg med leveransknappen till höger i foten. `--status` visar nu rätt version.
 
+Windows 1.0.2 rättar fynd från UX-granskningen 2026-10-20. Bildlistan i promptgranskningen visar "Bild 2 · bildruta med ritning" i stället för filnamn. Ett inaktuellt originaltranskript får en egen röd varningsrad, och källor och språk visas på svenska. Tiderna i videogranskningen har decimalkomma oavsett Windows-region. Tomma listor förklarar hur de fylls, och knappar för en vald rad är grå tills du väljer en rad. 1.0.2 innehåller också spärren mot autostart nedan.
+
 ## Fristående webbversion
 
 Starta från projektroten med Node.js installerat:
@@ -28,7 +30,7 @@ Packa upp Windows-paketet och starta `ScreenPrompt.exe`. Appen fortsätter i bak
 
 **Autostart på måldatorn:** Microsoft Defender tog 2026-10-19 bort den installerade `ScreenPrompt.exe` och autostartvärdet (`SuspiciousFileInRunKey`). Samma natt tog Defender även bort ScreenPrompt.exe i tre testmappar som saknade autostart. Registrera inte autostart på nytt för en osignerad kopia under OneDrive. Installera först när IT har godkänt ett undantag eller med en signerad kopia utanför OneDrive. Läget står i `.planning/STATE.md`.
 
-Källkoden efter paket 1.0.1 spärrar autostart för en osignerad kopia i OneDrive. Rutan i hemfönstret och valet i ikonmenyn är grå med en förklaring, och `--enable-autostart` avslutar med kod 3 utan att skriva något. `--status` visar skälet i `autoStartBlockedReason`. En befintlig autostart går fortfarande att slå av.
+Från 1.0.2 spärrar appen autostart för en osignerad kopia i OneDrive. Rutan i hemfönstret och valet i ikonmenyn är grå med en förklaring, och `--enable-autostart` avslutar med kod 3 utan att skriva något. `--status` visar skälet i `autoStartBlockedReason`. En befintlig autostart går fortfarande att slå av.
 
 - **Ctrl+Alt+Shift+S** tar en områdesskärmbild. Under inspelning tar det en bild från videokällan.
 - **Ctrl+Alt+Shift+R** öppnar inspelningsvalet eller stoppar inspelningen.
