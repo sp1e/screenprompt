@@ -7,7 +7,7 @@ import { runExport } from './lib/export.mjs';
 import { promptZip } from './lib/zip.mjs';
 const $ = id => document.getElementById(id);
 const model = new PromptModel(), store = await new TemporaryStore().init();
-let source, output, job, edits = { start: 0, end: 0, cuts: [], covers: [], crop: { ...FULL_FRAME } }, annotation, annotationTime, frameHandle, frameTimer, previewDrawTime = -Infinity, pendingDraw, hasWork = false, previewSeeking = false, previewEpoch = 0, exportIndex = 0, openingImage = false, markers = [], controlWindow = null;
+let source, output, job, edits = { start: 0, end: 0, cuts: [], covers: [], crop: { ...FULL_FRAME } }, annotation, annotationTime, frameHandle, frameTimer, previewDrawTime = -Infinity, pendingDraw, hasWork = false, previewSeeking = false, previewEpoch = 0, exportIndex = 0, sourceIndex = 0, openingImage = false, markers = [], controlWindow = null;
 const downloadUrls = new Map(), video = $('source-video'), canvas = $('review-canvas'), context = canvas.getContext('2d', { alpha: false }), mediaQuery = matchMedia('(prefers-color-scheme: dark)');
 let theme = 'system'; try { theme = localStorage.getItem('screenprompt-theme') || 'system'; } catch {}
 if (!['system', 'dark', 'light'].includes(theme)) theme = 'system';
@@ -77,12 +77,12 @@ $('mark-time').addEventListener('click', markTime);
 $('control-window').addEventListener('click', guard(openControlWindow));
 document.addEventListener('keydown', event => { if (event.key.toLowerCase() !== 'm' || event.repeat || event.ctrlKey || event.altKey || event.metaKey || !isRecording() || event.target.closest?.('input, textarea, select, [contenteditable]')) return; event.preventDefault(); markTime(); });
 $('stop-recording').addEventListener('click', () => { job?.session?.stop(); $('stop-recording').disabled = true; status('Avslutar inspelningen…'); });
-async function acceptSource(result, label, signal, marks = []) {
+async function acceptSource(result, label, signal, marks = [], filename = null) {
   let url;
   try {
     const blob = await result.blob(); const metadata = await validateMediaBlob(blob, { signal }); if (signal?.aborted) throw new DOMException('Avbruten', 'AbortError');
     url = URL.createObjectURL(blob); await loadVideo(video, url, signal); if (signal?.aborted) throw new DOMException('Avbruten', 'AbortError');
-    const previous = source; source = { ...metadata, type: result.type || metadata.type, result, url, label }; url = undefined;
+    const previous = source, type = result.type || metadata.type; source = { ...metadata, type, result, url, label, filename: filename ?? `ScreenPrompt-original-${++sourceIndex}.${extensionFor(type)}` }; url = undefined;
     if (previous) await releaseOwned(previous);
     if (output) { await releaseOwned(output); output = null; }
     edits = { start: 0, end: source.duration, cuts: [], covers: [], crop: { ...FULL_FRAME } }; fillCrop(FULL_FRAME); $('crop-drag').checked = false; $('trim-start').value = '0'; $('trim-end').value = String(floorDecimals(source.duration)); $('cut-start').value = '0'; $('cut-end').value = String(floorDecimals(Math.min(1, source.duration))); $('cover-start').value = '0'; $('cover-end').value = String(floorDecimals(source.duration));
@@ -110,7 +110,7 @@ $('import-video').addEventListener('change', guard(async event => {
     status('Kontrollerar och läser videon…'); await validateMediaBlob(file, { signal: current.controller.signal });
     const signal = current.controller.signal;
     const sink = await abortable(signal, () => store.createSink({ type: file.type || 'video/webm' }), late => late.abort());
-    try { for (let offset = 0; offset < file.size; offset += 4 * 1024 ** 2) await abortable(signal, () => sink.append(file.slice(offset, offset + 4 * 1024 ** 2))); const result = await abortable(signal, () => sink.close(), late => late.dispose()); await acceptSource(result, file.name, signal); $('track-status').textContent = 'Importerad video: befintliga ljudspår ingår som en mix. Separata mikrofon- och datorljudspår visas inte efter import.'; } catch (error) { const cleanup = sink.abort(); if (signal.aborted) cleanup.catch(() => {}); else await cleanup; throw error; }
+    try { for (let offset = 0; offset < file.size; offset += 4 * 1024 ** 2) await abortable(signal, () => sink.append(file.slice(offset, offset + 4 * 1024 ** 2))); const result = await abortable(signal, () => sink.close(), late => late.dispose()); await acceptSource(result, file.name, signal, [], file.name); $('track-status').textContent = 'Importerad video: befintliga ljudspår ingår som en mix. Separata mikrofon- och datorljudspår visas inte efter import.'; } catch (error) { const cleanup = sink.abort(); if (signal.aborted) cleanup.catch(() => {}); else await cleanup; throw error; }
   });
 }));
 function stopFrameLoop() { if (frameHandle !== undefined) video.cancelVideoFrameCallback?.(frameHandle); clearTimeout(frameTimer); frameHandle = undefined; frameTimer = undefined; }
@@ -155,6 +155,8 @@ $('export-video').addEventListener('click', guard(() => transact('export', async
   try { const result = await runExport({ source, snapshot, store, signal: current.controller.signal, onProgress: progress => { $('export-progress').value = progress; } }); let url; try { const blob = await result.blob(); await validateMediaBlob(blob, { signal: current.controller.signal }); checkAbort(current.controller.signal); url = URL.createObjectURL(blob); } catch (error) { await result.dispose(); throw error; } const previous = output; output = { result, url, filename: `ScreenPrompt-redigerad-${++exportIndex}.${extensionFor(result.type)}` }; if (previous) await releaseOwned(previous); $('export-info').textContent = `Redigerad video klar · ${(result.size / 1024 ** 2).toFixed(1)} MiB · ${result.type}. Senare ändringar kräver ny export.`; status('Den redigerade videon är klar. Ladda ned den separat.'); } finally { $('export-progress').hidden = true; }
 })));
 $('download-video').addEventListener('click', guard(async () => { if (!output) return; download(await output.result.blob(), output.filename); status('Videons nedladdning har startats.'); }));
+// The original is the accepted source file itself: no trim, cover, crop or re-encoding.
+$('download-original').addEventListener('click', guard(async () => { if (!source) return; download(await source.result.blob(), source.filename); status('Originalets nedladdning har startats. Filen innehåller inga redigeringar.'); }));
 function closeAnnotation() { if (!$('annotation-dialog').open) return; $('annotation-dialog').close(); }
 $('close-annotation').addEventListener('click', closeAnnotation);
 $('annotation-dialog').addEventListener('keydown', event => {

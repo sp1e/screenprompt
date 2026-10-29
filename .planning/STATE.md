@@ -12,6 +12,8 @@ Fas: 5 av 5, teknisk leverans klar 2026-10-18. Windows 1.0.0 och webb 1.0.0-web 
 
 2026-10-29: webb 1.5.0 lägger knappen **Nu** bredvid varje start- och sluttid. Se [261029-now](quick/261029-now-web-playhead-times/261029-now-SUMMARY.md).
 
+2026-10-29: webb 1.6.0 laddar ned källvideon som den är med **Ladda ned original**. Se [261029-org](quick/261029-org-web-original-download/261029-org-SUMMARY.md).
+
 150 Windowskontroller mot paketets DLL-filer (26 + 29 + 9 + 9 + 51 + 26), 53 webbenhetstester och 18 browserprov mot extraherad webb. Separata prov för start/återanvändning/stopp, femminutersinspelning och tre resurscykler passerade. Ljust och mörkt tema granskades visuellt; systemval, beständighet, fokus och mobil ordning provades automatiskt.
 
 Windows i färsk vila: 0 % CPU, 48,61 MiB working set och 11,20 MiB privata byte. Efter två slutförda och en avbruten transkribering: 0.0008 % CPU, 79.8 MiB working set och 25.08 MiB privata byte. Båda viloproven klarade målen utan tvingad GC. Chromium mäts separat och omfattas inte av Windows 100 MB-mål. Åtta registrerade webbtestprocesser kontrollerades avslutade.
@@ -48,3 +50,4 @@ Registrera inte autostart på nytt för en osignerad EXE under OneDrive och åte
 | 261029-frm | 2026-10-29 | Webb 1.3.0: tidsstyrda färgade ramar i granskning, bilder och export; svarta rutor ritas alltid överst | se git-loggen | complete; 1.3.1 rättar förifyllda sluttider (Codex-fynd i sp1e/sp1e.se#388); webb 59/59 + 21/21, handprov human_needed |
 | 261029-blk | 2026-10-29 | Webb 1.4.0: **Ta bilder vid alla tidpunkter** skapar omarkerade bilder vid varje markering, högst tolv | se git-loggen | complete; 1.4.1 stoppar serien vid uppspelning (Codex-fynd i sp1e/sp1e.se#393) och provar musdragen; webb 59/59 + 21/21, handprov human_needed |
 | 261029-now | 2026-10-29 | Webb 1.5.0: **Nu** fyller start- och sluttider för trimning, mittavsnitt och övertäckningar från spelhuvudet | se git-loggen | complete; webb 59/59 + 22/22, handprov human_needed |
+| 261029-org | 2026-10-29 | Webb 1.6.0: **Ladda ned original** hämtar källvideon utan redigeringar och omkodning | se git-loggen | complete; webb 59/59 + 22/22, handprov human_needed |
