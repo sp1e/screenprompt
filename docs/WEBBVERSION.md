@@ -61,7 +61,7 @@ Skriv eller klistra in förklaringen i Originalunderlag och välj **Bevara origi
 
 Webbversionen har ingen automatisk transkribering, livetext, områdesväljare under inspelning eller ritning under inspelning. Beskärning efter stopp finns i webben. Dessa funktioner hör till Windows-appen. Redigerbara `.screenprompt`-projekt kan inte öppnas här. I webben använder du egen text och bilder efter stopp.
 
-Arbetsytan sparar inget permanent projektbibliotek. Exportera det du vill behålla innan du lämnar fliken. **Rensa arbete** frigör tillfälliga medier. Vänta tills en nedladdning är färdig innan du rensar eller stänger fliken.
+Arbetsytan sparar inget permanent projektbibliotek. Exportera det du vill behålla innan du lämnar fliken. **Spara redigeringar** laddar ned en JSON-fil med tider, svarta rutor, ramar, beskärning och markerade tidpunkter. Filen innehåller ingen video, inga bilder och ingen text. Öppna samma video, till exempel filen från **Ladda ned original**, och välj sedan **Öppna redigeringar**. Appen jämför videons längd och bildstorlek med filen och ändrar ingenting om filen hör till en annan video. **Rensa arbete** frigör tillfälliga medier. Vänta tills en nedladdning är färdig innan du rensar eller stänger fliken.
 
 När det går använder appen webbläsarens tillfälliga diskcache, OPFS, med fillås som skyddar andra flikars aktiva filer. Varje videofil är begränsad till 128 MiB och skrivkön till 16 MiB. Äldre inaktiv cache städas efter sju dagar eller över en mjuk gräns på 256 MiB. Utan stöd använder appen en RAM-reserv på sammanlagt högst 64 MiB för sina videofiler. Större jobb ger ett synligt fel. Bildantal, ritdata och nedladdningslänkar har egna gränser.
 

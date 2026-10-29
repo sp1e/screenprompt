@@ -1,4 +1,4 @@
-import { FULL_FRAME, LIMITS, PromptModel, coverStyle, cropRect, cropSize, fieldRect, fitSize, floorDecimals, interval, isFullFrame, keepIntervals, markerTimes, normalizedRect, renderFrame, validateEdits } from './lib/domain.mjs';
+import { FULL_FRAME, LIMITS, PromptModel, coverStyle, cropRect, cropSize, editsDocument, fieldRect, fitSize, floorDecimals, interval, isFullFrame, keepIntervals, markerTimes, normalizedRect, readEditsDocument, renderFrame, validateEdits } from './lib/domain.mjs';
 import { TemporaryStore } from './lib/storage.mjs';
 import { CaptureSession, validateMediaBlob } from './lib/capture.mjs';
 import { abortable, checkAbort, extensionFor, loadVideo, releaseVideo, seekVideo } from './lib/media.mjs';
@@ -7,7 +7,7 @@ import { runExport } from './lib/export.mjs';
 import { promptZip } from './lib/zip.mjs';
 const $ = id => document.getElementById(id);
 const model = new PromptModel(), store = await new TemporaryStore().init();
-let source, output, job, edits = { start: 0, end: 0, cuts: [], covers: [], crop: { ...FULL_FRAME } }, annotation, annotationTime, frameHandle, frameTimer, previewDrawTime = -Infinity, pendingDraw, hasWork = false, previewSeeking = false, previewEpoch = 0, exportIndex = 0, sourceIndex = 0, openingImage = false, markers = [], controlWindow = null;
+let source, output, job, edits = { start: 0, end: 0, cuts: [], covers: [], crop: { ...FULL_FRAME } }, annotation, annotationTime, frameHandle, frameTimer, previewDrawTime = -Infinity, pendingDraw, hasWork = false, previewSeeking = false, previewEpoch = 0, exportIndex = 0, sourceIndex = 0, editsIndex = 0, openingImage = false, markers = [], controlWindow = null;
 const downloadUrls = new Map(), video = $('source-video'), canvas = $('review-canvas'), context = canvas.getContext('2d', { alpha: false }), mediaQuery = matchMedia('(prefers-color-scheme: dark)');
 let theme = 'system'; try { theme = localStorage.getItem('screenprompt-theme') || 'system'; } catch {}
 if (!['system', 'dark', 'light'].includes(theme)) theme = 'system';
@@ -223,5 +223,14 @@ async function reset() {
   for (const [url, entry] of downloadUrls) { clearTimeout(entry.timer); URL.revokeObjectURL(url); } downloadUrls.clear(); model.images.forEach(image => URL.revokeObjectURL(image.thumbnailUrl)); model.images = []; model.original = ''; model.draft = ''; for (const id of ['original-input', 'original-text', 'prompt-draft']) $(id).value = ''; edits = { start: 0, end: 0, cuts: [], covers: [], crop: { ...FULL_FRAME } }; markers = []; renderEditLists(); renderMarkers(); renderImages(); canvas.width = canvas.height = 1; $('empty-stage').hidden = false; $('source-info').textContent = 'Ingen video vald.'; $('track-status').textContent = 'Inga ljudspår har spelats in.'; $('recording-clock').textContent = '00:00'; $('timecode').textContent = '0,00 / 0,00 s'; $('seek').value = '0'; $('seek').max = '0'; $('clipboard-status').textContent = ''; hasWork = false; controls(); status('Arbetsytan är rensad.');
 }
 $('reset-work').addEventListener('click', guard(reset));
+// Saving writes times and rectangles only; opening checks the file against the loaded video before anything changes.
+$('save-edits').addEventListener('click', guard(() => { if (!source) return; download(new Blob([editsDocument(source, edits, markers)], { type: 'application/json' }), `${source.filename.replace(/\.[^.]+$/, '')}-redigeringar-${++editsIndex}.json`); status('Redigeringarna laddas ned som JSON. Öppna samma video först när du vill fortsätta.'); }));
+$('open-edits').addEventListener('change', guard(async event => {
+  const file = event.target.files[0], owner = source; event.target.value = ''; if (!file || !owner) return;
+  if (file.size > 256 * 1024) throw new Error('Filen med redigeringar får vara högst 256 KiB.');
+  const text = await file.text(); if (source !== owner || job) return; const opened = readEditsDocument(text, source), count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  changedEdits(opened.edits); markers = opened.markers; renderMarkers(); $('trim-start').value = String(opened.edits.start); $('trim-end').value = String(opened.edits.end); fillCrop(opened.edits.crop);
+  status(`Redigeringarna är öppnade: ${count(opened.edits.cuts.length, 'mittklipp', 'mittklipp')}, ${count(opened.edits.covers.length, 'övertäckning', 'övertäckningar')} och ${count(opened.markers.length, 'tidpunkt', 'tidpunkter')}.`);
+}));
 addEventListener('beforeunload', event => { if (hasWork || job) { event.preventDefault(); event.returnValue = ''; } });
 addEventListener('pagehide', () => { controlWindow?.close(); job?.controller.abort(); job?.session?.cancel(); pause(); releaseVideo(video); annotation?.dispose(); if (source) URL.revokeObjectURL(source.url); if (output) URL.revokeObjectURL(output.url); for (const [url, entry] of downloadUrls) { clearTimeout(entry.timer); URL.revokeObjectURL(url); } model.images.forEach(image => URL.revokeObjectURL(image.thumbnailUrl)); void store.dispose(); });

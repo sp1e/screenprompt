@@ -18,6 +18,8 @@ Fas: 5 av 5, teknisk leverans klar 2026-10-18. Windows 1.0.0 och webb 1.0.0-web 
 
 2026-10-29: webb 1.8.0 lägger knapparna **−0,1 s** och **+0,1 s** bredvid **Spela**. Se [261029-stp](quick/261029-stp-web-step-buttons/261029-stp-SUMMARY.md).
 
+2026-10-29: webb 1.9.0 sparar och öppnar redigeringar som en JSON-fil. Se [261029-edf](quick/261029-edf-web-edits-file/261029-edf-SUMMARY.md).
+
 150 Windowskontroller mot paketets DLL-filer (26 + 29 + 9 + 9 + 51 + 26), 53 webbenhetstester och 18 browserprov mot extraherad webb. Separata prov för start/återanvändning/stopp, femminutersinspelning och tre resurscykler passerade. Ljust och mörkt tema granskades visuellt; systemval, beständighet, fokus och mobil ordning provades automatiskt.
 
 Windows i färsk vila: 0 % CPU, 48,61 MiB working set och 11,20 MiB privata byte. Efter två slutförda och en avbruten transkribering: 0.0008 % CPU, 79.8 MiB working set och 25.08 MiB privata byte. Båda viloproven klarade målen utan tvingad GC. Chromium mäts separat och omfattas inte av Windows 100 MB-mål. Åtta registrerade webbtestprocesser kontrollerades avslutade.
@@ -57,3 +59,4 @@ Registrera inte autostart på nytt för en osignerad EXE under OneDrive och åte
 | 261029-org | 2026-10-29 | Webb 1.6.0: **Ladda ned original** hämtar källvideon utan redigeringar och omkodning | se git-loggen | complete; webb 59/59 + 22/22, handprov human_needed |
 | 261029-len | 2026-10-29 | Webb 1.7.0: raden "Exporten behåller …" under klipplistan; decimalkomma i listorna för klipp, rutor och ramar | se git-loggen | complete; webb 59/59 + 22/22, handprov human_needed |
 | 261029-stp | 2026-10-29 | Webb 1.8.0: **−0,1 s** och **+0,1 s** pausar och flyttar spelhuvudet i källtid | se git-loggen | complete; webb 59/59 + 22/22, handprov human_needed |
+| 261029-edf | 2026-10-29 | Webb 1.9.0: **Spara redigeringar** och **Öppna redigeringar** med kontroll mot videons längd och bildstorlek | se git-loggen | complete; webb 60/60 + 23/23, handprov human_needed |

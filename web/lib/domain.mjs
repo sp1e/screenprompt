@@ -53,6 +53,24 @@ export function renderFrame(ctx, video, time, covers = [], crop = FULL_FRAME) {
 }
 // Recording markers use the recorder clock; keep them inside the decoded file and at least 0,25 s apart.
 export function markerTimes(times, duration) { duration = finite(duration, 'Videolängd'); const last = Math.max(0, duration - .05), kept = []; for (const time of [...times].map(Number).filter(Number.isFinite).sort((a, b) => a - b)) { const clamped = Math.min(Math.max(0, time), last); if (!kept.length || clamped - kept.at(-1) >= .25) kept.push(clamped); if (kept.length >= LIMITS.markers) break; } return kept; }
+// An edits file holds times and rectangles only, never media or text, so it can travel next to the original video.
+export const EDITS_FORMAT = 'screenprompt-web-edits';
+const EDITS_BYTES = 256 * 1024, notEdits = () => new Error('Filen är inte en redigeringsfil från ScreenPrompt.');
+export function editsDocument(source, edits, markers = []) {
+  const checked = validateEdits(source.duration, edits);
+  return JSON.stringify({ format: EDITS_FORMAT, version: 1, video: { duration: source.duration, width: source.width, height: source.height }, edits: { start: checked.start, end: checked.end, cuts: checked.cuts.map(({ start, end }) => ({ start, end })), covers: checked.covers.map(({ start, end, x, y, width, height, kind, color }) => ({ start, end, x, y, width, height, kind, color })), crop: checked.crop }, markers: markerTimes(markers, source.duration) }, null, 2);
+}
+export function readEditsDocument(text, source) {
+  text = String(text); if (text.length > EDITS_BYTES) throw new Error('Filen med redigeringar får vara högst 256 KiB.');
+  let doc; try { doc = JSON.parse(text); } catch { throw notEdits(); }
+  if (doc?.format !== EDITS_FORMAT || doc.version !== 1 || !doc.edits || typeof doc.edits !== 'object' || !doc.video || typeof doc.video !== 'object') throw notEdits();
+  const { duration, width, height } = doc.video; if (![duration, width, height].every(Number.isFinite)) throw notEdits();
+  if (!(Math.abs(duration - source.duration) <= .1) || width !== source.width || height !== source.height) throw new Error(`Redigeringarna hör till en video på ${duration.toFixed(2).replace('.', ',')} s och ${width} × ${height}. Öppna samma video först.`);
+  const list = (value, max, name) => { if (value === undefined) return []; if (!Array.isArray(value) || value.length > max) throw new Error(`Filen får innehålla högst ${max} ${name}.`); return value; };
+  const cuts = list(doc.edits.cuts, 64, 'mittklipp').map(c => interval(c?.start, c?.end, source.duration)), trim = interval(doc.edits.start ?? 0, doc.edits.end ?? source.duration, source.duration);
+  const checked = validateEdits(source.duration, { ...trim, cuts, covers: list(doc.edits.covers, 64, 'övertäckningar').map(c => ({ ...c })), crop: doc.edits.crop ?? FULL_FRAME });
+  return { edits: { start: checked.start, end: checked.end, cuts: checked.cuts, covers: checked.covers, crop: checked.crop }, markers: markerTimes(list(doc.markers, LIMITS.markers, 'tidpunkter'), source.duration) };
+}
 export function fitSize(width, height) { const scale = Math.min(1, 1280 / width, 720 / height); return { width: Math.max(2, Math.round(width * scale / 2) * 2), height: Math.max(2, Math.round(height * scale / 2) * 2) }; }
 export function boundedText(text) { text = String(text); if (text.length > LIMITS.text) throw new Error('Texten får innehålla högst 131 072 tecken.'); return text; }
 export class PromptModel {

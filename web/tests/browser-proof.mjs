@@ -270,6 +270,20 @@ try {
       await app.id('apply-trim').click();assert.doesNotMatch(await app.id('status').textContent(),/Ange ett intervall/,'The filled end time must be accepted');
       return {expected,values};
     });
+    await check('an edits file saves times and rectangles and reopens them on the same video only',async()=>{
+      const fixture=join(ROOT,'artifacts/verification/phase4/three-segments.mp4');await app.import(fixture);
+      await app.number('trim-start',0.5);await app.number('trim-end',5.5);await app.id('apply-trim').click();await app.number('cut-start',2);await app.number('cut-end',4);await app.id('add-cut').click();
+      await page.getByText('Tidsstyrda övertäckningar',{exact:true}).click();await app.id('cover-kind').selectOption('frame');for(const [id,value] of Object.entries({'cover-start':0,'cover-end':6,'cover-x':0.1,'cover-y':0.1,'cover-width':0.2,'cover-height':0.2}))await app.number(id,value);await app.id('add-cover').click();await app.id('cover-kind').selectOption('cover');await page.getByText('Tidsstyrda övertäckningar',{exact:true}).click();
+      await page.getByText('Beskärning',{exact:true}).click();for(const [id,value] of Object.entries({'crop-x':0,'crop-y':0,'crop-width':0.5,'crop-height':0.5}))await app.number(id,value);await app.id('apply-crop').click();await page.getByText('Beskärning',{exact:true}).click();
+      const saved=page.waitForEvent('download',{timeout:10000});await app.id('save-edits').click();const file=await saved;assert.equal(await file.failure(),null);assert.match(file.suggestedFilename(),/^three-segments-redigeringar-\d+\.json$/);const path=join(OUT,'edits.json');await file.saveAs(path);
+      const doc=JSON.parse(await readFile(path,'utf8'));assert.equal(doc.format,'screenprompt-web-edits');assert.deepEqual(doc.edits.cuts,[{start:2,end:4}]);assert.equal(doc.edits.covers[0].kind,'frame');assert.deepEqual(doc.edits.crop,{x:0,y:0,width:.5,height:.5});
+      const lists=async()=>({cuts:await app.id('cut-list').textContent(),covers:await app.id('cover-list').textContent(),keep:await app.id('keep-info').textContent(),crop:await app.id('crop-info').textContent()}),before=await lists();
+      await app.id('reset-work').click();await app.import(fixture);assert.equal(await app.id('cut-list').textContent(),'');
+      const other=join(OUT,'edits-other-video.json');await writeFile(other,JSON.stringify({...doc,video:{...doc.video,duration:9}}));await app.id('open-edits').setInputFiles(other);await page.waitForFunction(()=>/hör till en video på 9,00 s/.test(document.querySelector('#status').textContent));assert.equal(await app.id('cut-list').textContent(),'','A file for another video must change nothing');
+      await app.id('open-edits').setInputFiles(path);await page.waitForFunction(()=>document.querySelector('#status').textContent==='Redigeringarna är öppnade: 1 mittklipp, 1 övertäckning och 0 tidpunkter.',{},{timeout:10000}).catch(async()=>{throw Error(`Opening the edits file failed: ${await app.id('status').textContent()}`);});
+      assert.deepEqual(await lists(),before);assert.deepEqual([await app.id('trim-start').inputValue(),await app.id('trim-end').inputValue()],['0.5','5.5']);
+      return {file:file.suggestedFilename(),before};
+    });
     await check('timed colour frames are exported at the chosen place and listed by kind',async()=>{
       const fixture=join(ROOT,'artifacts/verification/phase4/three-segments.mp4');await app.import(fixture);
       await page.getByText('Tidsstyrda övertäckningar',{exact:true}).click();
