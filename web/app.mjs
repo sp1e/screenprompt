@@ -174,7 +174,9 @@ async function stillImage() {
 async function captureMarkers() {
   if (openingImage || annotation) return; const free = LIMITS.images - model.images.length; if (free <= 0) throw new Error('Du har redan tolv bilder. Ta bort en bild först.');
   openingImage = true; pause(); const epoch = previewEpoch, owner = source, total = markers.length; let added = 0;
-  try { for (const time of markers.slice(0, free)) { await seekVideo(video, time); if (source !== owner || previewEpoch !== epoch || job || !video.paused) break; draw(); const at = video.currentTime, image = await stillImage(); if (source !== owner || previewEpoch !== epoch) { URL.revokeObjectURL(image.thumbnailUrl); break; } model.addImage({ ...image, time: at }); added++; } }
+  // Play does not change the epoch, so playback is checked before every seek as well as after it.
+  const stopped = () => source !== owner || previewEpoch !== epoch || job || !video.paused;
+  try { for (const time of markers.slice(0, free)) { if (stopped()) break; await seekVideo(video, time); if (stopped()) break; draw(); const at = video.currentTime, image = await stillImage(); if (source !== owner || previewEpoch !== epoch) { URL.revokeObjectURL(image.thumbnailUrl); break; } model.addImage({ ...image, time: at }); added++; } }
   finally { openingImage = false; if (added) { hasWork = true; renderImages(); } }
   status(added === total ? `${added} bilder från de markerade tidpunkterna är valda för promptpaketet.` : added === free ? `${added} av ${total} tidpunkter blev bilder. Du kan behålla högst tolv bilder.` : `Serien avbröts efter ${added} av ${total} tidpunkter. De tagna bilderna finns kvar.`);
 }

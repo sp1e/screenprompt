@@ -49,7 +49,7 @@ Om skärmdelningen avslutas medan appen väntar på mikrofonen avbryts starten. 
 
 ## Bilder och prompt
 
-Välj en källtid och **Ta bild**, eller välj **Öppna bild** vid en markerad tidpunkt under **Markerade tidpunkter**. **Ta bilder vid alla tidpunkter** tar en omarkerad bild vid varje markerad tidpunkt, tills du har tolv bilder. Bilderna följer beskärning, svarta rutor och ramar. Markera med penna, ellips, rektangel, pil, text eller svart övertäckning. Verktygen har både musstyrning och positionsfält. Ångra/Gör om behåller högst 64 markeringar; ett penndrag har högst 1 024 punkter. **Behåll bilden** skapar en PNG med de synliga markeringarna.
+Välj en källtid och **Ta bild**, eller välj **Öppna bild** vid en markerad tidpunkt under **Markerade tidpunkter**. **Ta bilder vid alla tidpunkter** tar en omarkerad bild vid varje markerad tidpunkt, tills du har tolv bilder. Uppspelning, sökning eller en ny källa stoppar serien, och bilderna som redan är tagna finns kvar. Bilderna följer beskärning, svarta rutor och ramar. Markera med penna, ellips, rektangel, pil, text eller svart övertäckning. Verktygen har både musstyrning och positionsfält. Ångra/Gör om behåller högst 64 markeringar; ett penndrag har högst 1 024 punkter. **Behåll bilden** skapar en PNG med de synliga markeringarna.
 
 Du kan behålla tolv bilder. Kryssrutorna väljer vilka som ska ingå i promptpaketet; **Upp** och **Ned** ändrar ordningen. **Kopiera** kopierar en utplattad PNG när webbläsaren tillåter det. Om det nekas hämtar appen en PNG-fil. Kontrollera själv vilket format Claude eller Codex tar emot.
 

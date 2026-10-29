@@ -196,7 +196,7 @@ try {
     await app.id('start-recording').click();await page.waitForFunction(()=>!document.querySelector('#stop-recording').disabled);await page.waitForFunction(()=>{const [minutes,seconds]=document.querySelector('#recording-clock').textContent.split(':').map(Number);return minutes*60+seconds>=3;});await app.id('stop-recording').click();await page.waitForFunction(()=>!document.querySelector('#export-video').disabled);await assertReleased();
     const file=await app.export('native-capture.webm');const metadata=probe(file);assert.ok(metadata.streams.some(s=>s.codec_type==='audio'));assert.ok(Number(metadata.format.duration)>2);const tones=audioTones(file,[440,880]);assert.ok(tones[440]>.03&&tones[880]>.03,'Native mix lost one requested audio source');await app.import(file);return {duration:metadata.format.duration,bytes:(await readFile(file)).length,tones};
   });
-  await check('recording markers from button and M key become openable review times and bulk images',async()=>{
+  await check('recording markers from button and M key become openable review times and bulk images that playback interrupts',async()=>{
     const elapsed=()=>page.evaluate(()=>{const [m,s]=document.querySelector('#recording-clock').textContent.split(':').map(Number);return m*60+s;});
     assert.equal(await app.id('mark-time').isDisabled(),true,'Marking must be off outside recording');
     await app.id('start-recording').click();await page.waitForFunction(()=>!document.querySelector('#mark-time').disabled);
@@ -210,21 +210,31 @@ try {
     await app.id('marker-list').getByRole('button',{name:/Öppna bild vid tidpunkt 2/}).click();await app.id('annotation-dialog').waitFor({state:'visible'});
     assert.ok(Math.abs(await page.evaluate(()=>Number(document.querySelector('#seek').value))-times[1])<.06,'Opening a marker must seek to its time');
     await app.id('save-annotation').click();await app.id('annotation-dialog').waitFor({state:'hidden'});assert.match(await app.id('image-list').textContent(),/Bild 1/);
+    await page.evaluate(()=>{const original=HTMLCanvasElement.prototype.toBlob;window.__heldBlobs=[];window.__releaseBlobs=()=>{HTMLCanvasElement.prototype.toBlob=original;for(const run of window.__heldBlobs.splice(0))run();};HTMLCanvasElement.prototype.toBlob=function(...args){window.__heldBlobs.push(()=>original.apply(this,args));};});
+    await app.id('capture-markers').click();await page.waitForFunction(()=>window.__heldBlobs.length===2);await page.evaluate(()=>{window.__seeks=0;document.querySelector('#source-video').addEventListener('seeking',()=>window.__seeks++);});
+    await app.id('play-pause').click();await page.waitForFunction(()=>!document.querySelector('#source-video').paused);await page.evaluate(()=>window.__releaseBlobs());
+    await page.waitForFunction(()=>/Serien avbröts efter 1 av 2/.test(document.querySelector('#status').textContent),{},{timeout:10000}).catch(async()=>{throw Error(`Playback did not stop the series: ${await app.id('status').textContent()}`);});
+    assert.equal(await app.id('image-count').textContent(),'2 / 12');assert.equal(await page.evaluate(()=>window.__seeks),0,'Playback started during encoding must stop the series before its next seek');await app.id('play-pause').click();
     await app.id('marker-list').getByRole('button',{name:'Ta bort tidpunkt 1'}).click();assert.equal(await app.id('marker-count').textContent(),'1 / 24');
-    await app.id('capture-markers').click();await page.waitForFunction(()=>document.querySelector('#image-count').textContent==='2 / 12',{},{timeout:10000}).catch(async()=>{throw Error(`Bulk capture did not add an image: ${await app.id('status').textContent()}`);});
-    assert.match(await app.id('image-list').textContent(),/Bild 2/);assert.ok(Math.abs(await page.evaluate(()=>Number(document.querySelector('#seek').value))-times[1])<.06,'Bulk capture must use the marker time');
+    await app.id('capture-markers').click();await page.waitForFunction(()=>document.querySelector('#image-count').textContent==='3 / 12',{},{timeout:10000}).catch(async()=>{throw Error(`Bulk capture did not add an image: ${await app.id('status').textContent()}`);});
+    assert.match(await app.id('image-list').textContent(),/Bild 3/);assert.ok(Math.abs(await page.evaluate(()=>Number(document.querySelector('#seek').value))-times[1])<.06,'Bulk capture must use the marker time');
     await app.id('reset-work').click();const resources=await assertResetReleased();assert.equal(await app.id('marker-section').isHidden(),true);
     return {times,resources};
   });  if(suite!=='capture'){
     await check('import fixture and cancelled export retains source',async()=>{
       await app.import(join(ROOT,'artifacts/verification/phase4/three-segments.mp4'));await app.id('export-video').click();await app.id('cancel-job').click();await page.waitForFunction(()=>!document.querySelector('#export-video').disabled);assert.ok((await app.id('source-info').textContent()).length>0);
     });
-    await check('crop exports only the chosen region, maps covers into it and crops new images',async()=>{
+    await check('mouse drags fill their own crop and cover fields; crop exports only the chosen region, maps covers into it and crops new images',async()=>{
       const fixture=join(ROOT,'artifacts/verification/phase4/three-segments.mp4');await app.import(fixture);
       await page.getByText('Beskärning',{exact:true}).click();
+      await app.id('crop-drag').check();await app.id('review-canvas').scrollIntoViewIfNeeded();const box=await page.evaluate(()=>{const c=document.querySelector('#review-canvas'),b=c.getBoundingClientRect(),s=Math.min(b.width/c.width,b.height/c.height),w=c.width*s,h=c.height*s;return {x:b.left+(b.width-w)/2,y:b.top+(b.height-h)/2,width:w,height:h};});assert.equal(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id,{x:box.x+box.width*.2,y:box.y+box.height*.3}),'review-canvas','The review canvas must receive the drag');await page.mouse.move(box.x+box.width*.2,box.y+box.height*.3);await page.mouse.down();await page.mouse.move(box.x+box.width*.7,box.y+box.height*.8,{steps:4});await page.mouse.up();
+      const dragged=Object.fromEntries(await Promise.all(['x','y','width','height'].map(async k=>[k,Number(await app.id(`crop-${k}`).inputValue())])));
+      for(const [k,v] of Object.entries({x:.2,y:.3,width:.5,height:.5}))assert.ok(Math.abs(dragged[k]-v)<.02,`Mouse drag must fill crop-${k}: ${dragged[k]}`);assert.equal(await app.id('cover-x').inputValue(),'0.1','Crop drag must not fill the cover fields');
       for(const [id,value] of Object.entries({'crop-x':0,'crop-y':0,'crop-width':0.5,'crop-height':0.5}))await app.number(id,value);await app.id('apply-crop').click();
       assert.match(await app.id('crop-info').textContent(),/640 × 360/);
       await page.getByText('Tidsstyrda övertäckningar',{exact:true}).click();
+      await app.id('review-canvas').scrollIntoViewIfNeeded();const area=await page.evaluate(()=>{const c=document.querySelector('#review-canvas'),b=c.getBoundingClientRect(),s=Math.min(b.width/c.width,b.height/c.height),w=c.width*s,h=c.height*s;return {x:b.left+(b.width-w)/2,y:b.top+(b.height-h)/2,width:w,height:h};});await page.mouse.move(area.x+area.width*.6,area.y+area.height*.6);await page.mouse.down();await page.mouse.move(area.x+area.width*.9,area.y+area.height*.85,{steps:4});await page.mouse.up();
+      const coverDrag=Object.fromEntries(await Promise.all(['x','y','width','height'].map(async k=>[k,Number(await app.id(`cover-${k}`).inputValue())])));for(const [k,v] of Object.entries({x:.6,y:.6,width:.3,height:.25}))assert.ok(Math.abs(coverDrag[k]-v)<.02,`Mouse drag must fill cover-${k}: ${coverDrag[k]}`);assert.equal(await app.id('crop-x').inputValue(),'0','Cover drag must not change the crop fields');
       for(const [id,value] of Object.entries({'cover-start':0,'cover-end':6,'cover-x':0.1,'cover-y':0.1,'cover-width':0.2,'cover-height':0.2}))await app.number(id,value);await app.id('add-cover').click();
       const preview=await page.evaluate(()=>{const c=document.querySelector('#review-canvas'),x=c.getContext('2d'),at=(u,v)=>[...x.getImageData(Math.floor(u*c.width),Math.floor(v*c.height),1,1).data];return {width:c.width,height:c.height,inside:at(.4,.4),outside:at(.75,.75)};});
       assert.deepEqual([preview.width,preview.height],[1280,720],'Review keeps the whole frame');assert.ok(preview.outside[0]<preview.inside[0]-60,`Area outside the crop must be dimmed: ${preview.outside} vs ${preview.inside}`);
