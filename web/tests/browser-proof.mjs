@@ -251,6 +251,18 @@ try {
       for(const group of ['Beskärning','Tidsstyrda övertäckningar'])await page.getByText(group,{exact:true}).click();
       return {exported:[video.width,video.height],covered,open,corner,preview};
     });
+    await check('Nu buttons fill start and end fields from the playhead',async()=>{
+      await app.import(join(ROOT,'artifacts/verification/phase4/three-segments.mp4'));
+      await page.evaluate(()=>{const s=document.querySelector('#seek');s.value='2.5';s.dispatchEvent(new Event('input'));});await page.waitForFunction(()=>Math.abs(document.querySelector('#source-video').currentTime-2.5)<.05&&document.querySelector('#source-video').paused);
+      const expected=await page.evaluate(()=>String(Math.floor(document.querySelector('#source-video').currentTime*1000+1e-9)/1000));
+      await page.getByRole('button',{name:'Nu: Behåll till'}).click();await page.getByRole('button',{name:'Nu: Ta bort från'}).click();
+      await page.getByText('Tidsstyrda övertäckningar',{exact:true}).click();await page.getByRole('button',{name:'Nu: Övertäckning från'}).click();await page.getByText('Tidsstyrda övertäckningar',{exact:true}).click();
+      const values=await page.evaluate(()=>Object.fromEntries(['trim-start','trim-end','cut-start','cut-end','cover-start'].map(id=>[id,document.querySelector(`#${id}`).value])));
+      assert.equal(values['trim-end'],expected);assert.equal(values['cut-start'],expected);assert.equal(values['cover-start'],expected);assert.equal(values['trim-start'],'0','Only the chosen field changes');
+      assert.match(await app.id('status').textContent(),/^Övertäckning från är satt till \d+(,\d+)? s\.$/);
+      await app.id('apply-trim').click();assert.doesNotMatch(await app.id('status').textContent(),/Ange ett intervall/,'The filled end time must be accepted');
+      return {expected,values};
+    });
     await check('timed colour frames are exported at the chosen place and listed by kind',async()=>{
       const fixture=join(ROOT,'artifacts/verification/phase4/three-segments.mp4');await app.import(fixture);
       await page.getByText('Tidsstyrda övertäckningar',{exact:true}).click();
