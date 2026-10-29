@@ -196,7 +196,24 @@ try {
     await app.id('start-recording').click();await page.waitForFunction(()=>!document.querySelector('#stop-recording').disabled);await page.waitForFunction(()=>{const [minutes,seconds]=document.querySelector('#recording-clock').textContent.split(':').map(Number);return minutes*60+seconds>=3;});await app.id('stop-recording').click();await page.waitForFunction(()=>!document.querySelector('#export-video').disabled);await assertReleased();
     const file=await app.export('native-capture.webm');const metadata=probe(file);assert.ok(metadata.streams.some(s=>s.codec_type==='audio'));assert.ok(Number(metadata.format.duration)>2);const tones=audioTones(file,[440,880]);assert.ok(tones[440]>.03&&tones[880]>.03,'Native mix lost one requested audio source');await app.import(file);return {duration:metadata.format.duration,bytes:(await readFile(file)).length,tones};
   });
-  if(suite!=='capture'){
+  await check('recording markers from button and M key become openable review times',async()=>{
+    const elapsed=()=>page.evaluate(()=>{const [m,s]=document.querySelector('#recording-clock').textContent.split(':').map(Number);return m*60+s;});
+    assert.equal(await app.id('mark-time').isDisabled(),true,'Marking must be off outside recording');
+    await app.id('start-recording').click();await page.waitForFunction(()=>!document.querySelector('#mark-time').disabled);
+    await page.waitForFunction(()=>Number(document.querySelector('#recording-clock').textContent.split(':')[1])>=1);await app.id('mark-time').click();
+    await page.waitForFunction(()=>Number(document.querySelector('#recording-clock').textContent.split(':')[1])>=2);await page.locator('body').press('m');
+    await page.waitForFunction(()=>Number(document.querySelector('#recording-clock').textContent.split(':')[1])>=3);assert.match(await app.id('status').textContent(),/Tidpunkt 2 markerad/);
+    await app.id('stop-recording').click();await page.waitForFunction(()=>!document.querySelector('#export-video').disabled);await assertReleased();
+    assert.equal(await app.id('marker-section').isHidden(),false);assert.equal(await app.id('marker-count').textContent(),'2 / 24');
+    const labels=await app.id('marker-list').locator('span').allTextContents();assert.equal(labels.length,2);
+    const times=labels.map(label=>Number(label.match(/([\d,]+) s$/)[1].replace(',','.')));assert.ok(times[0]>=.9&&times[0]<times[1]&&times[1]<=await page.evaluate(()=>Number(document.querySelector('#seek').max)),JSON.stringify(times));
+    await app.id('marker-list').getByRole('button',{name:/Öppna bild vid tidpunkt 2/}).click();await app.id('annotation-dialog').waitFor({state:'visible'});
+    assert.ok(Math.abs(await page.evaluate(()=>Number(document.querySelector('#seek').value))-times[1])<.06,'Opening a marker must seek to its time');
+    await app.id('save-annotation').click();await app.id('annotation-dialog').waitFor({state:'hidden'});assert.match(await app.id('image-list').textContent(),/Bild 1/);
+    await app.id('marker-list').getByRole('button',{name:'Ta bort tidpunkt 1'}).click();assert.equal(await app.id('marker-count').textContent(),'1 / 24');
+    await app.id('reset-work').click();const resources=await assertResetReleased();assert.equal(await app.id('marker-section').isHidden(),true);
+    return {times,resources};
+  });  if(suite!=='capture'){
     await check('import fixture and cancelled export retains source',async()=>{
       await app.import(join(ROOT,'artifacts/verification/phase4/three-segments.mp4'));await app.id('export-video').click();await app.id('cancel-job').click();await page.waitForFunction(()=>!document.querySelector('#export-video').disabled);assert.ok((await app.id('source-info').textContent()).length>0);
     });

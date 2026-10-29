@@ -1,8 +1,10 @@
 import { LIMITS, fitSize } from './domain.mjs';
 import { chooseMime, loadVideo, releaseVideo, stopTracks } from './media.mjs';
 export class CaptureSession {
-  constructor(store) { this.store = store; this.cancelled = false; this.stopping = false; this.streams = []; this.state = 'idle'; this.cancellation = new Promise(resolve => { this.resolveCancellation = resolve; }); }
+  constructor(store) { this.store = store; this.cancelled = false; this.stopping = false; this.streams = []; this.state = 'idle'; this.markers = []; this.cancellation = new Promise(resolve => { this.resolveCancellation = resolve; }); }
   cancel() { this.cancelled = true; this.resolveCancellation(); this.stop(); this.streams.forEach(stopTracks); }
+  // Marks the recorder clock while recording; review turns the times into images after stop.
+  mark() { if (this.state !== 'recording' || this.markers.length >= LIMITS.markers) return null; const time = (performance.now() - this.startedAt) / 1000; this.markers.push(time); return time; }
   stop() { this.stopping = true; if (this.recorder?.state !== 'inactive') { try { this.recorder?.stop(); } catch {} } }
   async start({ displayPromise, microphone = true, computerAudio = true, onState = () => {}, onTick = () => {} }) {
     let sink, video, canvas, canvasStream, audioContext, timer, frameTimer, failure, result, displayTrack;
@@ -50,7 +52,7 @@ export class CaptureSession {
       const recorder = this.recorder = new MediaRecorder(canvasStream, { mimeType, videoBitsPerSecond: 2_000_000, audioBitsPerSecond: 96_000 });
       const ended = new Promise((resolve, reject) => { recorder.addEventListener('stop', resolve, { once: true }); recorder.addEventListener('error', event => { failure = event.error ?? new Error('Inspelaren misslyckades.'); reject(failure); }, { once: true }); }); ended.catch(() => {});
       recorder.addEventListener('dataavailable', event => { if (event.data.size && !this.cancelled) sink.append(event.data).catch(error => { failure = error; this.stop(); }); });
-      recorder.start(250); const started = performance.now();
+      recorder.start(250); const started = this.startedAt = performance.now();
       state('recording', { microphone: mic?.getAudioTracks().length ?? 0, computerAudio: computerAudio ? display.getAudioTracks().length : 0, requestedMicrophone: microphone, requestedComputerAudio: computerAudio, width: size.width, height: size.height, type: recorder.mimeType });
       const draw = () => { if (ctx && recorder.state === 'recording' && !this.cancelled) { ctx.drawImage(video, 0, 0, size.width, size.height); frameTimer = setTimeout(draw, 50); } }; draw();
       // Leave room for the recorder's final audio/video packets below the

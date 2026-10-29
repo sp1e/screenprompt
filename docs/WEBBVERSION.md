@@ -37,9 +37,10 @@ powershell -NoProfile -File scripts/Publish-Sp1e.ps1 -Sp1eRoot C:\Claude\sp1e.se
 ## Spela in och granska
 
 1. Behåll eller stäng av Mikrofon och Begär datorljud. Välj **Starta inspelning** och välj flik, fönster eller skärm i webbläsarens dialog. Webbläsaren bestämmer vilka källor den kan dela. Appen visar de ljudspår som faktiskt kom tillbaka. Datorljud kan saknas även när reglaget är på.
-2. Välj **Stoppa** när du är klar. Inspelningen avslutas automatiskt strax före fem minuter så att de sista paketen ryms inom filens tidsgräns. Du kan också importera en avkodningsbar video på högst fem minuter, 128 MiB och 3840 × 2160 bildpunkter.
-3. Ange Behåll från/till och välj **Använd trimning**. Lägg till mittavsnitt som ska bort. För svarta övertäckningar anger du ett tidsintervall och en ruta, med musen eller de numeriska fälten. Tiderna följer originalvideon. Uppspelning hoppar över borttagna delar; vid paus kan du söka även i källmaterialet.
-4. Välj **Exportera redigerad video** och därefter **Ladda ned video**. Exporten kör i realtid, upp till 720p/20 fps. Den innehåller de granskade övertäckningarna och vald ljudmix. Klippgränser får en liten säkerhetsmarginal, upp till 65 ms per behållet avsnitt. Filen kan därför bli något kortare. Ett exportfel använder aldrig originalvideon som reserv.
+2. Under inspelningen markerar du ögonblick du vill visa med **Markera tidpunkt** eller tangenten M. Tangenten fungerar när ScreenPrompt-fliken har fokus och du inte skriver i ett fält. Du kan markera 24 tidpunkter per inspelning; två markeringar inom 0,25 s räknas som en. I Chrome och Edge öppnar **Kontrollfönster** ett litet fönster som ligger över andra program, med klocka, Markera och Stoppa. Fönstret stängs när inspelningen slutar.
+3. Välj **Stoppa** när du är klar. Inspelningen avslutas automatiskt strax före fem minuter så att de sista paketen ryms inom filens tidsgräns. Du kan också importera en avkodningsbar video på högst fem minuter, 128 MiB och 3840 × 2160 bildpunkter.
+4. Ange Behåll från/till och välj **Använd trimning**. Lägg till mittavsnitt som ska bort. För svarta övertäckningar anger du ett tidsintervall och en ruta, med musen eller de numeriska fälten. Tiderna följer originalvideon. Uppspelning hoppar över borttagna delar; vid paus kan du söka även i källmaterialet.
+5. Välj **Exportera redigerad video** och därefter **Ladda ned video**. Exporten kör i realtid, upp till 720p/20 fps. Den innehåller de granskade övertäckningarna och vald ljudmix. Klippgränser får en liten säkerhetsmarginal, upp till 65 ms per behållet avsnitt. Filen kan därför bli något kortare. Ett exportfel använder aldrig originalvideon som reserv.
 
 Du kan avbryta ett pågående jobb, även under inspelningsstarten. Källan och det senaste färdiga exportresultatet finns kvar vid ett exportfel. Avsluta eller neka en eventuell öppen behörighetsdialog också. Appen stoppar strömmar som kommer tillbaka efter ett avbrott.
 
@@ -47,7 +48,7 @@ Om skärmdelningen avslutas medan appen väntar på mikrofonen avbryts starten. 
 
 ## Bilder och prompt
 
-Välj en källtid och **Ta bild**. Markera med penna, ellips, rektangel, pil, text eller svart övertäckning. Verktygen har både musstyrning och positionsfält. Ångra/Gör om behåller högst 64 markeringar; ett penndrag har högst 1 024 punkter. **Behåll bilden** skapar en PNG med de synliga markeringarna.
+Välj en källtid och **Ta bild**, eller välj **Öppna bild** vid en markerad tidpunkt under **Markerade tidpunkter**. Markera med penna, ellips, rektangel, pil, text eller svart övertäckning. Verktygen har både musstyrning och positionsfält. Ångra/Gör om behåller högst 64 markeringar; ett penndrag har högst 1 024 punkter. **Behåll bilden** skapar en PNG med de synliga markeringarna.
 
 Du kan behålla tolv bilder. Kryssrutorna väljer vilka som ska ingå i promptpaketet; **Upp** och **Ned** ändrar ordningen. **Kopiera** kopierar en utplattad PNG när webbläsaren tillåter det. Om det nekas hämtar appen en PNG-fil. Kontrollera själv vilket format Claude eller Codex tar emot.
 

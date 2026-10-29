@@ -1,4 +1,4 @@
-export const LIMITS = Object.freeze({ fileBytes: 128 * 1024 ** 2, ramBytes: 64 * 1024 ** 2, pendingBytes: 16 * 1024 ** 2, seconds: 300, width: 3840, height: 2160, images: 12, actions: 64, points: 1024, text: 131072 });
+export const LIMITS = Object.freeze({ fileBytes: 128 * 1024 ** 2, ramBytes: 64 * 1024 ** 2, pendingBytes: 16 * 1024 ** 2, seconds: 300, width: 3840, height: 2160, images: 12, markers: 24, actions: 64, points: 1024, text: 131072 });
 export function finite(value, name = 'Värde') { const n = Number(value); if (!Number.isFinite(n)) throw new Error(`${name} måste vara ett ändligt tal.`); return n; }
 export function interval(start, end, duration) { start = finite(start, 'Start'); end = finite(end, 'Slut'); if (start < 0 || end <= start || end > duration) throw new Error('Ange ett intervall inom videon, med slut efter start.'); return { start, end }; }
 export function keepIntervals(duration, edits = {}) {
@@ -27,6 +27,8 @@ export function renderFrame(ctx, video, time, covers = []) {
   for (const c of covers) if (time >= c.start && time < c.end) { const x = Math.floor(c.x * width), y = Math.floor(c.y * height); ctx.fillRect(x, y, Math.ceil((c.x + c.width) * width) - x, Math.ceil((c.y + c.height) * height) - y); }
   ctx.restore();
 }
+// Recording markers use the recorder clock; keep them inside the decoded file and at least 0,25 s apart.
+export function markerTimes(times, duration) { duration = finite(duration, 'Videolängd'); const last = Math.max(0, duration - .05), kept = []; for (const time of [...times].map(Number).filter(Number.isFinite).sort((a, b) => a - b)) { const clamped = Math.min(Math.max(0, time), last); if (!kept.length || clamped - kept.at(-1) >= .25) kept.push(clamped); if (kept.length >= LIMITS.markers) break; } return kept; }
 export function fitSize(width, height) { const scale = Math.min(1, 1280 / width, 720 / height); return { width: Math.max(2, Math.round(width * scale / 2) * 2), height: Math.max(2, Math.round(height * scale / 2) * 2) }; }
 export function boundedText(text) { text = String(text); if (text.length > LIMITS.text) throw new Error('Texten får innehålla högst 131 072 tecken.'); return text; }
 export class PromptModel {

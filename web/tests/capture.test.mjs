@@ -114,3 +114,4 @@ for (const stage of ['constraints', 'play', 'resume', 'sink']) {
     }
   }
 }
+test('markers only record while recording, use the recorder clock and stop at the limit', () => { const session = new CaptureSession({}); assert.equal(session.mark(), null); session.state = 'recording'; session.startedAt = performance.now() - 2500; const first = session.mark(); assert.ok(first >= 2.5 && first < 3.5, String(first)); for (let i = 1; i < 24; i++) assert.notEqual(session.mark(), null); assert.equal(session.markers.length, 24); assert.equal(session.mark(), null); assert.equal(session.markers.length, 24); session.state = 'processing'; assert.equal(session.mark(), null); });

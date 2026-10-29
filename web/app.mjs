@@ -1,4 +1,4 @@
-import { LIMITS, PromptModel, fitSize, interval, keepIntervals, normalizedRect, renderFrame, validateEdits } from './lib/domain.mjs';
+import { LIMITS, PromptModel, fitSize, interval, keepIntervals, markerTimes, normalizedRect, renderFrame, validateEdits } from './lib/domain.mjs';
 import { TemporaryStore } from './lib/storage.mjs';
 import { CaptureSession, validateMediaBlob } from './lib/capture.mjs';
 import { abortable, checkAbort, extensionFor, loadVideo, releaseVideo, seekVideo } from './lib/media.mjs';
@@ -7,7 +7,7 @@ import { runExport } from './lib/export.mjs';
 import { promptZip } from './lib/zip.mjs';
 const $ = id => document.getElementById(id);
 const model = new PromptModel(), store = await new TemporaryStore().init();
-let source, output, job, edits = { start: 0, end: 0, cuts: [], covers: [] }, annotation, annotationTime, frameHandle, frameTimer, previewDrawTime = -Infinity, pendingDraw, hasWork = false, previewSeeking = false, previewEpoch = 0, exportIndex = 0, openingImage = false;
+let source, output, job, edits = { start: 0, end: 0, cuts: [], covers: [] }, annotation, annotationTime, frameHandle, frameTimer, previewDrawTime = -Infinity, pendingDraw, hasWork = false, previewSeeking = false, previewEpoch = 0, exportIndex = 0, openingImage = false, markers = [], controlWindow = null;
 const downloadUrls = new Map(), video = $('source-video'), canvas = $('review-canvas'), context = canvas.getContext('2d', { alpha: false }), mediaQuery = matchMedia('(prefers-color-scheme: dark)');
 let theme = 'system'; try { theme = localStorage.getItem('screenprompt-theme') || 'system'; } catch {}
 if (!['system', 'dark', 'light'].includes(theme)) theme = 'system';
@@ -31,6 +31,34 @@ function controls() {
   $('download-video').disabled = !output || Boolean(job);
   $('capture-frame').disabled = !source || Boolean(job) || model.images.length >= LIMITS.images;
   $('copy-prompt').disabled = !$('prompt-draft').value.trim();
+  const recording = isRecording();
+  $('mark-time').disabled = !recording || job.session.markers.length >= LIMITS.markers;
+  $('control-window').hidden = !globalThis.documentPictureInPicture; $('control-window').disabled = !recording || Boolean(controlWindow);
+  syncControlWindow();
+}
+function isRecording() { return job?.kind === 'capture' && job.session?.state === 'recording'; }
+function clock(seconds) { return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`; }
+function seconds(time) { return `${time.toFixed(2).replace('.', ',')} s`; }
+function markTime() { if (!isRecording()) return; const time = job.session.mark(); if (time === null) { status('Du har redan markerat 24 tidpunkter.'); return; } status(`Tidpunkt ${job.session.markers.length} markerad vid ${clock(time)}.`); controls(); }
+// Document Picture-in-Picture floats above other programs, so the user can mark while showing another window.
+async function openControlWindow() {
+  if (controlWindow || !globalThis.documentPictureInPicture || !isRecording()) return;
+  const pip = await documentPictureInPicture.requestWindow({ width: 300, height: 140 });
+  if (!isRecording()) { pip.close(); return; }
+  controlWindow = pip; const doc = pip.document, root = getComputedStyle(document.documentElement), token = name => root.getPropertyValue(name).trim(), body = getComputedStyle(document.body);
+  doc.documentElement.lang = 'sv'; doc.title = 'ScreenPrompt'; Object.assign(doc.body.style, { margin: '0', padding: '12px', display: 'grid', gap: '10px', fontFamily: body.fontFamily, fontSize: '15px', background: token('--bg'), color: token('--text') });
+  const time = doc.createElement('output'), count = doc.createElement('p'), row = doc.createElement('div');
+  time.id = 'pip-clock'; time.setAttribute('aria-label', 'Inspelningstid'); Object.assign(time.style, { fontSize: '26px', fontWeight: '700', fontVariantNumeric: 'tabular-nums' }); count.id = 'pip-count'; Object.assign(count.style, { margin: '0', color: token('--muted') }); Object.assign(row.style, { display: 'flex', gap: '8px' });
+  const button = (id, text, primary, action) => { const element = doc.createElement('button'); element.id = id; element.textContent = text; Object.assign(element.style, { flex: '1', minHeight: '40px', borderRadius: '6px', font: 'inherit', fontWeight: '600', cursor: 'pointer', border: `1px solid ${primary ? 'transparent' : token('--border')}`, background: primary ? token('--accent') : token('--surface'), color: primary ? token('--accent-text') : token('--text') }); element.addEventListener('click', action); return element; };
+  row.append(button('pip-mark', 'Markera (M)', true, markTime), button('pip-stop', 'Stoppa', false, () => $('stop-recording').click())); doc.body.append(time, count, row);
+  doc.addEventListener('keydown', event => { if (event.key.toLowerCase() === 'm' && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); markTime(); } });
+  pip.addEventListener('pagehide', () => { if (controlWindow === pip) controlWindow = null; controls(); }, { once: true });
+  controls(); status('Kontrollfönstret ligger över andra program. Markera med knappen eller M när fönstret har fokus.');
+}
+function syncControlWindow() {
+  if (!controlWindow) return;
+  if (!isRecording()) { const pip = controlWindow; controlWindow = null; pip.close(); return; }
+  const doc = controlWindow.document, used = job.session.markers.length; doc.getElementById('pip-clock').textContent = $('recording-clock').textContent; doc.getElementById('pip-count').textContent = `${used} av ${LIMITS.markers} tidpunkter markerade`; doc.getElementById('pip-mark').disabled = used >= LIMITS.markers;
 }
 const storageDescription = store.mode === 'OPFS' ? 'Tillfällig diskcache (OPFS), högst 128 MiB per video. Aktiva filer skyddas mellan flikar; äldre inaktiv cache rensas efter sju dagar eller över 256 MiB.' : 'RAM-reserv: högst 64 MiB totalt för appens videofiler. Större jobb avbryts.';
 $('storage-info').textContent = `${storageDescription} Inga projekt sparas automatiskt. Rensa arbete frigör dina tillfälliga filer.`;
@@ -45,8 +73,11 @@ async function transact(kind, work, session) {
 function cancelJob() { if (!job) return; job.controller.abort(); job.session?.cancel(); status('Avbryter jobbet och frigör resurser…'); }
 async function releaseOwned(item) { if (!item) return; const blob = await item.result.blob(); for (const [url, entry] of downloadUrls) if (entry.blob === blob) { clearTimeout(entry.timer); URL.revokeObjectURL(url); downloadUrls.delete(url); } URL.revokeObjectURL(item.url); await item.result.dispose(); }
 $('cancel-job').addEventListener('click', cancelJob);
+$('mark-time').addEventListener('click', markTime);
+$('control-window').addEventListener('click', guard(openControlWindow));
+document.addEventListener('keydown', event => { if (event.key.toLowerCase() !== 'm' || event.repeat || event.ctrlKey || event.altKey || event.metaKey || !isRecording() || event.target.closest?.('input, textarea, select, [contenteditable]')) return; event.preventDefault(); markTime(); });
 $('stop-recording').addEventListener('click', () => { job?.session?.stop(); $('stop-recording').disabled = true; status('Avslutar inspelningen…'); });
-async function acceptSource(result, label, signal) {
+async function acceptSource(result, label, signal, marks = []) {
   let url;
   try {
     const blob = await result.blob(); const metadata = await validateMediaBlob(blob, { signal }); if (signal?.aborted) throw new DOMException('Avbruten', 'AbortError');
@@ -57,7 +88,7 @@ async function acceptSource(result, label, signal) {
     edits = { start: 0, end: source.duration, cuts: [], covers: [] }; $('trim-start').value = '0'; $('trim-end').value = source.duration.toFixed(3); $('cut-start').value = '0'; $('cut-end').value = Math.min(1, source.duration).toFixed(3); $('cover-start').value = '0'; $('cover-end').value = source.duration.toFixed(3);
     Object.assign(canvas, fitSize(source.width, source.height)); $('empty-stage').hidden = true; $('seek').max = source.duration; $('seek').value = '0';
     $('source-info').textContent = `${label} · ${source.duration.toFixed(2)} s · ${source.width} × ${source.height} · ${(source.size / 1024 ** 2).toFixed(1)} MiB · ${source.type}`;
-    $('export-info').textContent = 'Exportera igen efter ändringar. Exporten sker i realtid.'; $('recording-clock').textContent = '00:00'; hasWork = true; renderEditLists(); draw(); status('Videon är klar att granska. Välj en källtid, redigera eller ta en bild.');
+    $('export-info').textContent = 'Exportera igen efter ändringar. Exporten sker i realtid.'; $('recording-clock').textContent = '00:00'; hasWork = true; renderEditLists(); markers = markerTimes(marks, source.duration); renderMarkers(); draw(); status(markers.length ? `Videon är klar att granska. Öppna en av ${markers.length} markerade tidpunkter för att ta bilden därifrån.` : 'Videon är klar att granska. Välj en källtid, redigera eller ta en bild.');
   } catch (error) { if (url) URL.revokeObjectURL(url); await result.dispose(); if (source) await loadVideo(video, source.url).catch(() => {}); throw error; }
 }
 $('start-recording').addEventListener('click', () => {
@@ -67,10 +98,10 @@ $('start-recording').addEventListener('click', () => {
   const session = new CaptureSession(store);
   void transact('capture', async current => {
     const result = await session.start({ displayPromise, microphone: $('microphone').checked, computerAudio: $('computer-audio').checked,
-      onTick: seconds => { $('recording-clock').textContent = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`; },
+      onTick: elapsed => { $('recording-clock').textContent = clock(elapsed); syncControlWindow(); },
       onState: (state, details) => { controls(); const messages = { choosing: 'Välj skärm, fönster eller flik i webbläsarens dialog.', microphone: 'Väntar på mikrofonens tillåtelse…', recording: 'Inspelning pågår. Stoppa när du har visat det som behövs.', processing: 'Kontrollerar inspelningen…' }; if (messages[state]) status(messages[state]); if (state === 'recording') $('track-status').textContent = `Faktiska ljudspår: mikrofon ${details.microphone ? 'på' : 'av'}, datorljud ${details.computerAudio ? 'på' : details.requestedComputerAudio ? 'saknas från vald källa' : 'av'}. ${details.width} × ${details.height}, upp till 20 fps · ${details.type}`; }
     });
-    await acceptSource(result, 'Inspelning', current.controller.signal);
+    await acceptSource(result, 'Inspelning', current.controller.signal, session.markers);
   }, session);
 });
 $('import-video').addEventListener('change', guard(async event => {
@@ -119,7 +150,12 @@ $('annotation-dialog').addEventListener('keydown', event => {
   else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
 });
 $('annotation-dialog').addEventListener('close', () => { pendingDraw = null; annotation?.dispose(); annotation = null; $('annotation-canvas').width = 1; $('annotation-canvas').height = 1; controls(); });
-$('capture-frame').addEventListener('click', guard(async () => { if (openingImage || annotation) return; if (model.images.length >= LIMITS.images) throw new Error('Du har redan tolv bilder. Ta bort en bild först.'); openingImage = true; pause(); draw(); const epoch = previewEpoch; annotationTime = video.currentTime; let base; try { base = await createImageBitmap(canvas); if (!source || previewEpoch !== epoch || job) { base.close(); return; } const target = $('annotation-canvas'); target.width = canvas.width; target.height = canvas.height; annotation = new AnnotationModel(base, target); annotation.render(); $('annotation-status').textContent = 'Dra i bilden eller använd positionsfälten.'; annotationCount(); $('annotation-dialog').showModal(); } finally { openingImage = false; } }));
+async function openFrame() { if (openingImage || annotation) return; if (model.images.length >= LIMITS.images) throw new Error('Du har redan tolv bilder. Ta bort en bild först.'); openingImage = true; pause(); draw(); const epoch = previewEpoch; annotationTime = video.currentTime; let base; try { base = await createImageBitmap(canvas); if (!source || previewEpoch !== epoch || job) { base.close(); return; } const target = $('annotation-canvas'); target.width = canvas.width; target.height = canvas.height; annotation = new AnnotationModel(base, target); annotation.render(); $('annotation-status').textContent = 'Dra i bilden eller använd positionsfälten.'; annotationCount(); $('annotation-dialog').showModal(); } finally { openingImage = false; } }
+$('capture-frame').addEventListener('click', guard(openFrame));
+function renderMarkers() {
+  $('marker-section').hidden = !markers.length; $('marker-count').textContent = `${markers.length} / ${LIMITS.markers}`; $('marker-list').replaceChildren();
+  markers.forEach((time, i) => { const li = document.createElement('li'), text = document.createElement('span'), open = imageButton('Öppna bild', `Öppna bild vid tidpunkt ${i + 1}, ${seconds(time)}`, async () => { if (model.images.length >= LIMITS.images) throw new Error('Du har redan tolv bilder. Ta bort en bild först.'); pause(); await seekVideo(video, time); draw(); await openFrame(); }), remove = imageButton('Ta bort', `Ta bort tidpunkt ${i + 1}`, () => { markers = markers.filter((_, index) => index !== i); renderMarkers(); }); text.textContent = `Tidpunkt ${i + 1}: ${seconds(time)}`; for (const button of [open, remove]) { button.dataset.source = ''; button.disabled = !source || Boolean(job); } li.append(text, open, remove); $('marker-list').append(li); });
+}
 function annotationCount() { $('annotation-count').textContent = `${annotation?.cursor ?? 0} / 64`; $('annotation-undo').disabled = !annotation?.cursor; $('annotation-redo').disabled = !annotation || annotation.cursor >= annotation.actions.length; }
 function actionFrom(points) { return { tool: $('annotation-tool').value, color: $('annotation-color').value, size: readNum('annotation-size'), text: $('annotation-text').value, points }; }
 function annotationError(error) { $('annotation-status').textContent = error.message; }
@@ -148,8 +184,8 @@ async function reset() {
   pause(); closeAnnotation(); releaseVideo(video);
   if (source) { await releaseOwned(source); source = null; }
   if (output) { await releaseOwned(output); output = null; }
-  for (const [url, entry] of downloadUrls) { clearTimeout(entry.timer); URL.revokeObjectURL(url); } downloadUrls.clear(); model.images.forEach(image => URL.revokeObjectURL(image.thumbnailUrl)); model.images = []; model.original = ''; model.draft = ''; for (const id of ['original-input', 'original-text', 'prompt-draft']) $(id).value = ''; edits = { start: 0, end: 0, cuts: [], covers: [] }; renderEditLists(); renderImages(); canvas.width = canvas.height = 1; $('empty-stage').hidden = false; $('source-info').textContent = 'Ingen video vald.'; $('track-status').textContent = 'Inga ljudspår har spelats in.'; $('recording-clock').textContent = '00:00'; $('timecode').textContent = '0,00 / 0,00 s'; $('seek').value = '0'; $('seek').max = '0'; $('clipboard-status').textContent = ''; hasWork = false; controls(); status('Arbetsytan är rensad.');
+  for (const [url, entry] of downloadUrls) { clearTimeout(entry.timer); URL.revokeObjectURL(url); } downloadUrls.clear(); model.images.forEach(image => URL.revokeObjectURL(image.thumbnailUrl)); model.images = []; model.original = ''; model.draft = ''; for (const id of ['original-input', 'original-text', 'prompt-draft']) $(id).value = ''; edits = { start: 0, end: 0, cuts: [], covers: [] }; markers = []; renderEditLists(); renderMarkers(); renderImages(); canvas.width = canvas.height = 1; $('empty-stage').hidden = false; $('source-info').textContent = 'Ingen video vald.'; $('track-status').textContent = 'Inga ljudspår har spelats in.'; $('recording-clock').textContent = '00:00'; $('timecode').textContent = '0,00 / 0,00 s'; $('seek').value = '0'; $('seek').max = '0'; $('clipboard-status').textContent = ''; hasWork = false; controls(); status('Arbetsytan är rensad.');
 }
 $('reset-work').addEventListener('click', guard(reset));
 addEventListener('beforeunload', event => { if (hasWork || job) { event.preventDefault(); event.returnValue = ''; } });
-addEventListener('pagehide', () => { job?.controller.abort(); job?.session?.cancel(); pause(); releaseVideo(video); annotation?.dispose(); if (source) URL.revokeObjectURL(source.url); if (output) URL.revokeObjectURL(output.url); for (const [url, entry] of downloadUrls) { clearTimeout(entry.timer); URL.revokeObjectURL(url); } model.images.forEach(image => URL.revokeObjectURL(image.thumbnailUrl)); void store.dispose(); });
+addEventListener('pagehide', () => { controlWindow?.close(); job?.controller.abort(); job?.session?.cancel(); pause(); releaseVideo(video); annotation?.dispose(); if (source) URL.revokeObjectURL(source.url); if (output) URL.revokeObjectURL(output.url); for (const [url, entry] of downloadUrls) { clearTimeout(entry.timer); URL.revokeObjectURL(url); } model.images.forEach(image => URL.revokeObjectURL(image.thumbnailUrl)); void store.dispose(); });
