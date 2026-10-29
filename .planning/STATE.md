@@ -14,7 +14,7 @@ Fas: 5 av 5, teknisk leverans klar 2026-10-18. Windows 1.0.0 och webb 1.0.0-web 
 
 2026-10-29: webb 1.6.0 laddar ned källvideon som den är med **Ladda ned original**. Se [261029-org](quick/261029-org-web-original-download/261029-org-SUMMARY.md). 1.6.0 är live sedan sp1e/sp1e.se#399 (0e3a4c6).
 
-2026-10-29: webb 1.7.0 visar hur mycket av videon exporten behåller och skriver listornas tider med decimalkomma. Se [261029-len](quick/261029-len-web-kept-length/261029-len-SUMMARY.md).
+2026-10-29: webb 1.7.0 visar hur mycket av videon exporten behåller och skriver listornas tider med decimalkomma. Se [261029-len](quick/261029-len-web-kept-length/261029-len-SUMMARY.md). 1.7.0 är live sedan sp1e/sp1e.se#400 (f72bb4f).
 
 2026-10-29: webb 1.8.0 lägger knapparna **−0,1 s** och **+0,1 s** bredvid **Spela**. Se [261029-stp](quick/261029-stp-web-step-buttons/261029-stp-SUMMARY.md).
 
