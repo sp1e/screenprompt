@@ -19,12 +19,21 @@ export function normalizedRect(rect) {
 export function validateEdits(duration, edits) {
   const ranges = keepIntervals(duration, edits);
   const covers = (edits.covers ?? []).map(c => ({ ...interval(c.start, c.end, duration), ...normalizedRect(c) }));
-  return structuredClone({ start: edits.start ?? 0, end: edits.end ?? duration, cuts: edits.cuts ?? [], covers, ranges });
+  return structuredClone({ start: edits.start ?? 0, end: edits.end ?? duration, cuts: edits.cuts ?? [], covers, crop: cropRect(edits.crop), ranges });
 }
-export function renderFrame(ctx, video, time, covers = []) {
-  const { width, height } = ctx.canvas; ctx.drawImage(video, 0, 0, width, height);
+export const FULL_FRAME = Object.freeze({ x: 0, y: 0, width: 1, height: 1 });
+// A crop is a source-normalized region; at least 5 % of each side keeps the export from collapsing.
+export function cropRect(crop = FULL_FRAME) { const r = normalizedRect(crop); if (r.width < .05 || r.height < .05) throw new Error('Beskärningen måste vara minst 0,05 av bildens bredd och höjd.'); return r; }
+export function isFullFrame(crop = FULL_FRAME) { return crop.x <= 0 && crop.y <= 0 && crop.width >= 1 && crop.height >= 1; }
+export function cropSize(source, crop = FULL_FRAME) { return fitSize(Math.max(2, Math.round(source.width * crop.width)), Math.max(2, Math.round(source.height * crop.height))); }
+// Covers stay in source coordinates; a crop maps them into the cropped output.
+export function renderFrame(ctx, video, time, covers = [], crop = FULL_FRAME) {
+  const { width, height } = ctx.canvas;
+  if (isFullFrame(crop)) ctx.drawImage(video, 0, 0, width, height);
+  else ctx.drawImage(video, crop.x * video.videoWidth, crop.y * video.videoHeight, crop.width * video.videoWidth, crop.height * video.videoHeight, 0, 0, width, height);
   ctx.save(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#000';
-  for (const c of covers) if (time >= c.start && time < c.end) { const x = Math.floor(c.x * width), y = Math.floor(c.y * height); ctx.fillRect(x, y, Math.ceil((c.x + c.width) * width) - x, Math.ceil((c.y + c.height) * height) - y); }
+  const mapX = v => (v - crop.x) / crop.width * width, mapY = v => (v - crop.y) / crop.height * height;
+  for (const c of covers) if (time >= c.start && time < c.end) { const x = Math.floor(mapX(c.x)), y = Math.floor(mapY(c.y)); ctx.fillRect(x, y, Math.ceil(mapX(c.x + c.width) - 1e-9) - x, Math.ceil(mapY(c.y + c.height) - 1e-9) - y); }
   ctx.restore();
 }
 // Recording markers use the recorder clock; keep them inside the decoded file and at least 0,25 s apart.

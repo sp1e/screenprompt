@@ -217,6 +217,28 @@ try {
     await check('import fixture and cancelled export retains source',async()=>{
       await app.import(join(ROOT,'artifacts/verification/phase4/three-segments.mp4'));await app.id('export-video').click();await app.id('cancel-job').click();await page.waitForFunction(()=>!document.querySelector('#export-video').disabled);assert.ok((await app.id('source-info').textContent()).length>0);
     });
+    await check('crop exports only the chosen region, maps covers into it and crops new images',async()=>{
+      const fixture=join(ROOT,'artifacts/verification/phase4/three-segments.mp4');await app.import(fixture);
+      await page.getByText('Beskärning',{exact:true}).click();
+      for(const [id,value] of Object.entries({'crop-x':0,'crop-y':0,'crop-width':0.5,'crop-height':0.5}))await app.number(id,value);await app.id('apply-crop').click();
+      assert.match(await app.id('crop-info').textContent(),/640 × 360/);
+      await page.getByText('Tidsstyrda övertäckningar',{exact:true}).click();
+      for(const [id,value] of Object.entries({'cover-start':0,'cover-end':6,'cover-x':0.1,'cover-y':0.1,'cover-width':0.2,'cover-height':0.2}))await app.number(id,value);await app.id('add-cover').click();
+      const preview=await page.evaluate(()=>{const c=document.querySelector('#review-canvas'),x=c.getContext('2d'),at=(u,v)=>[...x.getImageData(Math.floor(u*c.width),Math.floor(v*c.height),1,1).data];return {width:c.width,height:c.height,inside:at(.4,.4),outside:at(.75,.75)};});
+      assert.deepEqual([preview.width,preview.height],[1280,720],'Review keeps the whole frame');assert.ok(preview.outside[0]<preview.inside[0]-60,`Area outside the crop must be dimmed: ${preview.outside} vs ${preview.inside}`);
+      await app.id('capture-frame').click();await app.id('annotation-dialog').waitFor({state:'visible'});
+      assert.deepEqual(await page.evaluate(()=>[document.querySelector('#annotation-canvas').width,document.querySelector('#annotation-canvas').height]),[640,360],'A new image uses the cropped region');
+      await app.id('close-annotation').click();await app.id('annotation-dialog').waitFor({state:'hidden'});
+      const file=await app.export('cropped-video.webm'),video=probe(file).streams.find(s=>s.codec_type==='video');
+      assert.deepEqual([video.width,video.height],[640,360],'Cropped export size');
+      const bytes=frame(file,.5),pixel=(u,v)=>{const offset=(Math.floor(v*180)*320+Math.floor(u*320))*3;return [...bytes.subarray(offset,offset+3)];};
+      const covered=pixel(.4,.4),open=pixel(.8,.8),corner=pixel(.1,.1);
+      assert.ok(covered.every(v=>v<16),`Cover mapped into the crop must be black: ${covered}`);
+      for(const value of [open,corner])assert.ok(Math.max(...value)>120,`Uncovered crop pixels must keep the source colour: ${value}`);
+      await app.import(fixture);assert.match(await app.id('crop-info').textContent(),/Hela bilden/);
+      for(const group of ['Beskärning','Tidsstyrda övertäckningar'])await page.getByText(group,{exact:true}).click();
+      return {exported:[video.width,video.height],covered,open,corner,preview};
+    });
     await check('delayed playback export preserves duration, masks and excludes middle segment',async()=>{
       await app.number('trim-start',0.5);await app.number('trim-end',5.5);await app.id('apply-trim').click();await app.number('cut-start',2);await app.number('cut-end',4);await app.id('add-cut').click();
       await page.getByText('Tidsstyrda övertäckningar',{exact:true}).click();

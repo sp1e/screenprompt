@@ -1,9 +1,9 @@
-import { fitSize, renderFrame, validateEdits } from './domain.mjs';
+import { cropSize, renderFrame, validateEdits } from './domain.mjs';
 import { abortable, chooseMime, loadVideo, releaseVideo, seekVideo, stopTracks, waitEvent } from './media.mjs';
 export async function runExport({ source, snapshot, store, signal, onProgress = () => {} }) {
   const edits = validateEdits(source.duration, snapshot), duration = edits.ranges.reduce((n, r) => n + r.end - r.start, 0);
   const video = document.createElement('video'); video.playsInline = true; video.preload = 'auto';
-  const canvas = document.createElement('canvas'); Object.assign(canvas, fitSize(source.width, source.height)); const ctx = canvas.getContext('2d', { alpha: false });
+  const canvas = document.createElement('canvas'); Object.assign(canvas, cropSize(source, edits.crop)); const ctx = canvas.getContext('2d', { alpha: false });
   let stream, audioStream, audioContext, gain, recorder, sink, failure, result, frameId, guard, frameTimer, ended, finishActive, recorderStarted = false, stopped = false;
   const check = () => { if (signal?.aborted) throw new DOMException('Exporten avbröts.', 'AbortError'); if (failure) throw failure; };
   const startPlayback = () => abortable(signal, () => video.play(), () => releaseVideo(video));
@@ -14,14 +14,14 @@ export async function runExport({ source, snapshot, store, signal, onProgress = 
     check(); await loadVideo(video, source.url, signal); check();
     // Recorder receives only the rendered canvas and this isolated audio route.
     // The audio destination is deliberately never connected to speakers.
-    const emitFrame = time => { renderFrame(ctx, video, time, edits.covers); stream.getVideoTracks()[0].requestFrame?.(); };
+    const emitFrame = time => { renderFrame(ctx, video, time, edits.covers, edits.crop); stream.getVideoTracks()[0].requestFrame?.(); };
     if (snapshot.audio !== false) { audioContext = new AudioContext(); gain = audioContext.createGain(); gain.gain.value = 0; const destination = audioContext.createMediaStreamDestination(); audioStream = destination.stream; audioContext.createMediaElementSource(video).connect(gain); gain.connect(destination); await abortable(signal, () => audioContext.resume()); } else video.muted = true;
     const mimeType = chooseMime(); sink = await abortable(signal, () => store.createSink({ type: mimeType, onError: error => { failure = error; cancel(); } }), late => late.abort()); check();
     let completed = 0;
     for (const range of edits.ranges) {
       check(); video.pause(); if (gain) gain.gain.setValueAtTime(0, audioContext.currentTime);
       if (recorder?.state === 'recording') { const paused = waitEvent(recorder, 'pause', { signal }); recorder.pause(); await paused; }
-      await seekVideo(video, range.start, signal); check(); renderFrame(ctx, video, range.start, edits.covers);
+      await seekVideo(video, range.start, signal); check(); renderFrame(ctx, video, range.start, edits.covers, edits.crop);
       // Decoder startup can be delayed. Keep the recorder inactive/paused and
       // audio silent until playback has actually started for this interval.
       await startPlayback(); check();
@@ -29,7 +29,7 @@ export async function runExport({ source, snapshot, store, signal, onProgress = 
         // captureStream queues an initial canvas frame. Create it only after
         // seek/play/cache startup, otherwise that old frame predates audio and
         // stretches the muxed timeline by the entire startup delay.
-        renderFrame(ctx, video, video.currentTime, edits.covers);
+        renderFrame(ctx, video, video.currentTime, edits.covers, edits.crop);
         stream = canvas.captureStream(20);
         audioStream?.getAudioTracks().forEach(track => stream.addTrack(track));
         recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 2_000_000, audioBitsPerSecond: 96_000 });
