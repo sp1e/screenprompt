@@ -28,6 +28,9 @@ export function coverStyle({ kind = 'cover', color = '#ef553d' }) {
   if (!/^#[0-9a-f]{6}$/i.test(color)) throw new Error('Ramens färg måste anges som #rrggbb.');
   return { kind, color: color.toLowerCase() };
 }
+// Prefilled fields round down, so a value read back never exceeds the bound it came from.
+export function floorDecimals(value, digits = 3) { const f = 10 ** digits; return Math.floor(finite(value) * f + 1e-9) / f; }
+export function fieldRect(rect) { const x = floorDecimals(rect.x), y = floorDecimals(rect.y); return { x, y, width: Math.min(floorDecimals(rect.width), floorDecimals(1 - x)), height: Math.min(floorDecimals(rect.height), floorDecimals(1 - y)) }; }
 export const FULL_FRAME = Object.freeze({ x: 0, y: 0, width: 1, height: 1 });
 // A crop is a source-normalized region; at least 5 % of each side keeps the export from collapsing.
 export function cropRect(crop = FULL_FRAME) { const r = normalizedRect(crop); if (r.width < .05 || r.height < .05) throw new Error('Beskärningen måste vara minst 0,05 av bildens bredd och höjd.'); return r; }
