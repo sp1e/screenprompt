@@ -63,15 +63,15 @@ export function editsDocument(source, edits, markers = []) {
 export function readEditsDocument(text, source) {
   text = String(text); if (text.length > EDITS_BYTES) throw new Error('Filen med redigeringar får vara högst 256 KiB.');
   let doc; try { doc = JSON.parse(text); } catch { throw notEdits(); }
-  if (doc?.format !== EDITS_FORMAT || doc.version !== 1 || !doc.edits || typeof doc.edits !== 'object' || !doc.video || typeof doc.video !== 'object') throw notEdits();
+  if (doc?.format !== EDITS_FORMAT || doc.version !== 1 || !doc.edits || typeof doc.edits !== 'object' || Array.isArray(doc.edits) || !doc.video || typeof doc.video !== 'object') throw notEdits();
   const { duration, width, height } = doc.video; if (![duration, width, height].every(Number.isFinite)) throw notEdits();
   if (!(Math.abs(duration - source.duration) <= .1) || width !== source.width || height !== source.height) throw new Error(`Redigeringarna hör till en video på ${duration.toFixed(2).replace('.', ',')} s och ${width} × ${height}. Öppna samma video först.`);
   const list = (value, max, name) => { if (value === undefined) return []; if (!Array.isArray(value) || value.length > max) throw new Error(`Filen får innehålla högst ${max} ${name}.`); return value; };
   // JSON values must already be numbers: Number() would accept "1", null, true and [1], and a deeply nested array overflows the stack.
   const number = value => typeof value === 'number' ? value : NaN, rect = r => ({ x: number(r?.x), y: number(r?.y), width: number(r?.width), height: number(r?.height) });
-  const cuts = list(doc.edits.cuts, 64, 'mittklipp').map(c => interval(number(c?.start), number(c?.end), source.duration)), trim = interval(number(doc.edits.start ?? 0), number(doc.edits.end ?? source.duration), source.duration);
+  const cuts = list(doc.edits.cuts, 64, 'mittklipp').map(c => interval(number(c?.start), number(c?.end), source.duration)), trim = interval(doc.edits.start === undefined ? 0 : number(doc.edits.start), doc.edits.end === undefined ? source.duration : number(doc.edits.end), source.duration);
   const covers = list(doc.edits.covers, 64, 'övertäckningar').map(c => ({ start: number(c?.start), end: number(c?.end), ...rect(c), kind: c?.kind, color: c?.color }));
-  const checked = validateEdits(source.duration, { ...trim, cuts, covers, crop: doc.edits.crop == null ? FULL_FRAME : rect(doc.edits.crop) });
+  const checked = validateEdits(source.duration, { ...trim, cuts, covers, crop: doc.edits.crop === undefined ? FULL_FRAME : rect(doc.edits.crop) });
   return { edits: { start: checked.start, end: checked.end, cuts: checked.cuts, covers: checked.covers, crop: checked.crop }, markers: markerTimes(list(doc.markers, LIMITS.markers, 'tidpunkter').map(time => finite(number(time), 'Tidpunkt')), source.duration) };
 }
 export function fitSize(width, height) { const scale = Math.min(1, 1280 / width, 720 / height); return { width: Math.max(2, Math.round(width * scale / 2) * 2), height: Math.max(2, Math.round(height * scale / 2) * 2) }; }

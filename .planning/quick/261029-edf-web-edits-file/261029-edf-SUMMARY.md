@@ -33,6 +33,18 @@ En säkerhetsgranskning av 1.9.0 fann inget som går att utnyttja men fyra låga
 
 Varje nytt prov föll innan sin rättning: enhetstestet med `TypeError` och "Missing expected exception". Browserproven föll med "Opening an edits file must wait for the image series", tillgängligt namn 0 av 1, "6 → 5.95", "A step during the Play pre-seek must leave the video paused", knappen "Pausa", "Declining the replacement" och "Late edits file: Arbetsytan är rensad." Efter rättningen: 61/61 enhetstester och 23/23 browserprov.
 
+## 1.9.2
+
+En ny granskning av 1.9.1 bekräftade de åtta rättningarna och fann fem låga fynd. Webb 1.9.2 rättar dem:
+
+- `"start": null`, `"end": null`, `"crop": null` och `"edits": []` avvisas. Förut blev de 0, videons längd, hela bilden och tomma redigeringar. Fält som saknas får fortfarande sina standardvärden.
+- Frågan före ersättningen nämner trimningen: "Ersätt dina nuvarande redigeringar med filens? Trimning, klipp, övertäckningar, beskärning och tidpunkter byts ut."
+- En fil som inte går att läsa ger "Filen kunde inte läsas. Välj den igen." i stället för webbläsarens engelska felrad.
+- Ett steg medan uppspelningen väntar på `play()` efter ett hoppat mittklipp ger inte längre "Jobbet avbröts".
+- Stegknapparnas namn börjar med den synliga texten, "−0,1 s bakåt" och "+0,1 s framåt", så att röststyrning hittar dem (WCAG 2.5.3).
+
+Varje nytt prov föll innan sin rättning: de fyra filfallen godtogs, namnet gav 0 av 1, steget gav "Jobbet avbröts. Det tidigare arbetet finns kvar.", frågan saknade trimningen och läsfelet visade "A requested file or directory could not be found …". Provet för uppspelningen efter mittklippet låter `play()` vänta tills `pause()` anropas, som när videon inte har data än. Efter rättningen: 61/61 enhetstester och 23/23 browserprov.
+
 ## Inte verifierat
 
 - Handprov i en vanlig webbläsare på sp1e.se.

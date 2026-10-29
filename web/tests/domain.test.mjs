@@ -40,6 +40,8 @@ test('an edits file refuses values of the wrong JSON type with a Swedish message
   refused({ covers: [{ ...cover, x: '0.1' }] });
   refused({ end: true });
   refused({}, ['1']);
+  refused({ start: null }); refused({ end: null }); refused({ crop: null });
+  assert.throws(() => readEditsDocument(JSON.stringify({ ...doc, edits: [] }), source), /inte en redigeringsfil/);
   const deep = JSON.stringify(doc).replace('"start":0', `"start":${'['.repeat(100000)}${']'.repeat(100000)}`);
   assert.ok(deep.length < 256 * 1024); assert.throws(() => readEditsDocument(deep, source), error => error.constructor === Error && /ändligt tal/.test(error.message));
 });
