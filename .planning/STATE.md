@@ -4,7 +4,9 @@ Fas: 5 av 5, teknisk leverans klar 2026-10-18. Windows 1.0.0 och webb 1.0.0-web 
 
 2026-10-29: webb 1.1.0 med tidsmarkeringar under inspelning publiceras på https://www.sp1e.se/screenprompt/ (endast Admin). Se [261029-lvm](quick/261029-lvm-web-markers-and-sp1e-publish/261029-lvm-SUMMARY.md). Windows-koden är oförändrad sedan 1.0.2.
 
-2026-10-29: webb 1.2.0 lägger till beskärning efter stopp. Exporten och nya bilder visar bara det valda området, och övertäckningarna följer med. Se [261029-crp](quick/261029-crp-web-crop/261029-crp-SUMMARY.md).
+2026-10-29: webb 1.2.0 lägger till beskärning efter stopp. Exporten och nya bilder visar bara det valda området, och övertäckningarna följer med. Se [261029-crp](quick/261029-crp-web-crop/261029-crp-SUMMARY.md). Webb 1.2.0 är live på sp1e.se sedan sp1e/sp1e.se#388 (c4718e2).
+
+2026-10-29: webb 1.3.0 lägger till tidsstyrda färgade ramar bredvid svarta rutor. Se [261029-frm](quick/261029-frm-web-timed-frames/261029-frm-SUMMARY.md).
 
 150 Windowskontroller mot paketets DLL-filer (26 + 29 + 9 + 9 + 51 + 26), 53 webbenhetstester och 18 browserprov mot extraherad webb. Separata prov för start/återanvändning/stopp, femminutersinspelning och tre resurscykler passerade. Ljust och mörkt tema granskades visuellt; systemval, beständighet, fokus och mobil ordning provades automatiskt.
 
@@ -38,4 +40,5 @@ Registrera inte autostart på nytt för en osignerad EXE under OneDrive och åte
 | 261020-asp | 2026-10-20 | Autostart spärrad för osignerade kopior i OneDrive: hemfönster, ikonmeny och `--enable-autostart` (exitkod 3); inget nytt paket | se git-loggen | complete; kärnsviten 27/27 (kort rapportrot), handprov human_needed |
 | 261021-uxf | 2026-10-21 | Granskningsfynd 2–5: bildnamn, synlig varning för inaktuellt transkript, decimalkomma, tomma listor; paket 1.0.2 | 4008f84, 3ceaf68 | complete; UI-sviter 14/14 och 28/28, kärnsviten 26/27 (livetextens tidsgräns vid hög last), handprov human_needed |
 | 261029-lvm | 2026-10-29 | Webb 1.1.0: relativa sökvägar, tidsmarkeringar under inspelning (knapp, M, kontrollfönster) och publicering på sp1e.se/screenprompt/ bakom Admin | se git-loggen | complete; webb 55/55 + 19/19, handprov human_needed |
-| 261029-crp | 2026-10-29 | Webb 1.2.0: beskärning efter stopp i granskning, bilder och export; övertäckningar mappas in i området | se git-loggen | complete; webb 56/56 + 20/20, handprov human_needed |
+| 261029-crp | 2026-10-29 | Webb 1.2.0: beskärning efter stopp i granskning, bilder och export; övertäckningar mappas in i området | se git-loggen | complete; webb 56/56 + 20/20, live på sp1e.se, handprov human_needed |
+| 261029-frm | 2026-10-29 | Webb 1.3.0: tidsstyrda färgade ramar i granskning, bilder och export; svarta rutor ritas alltid överst | se git-loggen | complete; webb 58/58 + 21/21, handprov human_needed |

@@ -18,8 +18,15 @@ export function normalizedRect(rect) {
 }
 export function validateEdits(duration, edits) {
   const ranges = keepIntervals(duration, edits);
-  const covers = (edits.covers ?? []).map(c => ({ ...interval(c.start, c.end, duration), ...normalizedRect(c) }));
+  const covers = (edits.covers ?? []).map(c => ({ ...interval(c.start, c.end, duration), ...normalizedRect(c), ...coverStyle(c) }));
   return structuredClone({ start: edits.start ?? 0, end: edits.end ?? duration, cuts: edits.cuts ?? [], covers, crop: cropRect(edits.crop), ranges });
+}
+// A black cover redacts; a frame only outlines and is always drawn beneath every cover.
+export function coverStyle({ kind = 'cover', color = '#ef553d' }) {
+  if (kind === 'cover') return { kind, color: '#000000' };
+  if (kind !== 'frame') throw new Error('Välj svart ruta eller färgad ram.');
+  if (!/^#[0-9a-f]{6}$/i.test(color)) throw new Error('Ramens färg måste anges som #rrggbb.');
+  return { kind, color: color.toLowerCase() };
 }
 export const FULL_FRAME = Object.freeze({ x: 0, y: 0, width: 1, height: 1 });
 // A crop is a source-normalized region; at least 5 % of each side keeps the export from collapsing.
@@ -31,9 +38,14 @@ export function renderFrame(ctx, video, time, covers = [], crop = FULL_FRAME) {
   const { width, height } = ctx.canvas;
   if (isFullFrame(crop)) ctx.drawImage(video, 0, 0, width, height);
   else ctx.drawImage(video, crop.x * video.videoWidth, crop.y * video.videoHeight, crop.width * video.videoWidth, crop.height * video.videoHeight, 0, 0, width, height);
-  ctx.save(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#000';
-  const mapX = v => (v - crop.x) / crop.width * width, mapY = v => (v - crop.y) / crop.height * height;
-  for (const c of covers) if (time >= c.start && time < c.end) { const x = Math.floor(mapX(c.x)), y = Math.floor(mapY(c.y)); ctx.fillRect(x, y, Math.ceil(mapX(c.x + c.width) - 1e-9) - x, Math.ceil(mapY(c.y + c.height) - 1e-9) - y); }
+  ctx.save(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  const mapX = v => (v - crop.x) / crop.width * width, mapY = v => (v - crop.y) / crop.height * height, line = Math.max(3, Math.round(Math.min(width, height) / 120));
+  const box = c => { const x = Math.floor(mapX(c.x)), y = Math.floor(mapY(c.y)); return [x, y, Math.ceil(mapX(c.x + c.width) - 1e-9) - x, Math.ceil(mapY(c.y + c.height) - 1e-9) - y]; };
+  const active = covers.filter(c => time >= c.start && time < c.end);
+  ctx.lineWidth = line; ctx.setLineDash?.([]);
+  for (const c of active) if (c.kind === 'frame') { const [x, y, w, h] = box(c); ctx.strokeStyle = c.color; ctx.strokeRect(x + line / 2, y + line / 2, Math.max(0, w - line), Math.max(0, h - line)); }
+  ctx.fillStyle = '#000';
+  for (const c of active) if (c.kind !== 'frame') ctx.fillRect(...box(c));
   ctx.restore();
 }
 // Recording markers use the recorder clock; keep them inside the decoded file and at least 0,25 s apart.

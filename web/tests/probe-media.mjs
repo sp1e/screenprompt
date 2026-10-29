@@ -17,8 +17,8 @@ export function probe(path) {
   }else result.durationMethod='container';
   return result;
 }
-export function frame(path,time) {
-  return run('ffmpeg',['-v','error','-ss',String(time),'-i',path,'-frames:v','1','-vf','scale=320:180','-f','rawvideo','-pix_fmt','rgb24','pipe:1']);
+export function frame(path,time,size='320:180') {
+  return run('ffmpeg',['-v','error','-ss',String(time),'-i',path,'-frames:v','1','-vf',`scale=${size}`,'-f','rawvideo','-pix_fmt','rgb24','pipe:1']);
 }
 function pixel(bytes,x,y) { const offset=(Math.floor(y*180)*320+Math.floor(x*320))*3; return [...bytes.subarray(offset,offset+3)]; }
 function magnitude(samples,hz,rate=48000) {

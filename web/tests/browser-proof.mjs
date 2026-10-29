@@ -239,6 +239,21 @@ try {
       for(const group of ['Beskärning','Tidsstyrda övertäckningar'])await page.getByText(group,{exact:true}).click();
       return {exported:[video.width,video.height],covered,open,corner,preview};
     });
+    await check('timed colour frames are exported at the chosen place and listed by kind',async()=>{
+      const fixture=join(ROOT,'artifacts/verification/phase4/three-segments.mp4');await app.import(fixture);
+      await page.getByText('Tidsstyrda övertäckningar',{exact:true}).click();
+      assert.equal(await app.id('cover-color').isHidden(),true,'Colour is only offered for frames');
+      await app.id('cover-kind').selectOption('frame');assert.equal(await app.id('add-cover').textContent(),'Lägg till ram');await app.id('cover-color').fill('#00ffff');
+      for(const [id,value] of Object.entries({'cover-start':0,'cover-end':6,'cover-x':0.5,'cover-y':0.5,'cover-width':0.3,'cover-height':0.3}))await app.number(id,value);await app.id('add-cover').click();
+      assert.match(await app.id('cover-list').textContent(),/Ram 1: 0,00|Ram 1: 0.00/);
+      const file=await app.export('framed-video.webm'),bytes=frame(file,.5,'1280:720'),pixel=(x,y)=>{const offset=(y*1280+x)*3;return [...bytes.subarray(offset,offset+3)];};
+      const edge=pixel(643,560),inside=pixel(760,560),outside=pixel(560,560);
+      assert.ok(edge[1]>120&&edge[2]>120&&edge[0]<140,`Frame line must be cyan: ${edge}`);
+      for(const value of [inside,outside])assert.ok(value[0]>150&&value[1]<90,`Outside the line the source stays red: ${value}`);
+      await app.import(fixture);await app.id('cover-kind').selectOption('cover');assert.equal(await app.id('add-cover').textContent(),'Lägg till svart ruta');
+      await page.getByText('Tidsstyrda övertäckningar',{exact:true}).click();
+      return {edge,inside,outside};
+    });
     await check('delayed playback export preserves duration, masks and excludes middle segment',async()=>{
       await app.number('trim-start',0.5);await app.number('trim-end',5.5);await app.id('apply-trim').click();await app.number('cut-start',2);await app.number('cut-end',4);await app.id('add-cut').click();
       await page.getByText('Tidsstyrda övertäckningar',{exact:true}).click();
