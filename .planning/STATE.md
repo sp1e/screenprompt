@@ -8,7 +8,7 @@ Fas: 5 av 5, teknisk leverans klar 2026-10-18. Windows 1.0.0 och webb 1.0.0-web 
 
 2026-10-29: webb 1.3.0 lägger till tidsstyrda färgade ramar bredvid svarta rutor. Se [261029-frm](quick/261029-frm-web-timed-frames/261029-frm-SUMMARY.md). Webb 1.3.1 gick ut via sp1e/sp1e.se#391 (e3eaf7e).
 
-2026-10-29: webb 1.4.0 tar bilder vid alla markerade tidpunkter med ett klick. Se [261029-blk](quick/261029-blk-web-marker-images/261029-blk-SUMMARY.md). Webb 1.4.1 rättar Codex-fyndet i sp1e/sp1e.se#393: uppspelning stoppar serien före nästa sökning.
+2026-10-29: webb 1.4.0 tar bilder vid alla markerade tidpunkter med ett klick. Se [261029-blk](quick/261029-blk-web-marker-images/261029-blk-SUMMARY.md). Webb 1.4.1 rättar Codex-fyndet i sp1e/sp1e.se#393: uppspelning stoppar serien före nästa sökning. 1.4.1 är live på sp1e.se sedan sp1e/sp1e.se#393 (cf1c451).
 
 2026-10-29: webb 1.5.0 lägger knappen **Nu** bredvid varje start- och sluttid. Se [261029-now](quick/261029-now-web-playhead-times/261029-now-SUMMARY.md).
 
