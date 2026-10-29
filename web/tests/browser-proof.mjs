@@ -274,7 +274,7 @@ try {
       assert.equal(await app.id('cover-color').isHidden(),true,'Colour is only offered for frames');
       await app.id('cover-kind').selectOption('frame');assert.equal(await app.id('add-cover').textContent(),'Lägg till ram');await app.id('cover-color').fill('#00ffff');
       for(const [id,value] of Object.entries({'cover-start':0,'cover-end':6,'cover-x':0.5,'cover-y':0.5,'cover-width':0.3,'cover-height':0.3}))await app.number(id,value);await app.id('add-cover').click();
-      assert.match(await app.id('cover-list').textContent(),/Ram 1: 0,00|Ram 1: 0.00/);
+      assert.match(await app.id('cover-list').textContent(),/Ram 1: 0,00–\d+,\d\d s/);
       const file=await app.export('framed-video.webm'),bytes=frame(file,.5,'1280:720'),pixel=(x,y)=>{const offset=(y*1280+x)*3;return [...bytes.subarray(offset,offset+3)];};
       const edge=pixel(643,560),inside=pixel(760,560),outside=pixel(560,560);
       assert.ok(edge[1]>120&&edge[2]>120&&edge[0]<140,`Frame line must be cyan: ${edge}`);
@@ -285,6 +285,7 @@ try {
     });
     await check('delayed playback export preserves duration, masks and excludes middle segment',async()=>{
       await app.number('trim-start',0.5);await app.number('trim-end',5.5);await app.id('apply-trim').click();await app.number('cut-start',2);await app.number('cut-end',4);await app.id('add-cut').click();
+      assert.match(await app.id('cut-list').textContent(),/^Klipp 1: 2,00–4,00 sTa bort$/);assert.match(await app.id('keep-info').textContent(),/^Exporten behåller 3,00 s av 6,0\d s, i 2 avsnitt\.$/);
       await page.getByText('Tidsstyrda övertäckningar',{exact:true}).click();
       for(const [id,value] of Object.entries({'cover-start':0,'cover-end':6,'cover-x':0.1,'cover-y':0.1,'cover-width':0.2,'cover-height':0.2}))await app.number(id,value);await app.id('add-cover').click();
       await page.evaluate(()=>{
