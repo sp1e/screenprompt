@@ -23,5 +23,5 @@ Samma omgång provar musdragen i granskningsbilden: ett drag med **Dra i bilden 
 
 ## Inte verifierat
 
-- Serien med fler än tolv markeringar är inte maskinellt provad. Avbrott genom uppspelning är provat från 1.4.1.
+- Serien med fler än tolv markeringar provas från 1.9.0 i redigeringsfilsprovet: 13 tidpunkter ger 12 bilder, statusen ”12 av 13 tidpunkter blev bilder. Du kan behålla högst tolv bilder.” och ett nytt klick ger ”Du har redan tolv bilder.”. Avbrott genom uppspelning är provat från 1.4.1.
 - Handprov i en vanlig webbläsare på sp1e.se.
