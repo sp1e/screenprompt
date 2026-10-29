@@ -165,6 +165,20 @@ $('annotation-dialog').addEventListener('keydown', event => {
 $('annotation-dialog').addEventListener('close', () => { pendingDraw = null; annotation?.dispose(); annotation = null; $('annotation-canvas').width = 1; $('annotation-canvas').height = 1; controls(); });
 async function openFrame() { if (openingImage || annotation) return; if (model.images.length >= LIMITS.images) throw new Error('Du har redan tolv bilder. Ta bort en bild först.'); openingImage = true; pause(); draw(); const epoch = previewEpoch; annotationTime = video.currentTime; let base; try { base = await croppedFrame(); if (!source || previewEpoch !== epoch || job) { base.close(); return; } const target = $('annotation-canvas'); target.width = base.width; target.height = base.height; annotation = new AnnotationModel(base, target); annotation.render(); $('annotation-status').textContent = 'Dra i bilden eller använd positionsfälten.'; annotationCount(); $('annotation-dialog').showModal(); } finally { openingImage = false; } }
 $('capture-frame').addEventListener('click', guard(openFrame));
+// Renders the current time exactly as an exported frame (crop, covers and frames) plus a 200 px thumbnail.
+async function stillImage() {
+  const still = document.createElement('canvas'), thumbnail = document.createElement('canvas'); Object.assign(still, cropSize(source, edits.crop));
+  try { renderFrame(still.getContext('2d', { alpha: false }), video, video.currentTime, edits.covers, edits.crop); thumbnail.width = 200; thumbnail.height = Math.round(200 * still.height / still.width); thumbnail.getContext('2d').drawImage(still, 0, 0, thumbnail.width, thumbnail.height); const [blob, thumbnailBlob] = await Promise.all([canvasBlob(still), canvasBlob(thumbnail)]); return { blob, thumbnailUrl: URL.createObjectURL(thumbnailBlob) }; }
+  finally { still.width = still.height = thumbnail.width = thumbnail.height = 1; }
+}
+async function captureMarkers() {
+  if (openingImage || annotation) return; const free = LIMITS.images - model.images.length; if (free <= 0) throw new Error('Du har redan tolv bilder. Ta bort en bild först.');
+  openingImage = true; pause(); const epoch = previewEpoch, owner = source, total = markers.length; let added = 0;
+  try { for (const time of markers.slice(0, free)) { await seekVideo(video, time); if (source !== owner || previewEpoch !== epoch || job || !video.paused) break; draw(); const at = video.currentTime, image = await stillImage(); if (source !== owner || previewEpoch !== epoch) { URL.revokeObjectURL(image.thumbnailUrl); break; } model.addImage({ ...image, time: at }); added++; } }
+  finally { openingImage = false; if (added) { hasWork = true; renderImages(); } }
+  status(added === total ? `${added} bilder från de markerade tidpunkterna är valda för promptpaketet.` : added === free ? `${added} av ${total} tidpunkter blev bilder. Du kan behålla högst tolv bilder.` : `Serien avbröts efter ${added} av ${total} tidpunkter. De tagna bilderna finns kvar.`);
+}
+$('capture-markers').addEventListener('click', guard(captureMarkers));
 function renderMarkers() {
   $('marker-section').hidden = !markers.length; $('marker-count').textContent = `${markers.length} / ${LIMITS.markers}`; $('marker-list').replaceChildren();
   markers.forEach((time, i) => { const li = document.createElement('li'), text = document.createElement('span'), open = imageButton('Öppna bild', `Öppna bild vid tidpunkt ${i + 1}, ${seconds(time)}`, async () => { if (model.images.length >= LIMITS.images) throw new Error('Du har redan tolv bilder. Ta bort en bild först.'); pause(); await seekVideo(video, time); draw(); await openFrame(); }), remove = imageButton('Ta bort', `Ta bort tidpunkt ${i + 1}`, () => { markers = markers.filter((_, index) => index !== i); renderMarkers(); }); text.textContent = `Tidpunkt ${i + 1}: ${seconds(time)}`; for (const button of [open, remove]) { button.dataset.source = ''; button.disabled = !source || Boolean(job); } li.append(text, open, remove); $('marker-list').append(li); });

@@ -196,7 +196,7 @@ try {
     await app.id('start-recording').click();await page.waitForFunction(()=>!document.querySelector('#stop-recording').disabled);await page.waitForFunction(()=>{const [minutes,seconds]=document.querySelector('#recording-clock').textContent.split(':').map(Number);return minutes*60+seconds>=3;});await app.id('stop-recording').click();await page.waitForFunction(()=>!document.querySelector('#export-video').disabled);await assertReleased();
     const file=await app.export('native-capture.webm');const metadata=probe(file);assert.ok(metadata.streams.some(s=>s.codec_type==='audio'));assert.ok(Number(metadata.format.duration)>2);const tones=audioTones(file,[440,880]);assert.ok(tones[440]>.03&&tones[880]>.03,'Native mix lost one requested audio source');await app.import(file);return {duration:metadata.format.duration,bytes:(await readFile(file)).length,tones};
   });
-  await check('recording markers from button and M key become openable review times',async()=>{
+  await check('recording markers from button and M key become openable review times and bulk images',async()=>{
     const elapsed=()=>page.evaluate(()=>{const [m,s]=document.querySelector('#recording-clock').textContent.split(':').map(Number);return m*60+s;});
     assert.equal(await app.id('mark-time').isDisabled(),true,'Marking must be off outside recording');
     await app.id('start-recording').click();await page.waitForFunction(()=>!document.querySelector('#mark-time').disabled);
@@ -211,6 +211,8 @@ try {
     assert.ok(Math.abs(await page.evaluate(()=>Number(document.querySelector('#seek').value))-times[1])<.06,'Opening a marker must seek to its time');
     await app.id('save-annotation').click();await app.id('annotation-dialog').waitFor({state:'hidden'});assert.match(await app.id('image-list').textContent(),/Bild 1/);
     await app.id('marker-list').getByRole('button',{name:'Ta bort tidpunkt 1'}).click();assert.equal(await app.id('marker-count').textContent(),'1 / 24');
+    await app.id('capture-markers').click();await page.waitForFunction(()=>document.querySelector('#image-count').textContent==='2 / 12',{},{timeout:10000}).catch(async()=>{throw Error(`Bulk capture did not add an image: ${await app.id('status').textContent()}`);});
+    assert.match(await app.id('image-list').textContent(),/Bild 2/);assert.ok(Math.abs(await page.evaluate(()=>Number(document.querySelector('#seek').value))-times[1])<.06,'Bulk capture must use the marker time');
     await app.id('reset-work').click();const resources=await assertResetReleased();assert.equal(await app.id('marker-section').isHidden(),true);
     return {times,resources};
   });  if(suite!=='capture'){
