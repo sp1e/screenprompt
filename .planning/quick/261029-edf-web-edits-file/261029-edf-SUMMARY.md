@@ -19,6 +19,20 @@ Arbetsytan försvinner med fliken. Med originalet från 1.6.0 och en fil med red
 - 60/60 enhetstester. Det nya testet sparar och läser tillbaka trimning, klipp, en ram och beskärning, och avvisar en annan längd eller bildstorlek, främmande JSON, version 2, text i bildstorleken, 65 mittklipp, en ogiltig färg, text som tid och en fil över 256 KiB.
 - 23/23 browserprov. Det nya provet lägger trimning, klipp, en ram och beskärning, sparar filen, rensar arbetet och importerar samma video igen. En kopia med längden 9 s ger felet och lämnar listorna tomma. Den riktiga filen återställer klipplistan, rutlistan, raden om exportens längd, beskärningsraden och trimfälten exakt.
 
+## 1.9.1
+
+En säkerhetsgranskning av 1.9.0 fann inget som går att utnyttja men fyra låga fynd. En granskning av sp1e/sp1e.se#402 (1.8.0) fann tre. Webb 1.9.1 rättar alla sju.
+
+- `readEditsDocument()` godtar bara JSON-tal. `"1"`, `null`, `true`, `[1]` och en lista nästlad 100 000 nivåer ger nu "Start måste vara ett ändligt tal." och liknande. Förut godtogs de fyra första som tal och den sista gav `RangeError`.
+- En ramfärg som inte är text, till exempel `["#aabbcc"]`, ger "Ramens färg måste anges som #rrggbb." i stället för `TypeError`.
+- **Öppna redigeringar** är avstängd medan bilder tas vid markerade tidpunkter.
+- Har du redan klipp, övertäckningar, beskärning, trimning eller tidpunkter frågar appen "Ersätt dina nuvarande redigeringar med filens?". Avbryt ger "Redigeringarna är oförändrade."
+- Byts videon, startar ett jobb eller tas bilder medan filen läses, säger statusraden det och inget ändras.
+- **+0,1 s** vid videons slut flyttar inte längre spelhuvudet bakåt. Stegknapparna heter "Bakåt 0,1 s" och "Framåt 0,1 s" för skärmläsare.
+- Ett steg medan **Spela** väntar på sökning eller `play()` lämnar videon pausad och knappen på **Spela**. Chromium löser `play()` även när `pause()` följer i samma uppgift, så handlaren kontrollerar epoken efter båda väntepunkterna.
+
+Varje nytt prov föll innan sin rättning: enhetstestet med `TypeError` och "Missing expected exception". Browserproven föll med "Opening an edits file must wait for the image series", tillgängligt namn 0 av 1, "6 → 5.95", "A step during the Play pre-seek must leave the video paused", knappen "Pausa", "Declining the replacement" och "Late edits file: Arbetsytan är rensad." Efter rättningen: 61/61 enhetstester och 23/23 browserprov.
+
 ## Inte verifierat
 
 - Handprov i en vanlig webbläsare på sp1e.se.

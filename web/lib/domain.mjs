@@ -25,7 +25,7 @@ export function validateEdits(duration, edits) {
 export function coverStyle({ kind = 'cover', color = '#ef553d' }) {
   if (kind === 'cover') return { kind, color: '#000000' };
   if (kind !== 'frame') throw new Error('Välj svart ruta eller färgad ram.');
-  if (!/^#[0-9a-f]{6}$/i.test(color)) throw new Error('Ramens färg måste anges som #rrggbb.');
+  if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) throw new Error('Ramens färg måste anges som #rrggbb.');
   return { kind, color: color.toLowerCase() };
 }
 // Prefilled fields round down, so a value read back never exceeds the bound it came from.
@@ -67,9 +67,12 @@ export function readEditsDocument(text, source) {
   const { duration, width, height } = doc.video; if (![duration, width, height].every(Number.isFinite)) throw notEdits();
   if (!(Math.abs(duration - source.duration) <= .1) || width !== source.width || height !== source.height) throw new Error(`Redigeringarna hör till en video på ${duration.toFixed(2).replace('.', ',')} s och ${width} × ${height}. Öppna samma video först.`);
   const list = (value, max, name) => { if (value === undefined) return []; if (!Array.isArray(value) || value.length > max) throw new Error(`Filen får innehålla högst ${max} ${name}.`); return value; };
-  const cuts = list(doc.edits.cuts, 64, 'mittklipp').map(c => interval(c?.start, c?.end, source.duration)), trim = interval(doc.edits.start ?? 0, doc.edits.end ?? source.duration, source.duration);
-  const checked = validateEdits(source.duration, { ...trim, cuts, covers: list(doc.edits.covers, 64, 'övertäckningar').map(c => ({ ...c })), crop: doc.edits.crop ?? FULL_FRAME });
-  return { edits: { start: checked.start, end: checked.end, cuts: checked.cuts, covers: checked.covers, crop: checked.crop }, markers: markerTimes(list(doc.markers, LIMITS.markers, 'tidpunkter'), source.duration) };
+  // JSON values must already be numbers: Number() would accept "1", null, true and [1], and a deeply nested array overflows the stack.
+  const number = value => typeof value === 'number' ? value : NaN, rect = r => ({ x: number(r?.x), y: number(r?.y), width: number(r?.width), height: number(r?.height) });
+  const cuts = list(doc.edits.cuts, 64, 'mittklipp').map(c => interval(number(c?.start), number(c?.end), source.duration)), trim = interval(number(doc.edits.start ?? 0), number(doc.edits.end ?? source.duration), source.duration);
+  const covers = list(doc.edits.covers, 64, 'övertäckningar').map(c => ({ start: number(c?.start), end: number(c?.end), ...rect(c), kind: c?.kind, color: c?.color }));
+  const checked = validateEdits(source.duration, { ...trim, cuts, covers, crop: doc.edits.crop == null ? FULL_FRAME : rect(doc.edits.crop) });
+  return { edits: { start: checked.start, end: checked.end, cuts: checked.cuts, covers: checked.covers, crop: checked.crop }, markers: markerTimes(list(doc.markers, LIMITS.markers, 'tidpunkter').map(time => finite(number(time), 'Tidpunkt')), source.duration) };
 }
 export function fitSize(width, height) { const scale = Math.min(1, 1280 / width, 720 / height); return { width: Math.max(2, Math.round(width * scale / 2) * 2), height: Math.max(2, Math.round(height * scale / 2) * 2) }; }
 export function boundedText(text) { text = String(text); if (text.length > LIMITS.text) throw new Error('Texten får innehålla högst 131 072 tecken.'); return text; }

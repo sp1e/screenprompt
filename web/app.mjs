@@ -25,6 +25,7 @@ function controls() {
   document.documentElement.dataset.job = job?.kind || 'idle';
   document.querySelectorAll('[data-idle]').forEach(el => { el.disabled = Boolean(job); });
   document.querySelectorAll('[data-source]').forEach(el => { el.disabled = !source || Boolean(job); });
+  $('open-edits').disabled = !source || Boolean(job) || openingImage;
   $('start-recording').disabled = Boolean(job) || !isSecureContext || !navigator.mediaDevices?.getDisplayMedia || !globalThis.MediaRecorder;
   $('stop-recording').disabled = job?.kind !== 'capture' || job.session?.state !== 'recording';
   $('cancel-job').disabled = !job;
@@ -117,12 +118,13 @@ function stopFrameLoop() { if (frameHandle !== undefined) video.cancelVideoFrame
 function draw() { if (!source || video.readyState < 2) return; renderFrame(context, video, video.currentTime, edits.covers); drawCropFrame(); $('seek').value = video.currentTime; $('timecode').textContent = `${video.currentTime.toFixed(2).replace('.', ',')} / ${source.duration.toFixed(2).replace('.', ',')} s`; }
 async function playFrames(_, metadata) { if (video.paused || !source || previewSeeking) return; const epoch = previewEpoch, ranges = keepIntervals(source.duration, edits), time = metadata?.mediaTime ?? video.currentTime, range = ranges.find(r => time >= r.start && time < r.end); if (!range) { const next = ranges.find(r => r.start > time); if (!next) { pause(); draw(); return; } previewSeeking = true; video.pause(); stopFrameLoop(); try { await seekVideo(video, next.start); if (previewEpoch !== epoch || job) return; await video.play(); } catch (error) { report(error); pause(); } finally { previewSeeking = false; } } if (previewEpoch !== epoch || job) return; if (performance.now() - previewDrawTime >= 48) { draw(); previewDrawTime = performance.now(); } if (!video.paused) { if (video.requestVideoFrameCallback) frameHandle = video.requestVideoFrameCallback(playFrames); else frameTimer = setTimeout(playFrames, 50); } }
 function pause() { previewEpoch++; video.pause(); stopFrameLoop(); $('play-pause').textContent = 'Spela'; }
-$('play-pause').addEventListener('click', guard(async () => { if (video.paused) { const ranges = keepIntervals(source.duration, edits); if (!ranges.some(r => video.currentTime >= r.start && video.currentTime < r.end)) await seekVideo(video, ranges.find(r => r.start > video.currentTime)?.start ?? ranges[0].start); await video.play(); $('play-pause').textContent = 'Pausa'; void playFrames(); } else { pause(); draw(); } }));
+// A step or seek during Play's awaits pauses and changes the epoch. Chromium can still resolve play() then, so Play stops there.
+$('play-pause').addEventListener('click', guard(async () => { if (video.paused) { const epoch = previewEpoch, ranges = keepIntervals(source.duration, edits); if (!ranges.some(r => video.currentTime >= r.start && video.currentTime < r.end)) await seekVideo(video, ranges.find(r => r.start > video.currentTime)?.start ?? ranges[0].start); if (epoch !== previewEpoch) return; try { await video.play(); } catch (error) { if (epoch !== previewEpoch) return; throw error; } if (epoch !== previewEpoch) return; $('play-pause').textContent = 'Pausa'; void playFrames(); } else { pause(); draw(); } }));
 video.addEventListener('ended', () => { pause(); draw(); });
 video.addEventListener('seeked', () => { if (video.paused) draw(); });
 $('seek').addEventListener('input', guard(async () => { pause(); await seekVideo(video, Number($('seek').value)); draw(); }));
 // A step pauses and moves the playhead 0,1 s in source time, inside the decoded file like a marker.
-for (const [id, delta] of [['step-back', -.1], ['step-forward', .1]]) $(id).addEventListener('click', guard(async () => { if (!source) return; pause(); await seekVideo(video, Math.min(Math.max(0, video.currentTime + delta), Math.max(0, source.duration - .05))); draw(); }));
+for (const [id, delta] of [['step-back', -.1], ['step-forward', .1]]) $(id).addEventListener('click', guard(async () => { if (!source) return; pause(); const now = video.currentTime, next = Math.min(Math.max(0, now + delta), Math.max(0, source.duration - .05)); if (delta > 0 && next < now) return; await seekVideo(video, next); draw(); }));
 function readNum(id) { return Number($(id).value); }
 function changedEdits(candidate) { validateEdits(source.duration, candidate); edits = candidate; hasWork = true; renderEditLists(); draw(); status('Ändringen syns i granskningen. Exportera videon för att ta med den.'); }
 $('apply-trim').addEventListener('click', guard(() => { changedEdits({ ...edits, start: readNum('trim-start'), end: readNum('trim-end') }); }));
@@ -180,11 +182,11 @@ async function stillImage() {
 }
 async function captureMarkers() {
   if (openingImage || annotation) return; const free = LIMITS.images - model.images.length; if (free <= 0) throw new Error('Du har redan tolv bilder. Ta bort en bild först.');
-  openingImage = true; pause(); const epoch = previewEpoch, owner = source, total = markers.length; let added = 0;
+  openingImage = true; controls(); pause(); const epoch = previewEpoch, owner = source, total = markers.length; let added = 0;
   // Play does not change the epoch, so playback is checked before every seek as well as after it.
   const stopped = () => source !== owner || previewEpoch !== epoch || job || !video.paused;
   try { for (const time of markers.slice(0, free)) { if (stopped()) break; await seekVideo(video, time); if (stopped()) break; draw(); const at = video.currentTime, image = await stillImage(); if (source !== owner || previewEpoch !== epoch) { URL.revokeObjectURL(image.thumbnailUrl); break; } model.addImage({ ...image, time: at }); added++; } }
-  finally { openingImage = false; if (added) { hasWork = true; renderImages(); } }
+  finally { openingImage = false; controls(); if (added) { hasWork = true; renderImages(); } }
   status(added === total ? `${added} bilder från de markerade tidpunkterna är valda för promptpaketet.` : added === free ? `${added} av ${total} tidpunkter blev bilder. Du kan behålla högst tolv bilder.` : `Serien avbröts efter ${added} av ${total} tidpunkter. De tagna bilderna finns kvar.`);
 }
 $('capture-markers').addEventListener('click', guard(captureMarkers));
@@ -228,7 +230,9 @@ $('save-edits').addEventListener('click', guard(() => { if (!source) return; dow
 $('open-edits').addEventListener('change', guard(async event => {
   const file = event.target.files[0], owner = source; event.target.value = ''; if (!file || !owner) return;
   if (file.size > 256 * 1024) throw new Error('Filen med redigeringar får vara högst 256 KiB.');
-  const text = await file.text(); if (source !== owner || job) return; const opened = readEditsDocument(text, source), count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const text = await file.text(); if (source !== owner || job || openingImage) { status('Videon byttes, ett jobb startade eller bilder togs medan filen lästes. Redigeringarna är oförändrade.'); return; } const opened = readEditsDocument(text, source), count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const replaces = edits.cuts.length || edits.covers.length || markers.length || edits.start > 0 || edits.end < source.duration || edits.crop.width < 1 || edits.crop.height < 1;
+  if (replaces && !confirm('Ersätt dina nuvarande redigeringar med filens? Klipp, övertäckningar, beskärning och tidpunkter byts ut.')) { status('Redigeringarna är oförändrade.'); return; }
   changedEdits(opened.edits); markers = opened.markers; renderMarkers(); $('trim-start').value = String(opened.edits.start); $('trim-end').value = String(opened.edits.end); fillCrop(opened.edits.crop);
   status(`Redigeringarna är öppnade: ${count(opened.edits.cuts.length, 'mittklipp', 'mittklipp')}, ${count(opened.edits.covers.length, 'övertäckning', 'övertäckningar')} och ${count(opened.markers.length, 'tidpunkt', 'tidpunkter')}.`);
 }));

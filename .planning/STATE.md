@@ -16,9 +16,9 @@ Fas: 5 av 5, teknisk leverans klar 2026-10-18. Windows 1.0.0 och webb 1.0.0-web 
 
 2026-10-29: webb 1.7.0 visar hur mycket av videon exporten behåller och skriver listornas tider med decimalkomma. Se [261029-len](quick/261029-len-web-kept-length/261029-len-SUMMARY.md). 1.7.0 är live sedan sp1e/sp1e.se#400 (f72bb4f).
 
-2026-10-29: webb 1.8.0 lägger knapparna **−0,1 s** och **+0,1 s** bredvid **Spela**. Se [261029-stp](quick/261029-stp-web-step-buttons/261029-stp-SUMMARY.md).
+2026-10-29: webb 1.8.0 lägger knapparna **−0,1 s** och **+0,1 s** bredvid **Spela**. Se [261029-stp](quick/261029-stp-web-step-buttons/261029-stp-SUMMARY.md). 1.8.0 är live sedan sp1e/sp1e.se#402 (7aa5558).
 
-2026-10-29: webb 1.9.0 sparar och öppnar redigeringar som en JSON-fil. Se [261029-edf](quick/261029-edf-web-edits-file/261029-edf-SUMMARY.md).
+2026-10-29: webb 1.9.0 sparar och öppnar redigeringar som en JSON-fil. Se [261029-edf](quick/261029-edf-web-edits-file/261029-edf-SUMMARY.md). Webb 1.9.1 rättar fynden från granskningarna av 1.8.0 och 1.9.0: strikta taltyper i filen, en fråga innan filen ersätter redigeringar, och stegknapparnas fall vid videons slut och under **Spela**.
 
 150 Windowskontroller mot paketets DLL-filer (26 + 29 + 9 + 9 + 51 + 26), 53 webbenhetstester och 18 browserprov mot extraherad webb. Separata prov för start/återanvändning/stopp, femminutersinspelning och tre resurscykler passerade. Ljust och mörkt tema granskades visuellt; systemval, beständighet, fokus och mobil ordning provades automatiskt.
 
@@ -60,3 +60,4 @@ Registrera inte autostart på nytt för en osignerad EXE under OneDrive och åte
 | 261029-len | 2026-10-29 | Webb 1.7.0: raden "Exporten behåller …" under klipplistan; decimalkomma i listorna för klipp, rutor och ramar | se git-loggen | complete; webb 59/59 + 22/22, handprov human_needed |
 | 261029-stp | 2026-10-29 | Webb 1.8.0: **−0,1 s** och **+0,1 s** pausar och flyttar spelhuvudet i källtid | se git-loggen | complete; webb 59/59 + 22/22, handprov human_needed |
 | 261029-edf | 2026-10-29 | Webb 1.9.0: **Spara redigeringar** och **Öppna redigeringar** med kontroll mot videons längd och bildstorlek | se git-loggen | complete; webb 60/60 + 23/23, handprov human_needed |
+| 261029-edf | 2026-10-29 | Webb 1.9.1: granskningsfynden i 1.8.0 och 1.9.0 | se git-loggen | complete; webb 61/61 + 23/23, handprov human_needed |

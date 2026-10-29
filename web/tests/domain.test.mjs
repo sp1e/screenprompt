@@ -29,3 +29,17 @@ test('an edits file round-trips times and rectangles and refuses another video o
   assert.throws(() => readEditsDocument(JSON.stringify({ ...doc, edits: { ...doc.edits, end: '<script>' } }), source), /ändligt tal/);
   assert.throws(() => readEditsDocument(' '.repeat(256 * 1024 + 1), source), /256 KiB/);
 });
+test('an edits file refuses values of the wrong JSON type with a Swedish message, never an internal error', () => {
+  const source = { duration: 6, width: 1280, height: 720 }, cover = { start: 0, end: 6, x: .1, y: .1, width: .2, height: .2, kind: 'frame', color: '#00ffff' };
+  const doc = JSON.parse(editsDocument(source, { start: 0, end: 6, cuts: [{ start: 2, end: 4 }], covers: [cover], crop: { x: 0, y: 0, width: .5, height: .5 } }, [1]));
+  const refused = (edits, markers = doc.markers) => { const text = JSON.stringify({ ...doc, edits: { ...doc.edits, ...edits }, markers }); assert.throws(() => readEditsDocument(text, source), error => error.constructor === Error && /ändligt tal|#rrggbb/.test(error.message), JSON.stringify({ edits, markers }).slice(0, 80)); };
+  refused({ covers: [{ ...cover, color: ['#aabbcc'] }] });
+  refused({ start: '1' });
+  refused({ cuts: [{ start: null, end: 2 }] });
+  refused({ crop: { x: [0], y: 0, width: .5, height: .5 } });
+  refused({ covers: [{ ...cover, x: '0.1' }] });
+  refused({ end: true });
+  refused({}, ['1']);
+  const deep = JSON.stringify(doc).replace('"start":0', `"start":${'['.repeat(100000)}${']'.repeat(100000)}`);
+  assert.ok(deep.length < 256 * 1024); assert.throws(() => readEditsDocument(deep, source), error => error.constructor === Error && /ändligt tal/.test(error.message));
+});
