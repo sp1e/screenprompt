@@ -256,9 +256,11 @@ try {
       for(const group of ['Beskärning','Tidsstyrda övertäckningar'])await page.getByText(group,{exact:true}).click();
       return {exported:[video.width,video.height],covered,open,corner,preview};
     });
-    await check('Nu buttons fill start and end fields from the playhead',async()=>{
+    await check('step buttons move the playhead and Nu buttons fill start and end fields from it',async()=>{
       await app.import(join(ROOT,'artifacts/verification/phase4/three-segments.mp4'));
       await page.evaluate(()=>{const s=document.querySelector('#seek');s.value='2.5';s.dispatchEvent(new Event('input'));});await page.waitForFunction(()=>Math.abs(document.querySelector('#source-video').currentTime-2.5)<.05&&document.querySelector('#source-video').paused);
+      const at=()=>page.evaluate(()=>document.querySelector('#source-video').currentTime);await app.id('step-forward').click();await app.id('step-forward').click();await app.id('step-back').click();await page.waitForFunction(()=>!document.querySelector('#source-video').seeking);
+      assert.ok(Math.abs(await at()-2.6)<.02,`Two steps forward and one back must land at 2,6 s: ${await at()}`);assert.match(await app.id('timecode').textContent(),/^2,6\d \/ /);
       const expected=await page.evaluate(()=>String(Math.floor(document.querySelector('#source-video').currentTime*1000+1e-9)/1000));
       await page.getByRole('button',{name:'Nu: Behåll till'}).click();await page.getByRole('button',{name:'Nu: Ta bort från'}).click();
       await page.getByText('Tidsstyrda övertäckningar',{exact:true}).click();await page.getByRole('button',{name:'Nu: Övertäckning från'}).click();await page.getByText('Tidsstyrda övertäckningar',{exact:true}).click();

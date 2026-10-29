@@ -12,9 +12,11 @@ Fas: 5 av 5, teknisk leverans klar 2026-10-18. Windows 1.0.0 och webb 1.0.0-web 
 
 2026-10-29: webb 1.5.0 lägger knappen **Nu** bredvid varje start- och sluttid. Se [261029-now](quick/261029-now-web-playhead-times/261029-now-SUMMARY.md). 1.5.0 är live sedan sp1e/sp1e.se#396 (02fc996).
 
-2026-10-29: webb 1.6.0 laddar ned källvideon som den är med **Ladda ned original**. Se [261029-org](quick/261029-org-web-original-download/261029-org-SUMMARY.md).
+2026-10-29: webb 1.6.0 laddar ned källvideon som den är med **Ladda ned original**. Se [261029-org](quick/261029-org-web-original-download/261029-org-SUMMARY.md). 1.6.0 är live sedan sp1e/sp1e.se#399 (0e3a4c6).
 
 2026-10-29: webb 1.7.0 visar hur mycket av videon exporten behåller och skriver listornas tider med decimalkomma. Se [261029-len](quick/261029-len-web-kept-length/261029-len-SUMMARY.md).
+
+2026-10-29: webb 1.8.0 lägger knapparna **−0,1 s** och **+0,1 s** bredvid **Spela**. Se [261029-stp](quick/261029-stp-web-step-buttons/261029-stp-SUMMARY.md).
 
 150 Windowskontroller mot paketets DLL-filer (26 + 29 + 9 + 9 + 51 + 26), 53 webbenhetstester och 18 browserprov mot extraherad webb. Separata prov för start/återanvändning/stopp, femminutersinspelning och tre resurscykler passerade. Ljust och mörkt tema granskades visuellt; systemval, beständighet, fokus och mobil ordning provades automatiskt.
 
@@ -54,3 +56,4 @@ Registrera inte autostart på nytt för en osignerad EXE under OneDrive och åte
 | 261029-now | 2026-10-29 | Webb 1.5.0: **Nu** fyller start- och sluttider för trimning, mittavsnitt och övertäckningar från spelhuvudet | se git-loggen | complete; webb 59/59 + 22/22, handprov human_needed |
 | 261029-org | 2026-10-29 | Webb 1.6.0: **Ladda ned original** hämtar källvideon utan redigeringar och omkodning | se git-loggen | complete; webb 59/59 + 22/22, handprov human_needed |
 | 261029-len | 2026-10-29 | Webb 1.7.0: raden "Exporten behåller …" under klipplistan; decimalkomma i listorna för klipp, rutor och ramar | se git-loggen | complete; webb 59/59 + 22/22, handprov human_needed |
+| 261029-stp | 2026-10-29 | Webb 1.8.0: **−0,1 s** och **+0,1 s** pausar och flyttar spelhuvudet i källtid | se git-loggen | complete; webb 59/59 + 22/22, handprov human_needed |

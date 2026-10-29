@@ -121,6 +121,8 @@ $('play-pause').addEventListener('click', guard(async () => { if (video.paused) 
 video.addEventListener('ended', () => { pause(); draw(); });
 video.addEventListener('seeked', () => { if (video.paused) draw(); });
 $('seek').addEventListener('input', guard(async () => { pause(); await seekVideo(video, Number($('seek').value)); draw(); }));
+// A step pauses and moves the playhead 0,1 s in source time, inside the decoded file like a marker.
+for (const [id, delta] of [['step-back', -.1], ['step-forward', .1]]) $(id).addEventListener('click', guard(async () => { if (!source) return; pause(); await seekVideo(video, Math.min(Math.max(0, video.currentTime + delta), Math.max(0, source.duration - .05))); draw(); }));
 function readNum(id) { return Number($(id).value); }
 function changedEdits(candidate) { validateEdits(source.duration, candidate); edits = candidate; hasWork = true; renderEditLists(); draw(); status('Ändringen syns i granskningen. Exportera videon för att ta med den.'); }
 $('apply-trim').addEventListener('click', guard(() => { changedEdits({ ...edits, start: readNum('trim-start'), end: readNum('trim-end') }); }));
