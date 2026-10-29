@@ -10,7 +10,7 @@ Fas: 5 av 5, teknisk leverans klar 2026-10-18. Windows 1.0.0 och webb 1.0.0-web 
 
 2026-10-29: webb 1.4.0 tar bilder vid alla markerade tidpunkter med ett klick. Se [261029-blk](quick/261029-blk-web-marker-images/261029-blk-SUMMARY.md). Webb 1.4.1 rättar Codex-fyndet i sp1e/sp1e.se#393: uppspelning stoppar serien före nästa sökning. 1.4.1 är live på sp1e.se sedan sp1e/sp1e.se#393 (cf1c451).
 
-2026-10-29: webb 1.5.0 lägger knappen **Nu** bredvid varje start- och sluttid. Se [261029-now](quick/261029-now-web-playhead-times/261029-now-SUMMARY.md).
+2026-10-29: webb 1.5.0 lägger knappen **Nu** bredvid varje start- och sluttid. Se [261029-now](quick/261029-now-web-playhead-times/261029-now-SUMMARY.md). 1.5.0 är live sedan sp1e/sp1e.se#396 (02fc996).
 
 2026-10-29: webb 1.6.0 laddar ned källvideon som den är med **Ladda ned original**. Se [261029-org](quick/261029-org-web-original-download/261029-org-SUMMARY.md).
 
