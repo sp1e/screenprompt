@@ -22,6 +22,18 @@ powershell -NoProfile -File scripts/Stop-Web.ps1
 
 Använd samma `-Port` om du valde en annan port. Stoppskriptet kontrollerar paketmapp och process innan det avslutar servern.
 
+## På sp1e.se
+
+Webbversionen finns även på https://www.sp1e.se/screenprompt/. Logga in som Admin på https://www.sp1e.se/ först; Clique och gäster får ingen åtkomst. Medaljen **ScreenPrompt** på startsidan visas bara för Admin. Sidan använder samma CSP som den lokala servern, så appen kan inte skicka något till sajten eller någon annan tjänst. Mikrofon och skärmdelning är tillåtna endast på den här sidan.
+
+Publicera en ny version från denna repo till en sp1e.se-checkout:
+
+```powershell
+powershell -NoProfile -File scripts/Publish-Sp1e.ps1 -Sp1eRoot C:\Claude\sp1e.se\.worktrees\<gren>
+```
+
+`-Check` jämför bara och avslutar med exitkod 1 om kopian skiljer sig. Sajten driftsätts när ändringen nått `main` i sp1e.se.
+
 ## Spela in och granska
 
 1. Behåll eller stäng av Mikrofon och Begär datorljud. Välj **Starta inspelning** och välj flik, fönster eller skärm i webbläsarens dialog. Webbläsaren bestämmer vilka källor den kan dela. Appen visar de ljudspår som faktiskt kom tillbaka. Datorljud kan saknas även när reglaget är på.
