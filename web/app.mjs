@@ -7,7 +7,7 @@ import { runExport } from './lib/export.mjs';
 import { promptZip } from './lib/zip.mjs';
 const $ = id => document.getElementById(id);
 const model = new PromptModel(), store = await new TemporaryStore().init();
-let source, output, job, edits = { start: 0, end: 0, cuts: [], covers: [], crop: { ...FULL_FRAME } }, annotation, annotationTime, frameHandle, frameTimer, previewDrawTime = -Infinity, pendingDraw, hasWork = false, previewSeeking = false, previewEpoch = 0, exportIndex = 0, sourceIndex = 0, editsIndex = 0, openingImage = false, markers = [], controlWindow = null, editing = null;
+let source, output, job, edits = { start: 0, end: 0, cuts: [], covers: [], crop: { ...FULL_FRAME } }, annotation, annotationTime, frameHandle, frameTimer, previewDrawTime = -Infinity, pendingDraw, hasWork = false, previewSeeking = false, previewEpoch = 0, exportIndex = 0, sourceIndex = 0, editsIndex = 0, openingImage = false, markers = [], controlWindow = null, editing = null, undo = null;
 const downloadUrls = new Map(), video = $('source-video'), canvas = $('review-canvas'), context = canvas.getContext('2d', { alpha: false }), mediaQuery = matchMedia('(prefers-color-scheme: dark)');
 let theme = 'system'; try { theme = localStorage.getItem('screenprompt-theme') || 'system'; } catch {}
 if (!['system', 'dark', 'light'].includes(theme)) theme = 'system';
@@ -36,7 +36,7 @@ function controls() {
   const recording = isRecording();
   $('mark-time').disabled = !recording || job.session.markers.length >= LIMITS.markers;
   $('control-window').hidden = !globalThis.documentPictureInPicture; $('control-window').disabled = !recording || Boolean(controlWindow);
-  syncControlWindow();
+  syncControlWindow(); renderUndo();
 }
 function isRecording() { return job?.kind === 'capture' && job.session?.state === 'recording'; }
 function clock(seconds) { return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`; }
@@ -80,6 +80,7 @@ $('control-window').addEventListener('click', guard(openControlWindow));
 // M types only in text fields and selects; on the time slider, a checkbox or a button it marks.
 const TYPING = 'textarea, select, [contenteditable], input:not([type=range], [type=checkbox], [type=radio], [type=button], [type=submit], [type=reset], [type=file], [type=color])';
 // Review keys press the same buttons, so a disabled button also turns its key off.
+document.addEventListener('keydown', event => { if (event.key.toLowerCase() !== 'z' || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.repeat || event.target.closest?.(TYPING) || $('undo-remove').hidden || $('undo-remove').disabled || annotation) return; event.preventDefault(); $('undo-remove').click(); });
 const REVIEW_KEYS = new Map([['k', 'play-pause'], [',', 'step-back'], ['.', 'step-forward']]);
 document.addEventListener('keydown', event => { const key = event.key.toLowerCase(); if ((key !== 'm' && !REVIEW_KEYS.has(key)) || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.target.closest?.(TYPING)) return; if (key === 'm' && isRecording()) { event.preventDefault(); markTime(); } else if (source && !job && !annotation && !openingImage) { event.preventDefault(); if (key === 'm') markPlayhead(); else $(REVIEW_KEYS.get(key)).click(); } });
 $('stop-recording').addEventListener('click', () => { job?.session?.stop(); $('stop-recording').disabled = true; status('Avslutar inspelningen…'); });
@@ -152,10 +153,10 @@ function stopEditing(field, index, name) { editing = null; renderEditLists(); $(
 function renderEditLists() {
   const kept = source ? keepIntervals(source.duration, edits) : []; $('keep-info').textContent = source ? `Exporten behåller ${seconds(kept.reduce((sum, r) => sum + r.end - r.start, 0))} av ${seconds(source.duration)}, i ${kept.length} avsnitt.` : '';
   const size = source ? cropSize(source, edits.crop) : null; $('crop-info').textContent = !size ? 'Hela bilden exporteras.' : isFullFrame(edits.crop) ? `Hela bilden exporteras · ${size.width} × ${size.height} px.` : `Beskuren till ${size.width} × ${size.height} px. Exporten och nya bilder visar bara området.`;
-  for (const [field, id, label] of [['cuts', 'cut-list', () => 'Klipp'], ['covers', 'cover-list', item => item.kind === 'frame' ? 'Ram' : 'Svart ruta']]) { const list = $(id); list.replaceChildren(); edits[field].forEach((item, index) => { const li = document.createElement('li'), text = document.createElement('span'), button = document.createElement('button'); const name = label(item); text.textContent = `${name} ${index + 1}: ${item.start.toFixed(2).replace('.', ',')}–${seconds(item.end)}`; button.textContent = 'Ta bort'; button.dataset.source = ''; button.disabled = Boolean(job); button.setAttribute('aria-label', `Ta bort ${name.toLowerCase()} ${index + 1}`); button.addEventListener('click', guard(() => changedEdits({ ...edits, [field]: edits[field].filter((_, i) => i !== index) })));
+  for (const [field, id, label] of [['cuts', 'cut-list', () => 'Klipp'], ['covers', 'cover-list', item => item.kind === 'frame' ? 'Ram' : 'Svart ruta']]) { const list = $(id); list.replaceChildren(); edits[field].forEach((item, index) => { const li = document.createElement('li'), text = document.createElement('span'), button = document.createElement('button'); const name = label(item); text.textContent = `${name} ${index + 1}: ${item.start.toFixed(2).replace('.', ',')}–${seconds(item.end)}`; button.textContent = 'Ta bort'; button.dataset.source = ''; button.disabled = Boolean(job); button.setAttribute('aria-label', `Ta bort ${name.toLowerCase()} ${index + 1}`); button.addEventListener('click', guard(() => removeItem(`${name.toLowerCase()} ${index + 1}`, id, index, () => changedEdits({ ...edits, [field]: edits[field].filter((_, i) => i !== index) }))));
     const change = document.createElement('button'), active = editingIndex(field) === index, itemName = `${name.toLowerCase()} ${index + 1}`; change.textContent = active ? 'Avbryt' : 'Ändra'; change.dataset.source = ''; change.disabled = Boolean(job); change.setAttribute('aria-label', active ? `Avbryt ändring av ${itemName}` : `Ändra ${itemName}`); change.addEventListener('click', guard(() => active ? stopEditing(field, index, itemName) : startEditing(field, index, itemName)));
     li.append(text, change, button); list.append(li); }); }
-  editButtons();
+  editButtons(); renderUndo();
 }
 const CROP_KEYS = ['x', 'y', 'width', 'height'];
 function fillCrop(crop) { for (const key of CROP_KEYS) $(`crop-${key}`).value = String(crop[key]); }
@@ -217,9 +218,10 @@ function markPlayhead() {
   markers = next; hasWork = true; renderMarkers(); status(`Tidpunkt ${next.indexOf(added) + 1} markerad vid ${seconds(added)}.`);
 }
 $('mark-playhead').addEventListener('click', guard(markPlayhead));
+$('undo-remove').addEventListener('click', guard(undoRemove));
 function renderMarkers() {
   $('marker-section').hidden = !markers.length; $('marker-count').textContent = `${markers.length} / ${LIMITS.markers}`; $('marker-list').replaceChildren();
-  markers.forEach((time, i) => { const li = document.createElement('li'), text = document.createElement('span'), open = imageButton('Öppna bild', `Öppna bild vid tidpunkt ${i + 1}, ${seconds(time)}`, async () => { if (model.images.length >= LIMITS.images) throw new Error('Du har redan tolv bilder. Ta bort en bild först.'); pause(); await seekVideo(video, time); draw(); await openFrame(); }), go = imageButton('Gå till', `Gå till tidpunkt ${i + 1}, ${seconds(time)}`, async () => { if (openingImage) return; pause(); await seekVideo(video, time); draw(); status(`Spelhuvudet står vid tidpunkt ${i + 1}, ${seconds(time)}.`); }), move = imageButton('Flytta hit', `Flytta hit: tidpunkt ${i + 1} till spelhuvudet`, () => moveMarker(i)), remove = imageButton('Ta bort', `Ta bort tidpunkt ${i + 1}`, () => { markers = markers.filter((_, index) => index !== i); renderMarkers(); }); text.textContent = `Tidpunkt ${i + 1}: ${seconds(time)}`; for (const button of [go, move, open, remove]) { button.dataset.source = ''; button.disabled = !source || Boolean(job); } li.append(text, go, move, open, remove); $('marker-list').append(li); });
+  markers.forEach((time, i) => { const li = document.createElement('li'), text = document.createElement('span'), open = imageButton('Öppna bild', `Öppna bild vid tidpunkt ${i + 1}, ${seconds(time)}`, async () => { if (model.images.length >= LIMITS.images) throw new Error('Du har redan tolv bilder. Ta bort en bild först.'); pause(); await seekVideo(video, time); draw(); await openFrame(); }), go = imageButton('Gå till', `Gå till tidpunkt ${i + 1}, ${seconds(time)}`, async () => { if (openingImage) return; pause(); await seekVideo(video, time); draw(); status(`Spelhuvudet står vid tidpunkt ${i + 1}, ${seconds(time)}.`); }), move = imageButton('Flytta hit', `Flytta hit: tidpunkt ${i + 1} till spelhuvudet`, () => moveMarker(i)), remove = imageButton('Ta bort', `Ta bort tidpunkt ${i + 1}`, () => removeItem(`tidpunkt ${i + 1}`, 'marker-list', i, () => { markers = markers.filter((_, index) => index !== i); renderMarkers(); })); text.textContent = `Tidpunkt ${i + 1}: ${seconds(time)}`; for (const button of [go, move, open, remove]) { button.dataset.source = ''; button.disabled = !source || Boolean(job); } li.append(text, go, move, open, remove); $('marker-list').append(li); }); renderUndo();
 }
 function annotationCount() { $('annotation-count').textContent = `${annotation?.cursor ?? 0} / 64`; $('annotation-undo').disabled = !annotation?.cursor; $('annotation-redo').disabled = !annotation || annotation.cursor >= annotation.actions.length; }
 function actionFrom(points) { return { tool: $('annotation-tool').value, color: $('annotation-color').value, size: readNum('annotation-size'), text: $('annotation-text').value, points }; }
@@ -233,6 +235,19 @@ annotationCanvas.addEventListener('pointermove', event => { if (!pendingDraw) re
 annotationCanvas.addEventListener('pointerup', event => { if (!pendingDraw) return; const points = pendingDraw; pendingDraw = null; if (points.length < LIMITS.points) points.push(relativePoint(event, annotationCanvas)); addAnnotation(points); });
 annotationCanvas.addEventListener('pointercancel', () => { pendingDraw = null; annotation?.render(); });
 $('save-annotation').addEventListener('click', guard(async () => { if (!annotation) return; const blob = await annotation.flatten(); const thumbnail = document.createElement('canvas'); thumbnail.width = 200; thumbnail.height = Math.round(200 * annotationCanvas.height / annotationCanvas.width); thumbnail.getContext('2d').drawImage(annotationCanvas, 0, 0, thumbnail.width, thumbnail.height); const thumbnailBlob = await canvasBlob(thumbnail); model.addImage({ blob, thumbnailUrl: URL.createObjectURL(thumbnailBlob), time: annotationTime }); hasWork = true; renderImages(); closeAnnotation(); status('Den utplattade bilden är vald för promptpaketet.'); }));
+function removeItem(name, listId, index, remove) {
+  const before = { edits, markers }; remove(); undo = { name, listId, index, before, after: { edits, markers } }; renderUndo();
+  $('undo-remove').focus(); status(`${name[0].toUpperCase()}${name.slice(1)} togs bort. Tryck på Ångra eller Ctrl+Z om det var fel.`);
+}
+function renderUndo() {
+  if (undo && (undo.after.edits !== edits || undo.after.markers !== markers)) undo = null; const button = $('undo-remove');
+  button.hidden = !undo; button.disabled = !undo || Boolean(job) || openingImage; button.setAttribute('aria-label', undo ? `Ångra borttagning av ${undo.name}` : 'Ångra borttagning');
+}
+function undoRemove() {
+  renderUndo(); if (!undo || job || annotation || openingImage) return; const { name, listId, index, before } = undo; undo = null;
+  if (edits !== before.edits) editing = null; edits = before.edits; markers = before.markers; hasWork = true; renderEditLists(); renderMarkers(); draw();
+  const buttons = $(listId).children[index]?.querySelectorAll('button'); buttons?.[buttons.length - 1]?.focus(); status(`${name[0].toUpperCase()}${name.slice(1)} är tillbaka.`);
+}
 function moveMarker(index) {
   if (!source || job || annotation || openingImage) return; const moved = moveMarkerTime(markers, index, video.currentTime, source.duration);
   if (!moved) { status('Det finns redan en tidpunkt inom 0,25 s.'); return; }
