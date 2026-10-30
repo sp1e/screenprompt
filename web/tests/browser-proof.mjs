@@ -289,7 +289,9 @@ try {
       await seek(2.5);await app.id('trim-start').focus();await page.keyboard.press('m');assert.equal(await app.id('marker-count').textContent(),'1 / 24','M in a field is typing, not marking');
       await key();assert.equal(await app.id('marker-count').textContent(),'2 / 24');assert.equal(await app.id('status').textContent(),'Tidpunkt 2 markerad vid 2,50 s.');assert.match(await app.id('marker-list').textContent(),/2,50 s/);
       await app.id('play-pause').click();await page.waitForFunction(()=>document.querySelector('#source-video').currentTime>3.2);await key();await app.id('play-pause').click();assert.equal(await app.id('marker-count').textContent(),'3 / 24','M marks during playback');assert.match(await app.id('status').textContent(),/^Tidpunkt 3 markerad vid 3,\d\d s\.$/);
-      await app.id('capture-markers').click();await page.waitForFunction(()=>document.querySelector('#image-count').textContent==='3 / 12',{},{timeout:15000}).catch(async()=>{throw Error(`Marks from review did not become images: ${await app.id('status').textContent()}`);});
+      await seek(4.5);await app.id('seek').focus();await page.keyboard.press('m');assert.equal(await app.id('marker-count').textContent(),'4 / 24','M marks with focus on the time slider');assert.equal(await app.id('status').textContent(),'Tidpunkt 4 markerad vid 4,50 s.');
+      assert.equal(await page.evaluate(()=>{document.querySelector('#capture-markers').click();return document.querySelector('#mark-playhead').disabled;}),true,'Markera is off while the image series runs');
+      await page.waitForFunction(()=>document.querySelector('#image-count').textContent==='4 / 12',{},{timeout:15000}).catch(async()=>{throw Error(`Marks from review did not become images: ${await app.id('status').textContent()}`);});
       const markers=await app.id('marker-list').textContent();await app.id('reset-work').click();
       return {markers};
     });

@@ -26,6 +26,7 @@ function controls() {
   document.querySelectorAll('[data-idle]').forEach(el => { el.disabled = Boolean(job); });
   document.querySelectorAll('[data-source]').forEach(el => { el.disabled = !source || Boolean(job); });
   $('open-edits').disabled = !source || Boolean(job) || openingImage;
+  $('mark-playhead').disabled = !source || Boolean(job) || openingImage;
   $('start-recording').disabled = Boolean(job) || !isSecureContext || !navigator.mediaDevices?.getDisplayMedia || !globalThis.MediaRecorder;
   $('stop-recording').disabled = job?.kind !== 'capture' || job.session?.state !== 'recording';
   $('cancel-job').disabled = !job;
@@ -76,7 +77,9 @@ async function releaseOwned(item) { if (!item) return; const blob = await item.r
 $('cancel-job').addEventListener('click', cancelJob);
 $('mark-time').addEventListener('click', markTime);
 $('control-window').addEventListener('click', guard(openControlWindow));
-document.addEventListener('keydown', event => { if (event.key.toLowerCase() !== 'm' || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.target.closest?.('input, textarea, select, [contenteditable]')) return; if (isRecording()) { event.preventDefault(); markTime(); } else if (source && !job && !annotation) { event.preventDefault(); markPlayhead(); } });
+// M types only in text fields and selects; on the time slider, a checkbox or a button it marks.
+const TYPING = 'textarea, select, [contenteditable], input:not([type=range], [type=checkbox], [type=radio], [type=button], [type=submit], [type=reset], [type=file], [type=color])';
+document.addEventListener('keydown', event => { if (event.key.toLowerCase() !== 'm' || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.target.closest?.(TYPING)) return; if (isRecording()) { event.preventDefault(); markTime(); } else if (source && !job && !annotation && !openingImage) { event.preventDefault(); markPlayhead(); } });
 $('stop-recording').addEventListener('click', () => { job?.session?.stop(); $('stop-recording').disabled = true; status('Avslutar inspelningen…'); });
 async function acceptSource(result, label, signal, marks = [], filename = null) {
   let url;
@@ -192,7 +195,7 @@ async function captureMarkers() {
 $('capture-markers').addEventListener('click', guard(captureMarkers));
 // Marks from review join the marks from the recording, so the image series and the edits file cover both.
 function markPlayhead() {
-  if (!source || job || annotation) return; if (markers.length >= LIMITS.markers) { status('Du har redan markerat 24 tidpunkter.'); return; }
+  if (!source || job || annotation || openingImage) return; if (markers.length >= LIMITS.markers) { status('Du har redan markerat 24 tidpunkter.'); return; }
   const next = markerTimes([...markers, video.currentTime], source.duration), added = next.find(time => !markers.includes(time));
   if (next.length === markers.length || added === undefined) { status('Det finns redan en tidpunkt inom 0,25 s.'); return; }
   markers = next; hasWork = true; renderMarkers(); status(`Tidpunkt ${next.indexOf(added) + 1} markerad vid ${seconds(added)}.`);
