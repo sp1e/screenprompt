@@ -33,6 +33,15 @@ RED: mot 1.12.0-koden föll provet på fokus efter **Avbryt** (`null` i stället
 
 Prov: 61/61 enhetstester och 26/26 browserprov.
 
-## Inte verifierat
+## 1.12.2: dragna rutor avrundas utåt
+
+Granskningen av 1.12.1 fann ett medelfynd som fanns före 1.12: en ruta som dras i bilden fylldes i via `fieldRect`, som avrundar x, y, bredd och höjd nedåt var för sig. En dragning med x 0,1009 och bredd 0,1999 gav x 0,1 och bredd 0,199, så högerkanten hamnade 0,0018 för kort. På en video som är 1 920 px bred är det cirka 3,5 px av maskeringen.
+
+- `coverFieldRect` avrundar vänster- och överkant nedåt och höger- och nederkant uppåt, klämt mot 1. Den används för dragna övertäckningar.
+- `cropFieldRect` avrundar inåt, så att en dragen beskärning aldrig visar mer än det dragna området. Den används för beskärningsfälten.
+- `fieldRect` används inte längre i appen.
+- Produktversion 1.12.2.
+
+RED: enhetsprovet föll först på att `coverFieldRect` saknades. Den första implementeringen gav −0 för en beskärning som börjar i 0, och provet föll på det. Prov: 62/62 enhetstester.
 
 - Handprov i en vanlig webbläsare på sp1e.se.

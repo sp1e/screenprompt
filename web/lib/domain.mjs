@@ -30,6 +30,11 @@ export function coverStyle({ kind = 'cover', color = '#ef553d' }) {
 }
 // Prefilled fields round down, so a value read back never exceeds the bound it came from.
 export function floorDecimals(value, digits = 3) { const f = 10 ** digits; return Math.floor(finite(value) * f + 1e-9) / f; }
+function ceilDecimals(value, digits = 3) { const f = 10 ** digits; return Math.ceil(finite(value) * f - 1e-9) / f || 0; }
+function roundDecimals(value, digits = 3) { const f = 10 ** digits; return Math.round(finite(value) * f) / f; }
+// A dragged cover rounds outward so the fields still hide every dragged pixel; a dragged crop rounds inward so it never shows more.
+export function coverFieldRect(rect) { const x = floorDecimals(rect.x), y = floorDecimals(rect.y), right = Math.min(1, ceilDecimals(rect.x + rect.width)), bottom = Math.min(1, ceilDecimals(rect.y + rect.height)); return { x, y, width: roundDecimals(right - x), height: roundDecimals(bottom - y) }; }
+export function cropFieldRect(rect) { const x = ceilDecimals(rect.x), y = ceilDecimals(rect.y), right = floorDecimals(rect.x + rect.width), bottom = floorDecimals(rect.y + rect.height); return { x, y, width: roundDecimals(right - x), height: roundDecimals(bottom - y) }; }
 export function fieldRect(rect) { const x = floorDecimals(rect.x), y = floorDecimals(rect.y); return { x, y, width: Math.min(floorDecimals(rect.width), floorDecimals(1 - x)), height: Math.min(floorDecimals(rect.height), floorDecimals(1 - y)) }; }
 export const FULL_FRAME = Object.freeze({ x: 0, y: 0, width: 1, height: 1 });
 // A crop is a source-normalized region; at least 5 % of each side keeps the export from collapsing.
