@@ -79,7 +79,9 @@ $('mark-time').addEventListener('click', markTime);
 $('control-window').addEventListener('click', guard(openControlWindow));
 // M types only in text fields and selects; on the time slider, a checkbox or a button it marks.
 const TYPING = 'textarea, select, [contenteditable], input:not([type=range], [type=checkbox], [type=radio], [type=button], [type=submit], [type=reset], [type=file], [type=color])';
-document.addEventListener('keydown', event => { if (event.key.toLowerCase() !== 'm' || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.target.closest?.(TYPING)) return; if (isRecording()) { event.preventDefault(); markTime(); } else if (source && !job && !annotation && !openingImage) { event.preventDefault(); markPlayhead(); } });
+// Review keys press the same buttons, so a disabled button also turns its key off.
+const REVIEW_KEYS = new Map([['k', 'play-pause'], [',', 'step-back'], ['.', 'step-forward']]);
+document.addEventListener('keydown', event => { const key = event.key.toLowerCase(); if ((key !== 'm' && !REVIEW_KEYS.has(key)) || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.target.closest?.(TYPING)) return; if (key === 'm' && isRecording()) { event.preventDefault(); markTime(); } else if (source && !job && !annotation && !openingImage) { event.preventDefault(); if (key === 'm') markPlayhead(); else $(REVIEW_KEYS.get(key)).click(); } });
 $('stop-recording').addEventListener('click', () => { job?.session?.stop(); $('stop-recording').disabled = true; status('Avslutar inspelningen…'); });
 async function acceptSource(result, label, signal, marks = [], filename = null) {
   let url;

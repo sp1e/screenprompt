@@ -301,6 +301,21 @@ try {
       const markers=await app.id('marker-list').textContent();await app.id('reset-work').click();
       return {markers};
     });
+    await check('K plays and pauses, comma and period step the review, but not while typing in a field',async()=>{
+      await app.import(join(ROOT,'artifacts/verification/phase4/three-segments.mp4'));
+      const time=()=>page.evaluate(()=>document.querySelector('#source-video').currentTime);
+      const press=async key=>{await page.evaluate(()=>document.activeElement?.blur());await page.keyboard.press(key);};
+      await page.evaluate(()=>{const s=document.querySelector('#seek');s.value='2';s.dispatchEvent(new Event('input'));});await page.waitForFunction(()=>Math.abs(document.querySelector('#source-video').currentTime-2)<.05&&!document.querySelector('#source-video').seeking);
+      await press('.');await page.waitForFunction(()=>Math.abs(document.querySelector('#source-video').currentTime-2.1)<.02&&!document.querySelector('#source-video').seeking,{},{timeout:5000}).catch(async()=>{throw Error(`Period did not step forward: ${await time()}`);});
+      await press(',');await press(',');await page.waitForFunction(()=>Math.abs(document.querySelector('#source-video').currentTime-1.9)<.02&&!document.querySelector('#source-video').seeking,{},{timeout:5000}).catch(async()=>{throw Error(`Comma did not step back: ${await time()}`);});
+      await app.id('trim-start').focus();await page.keyboard.press('.');await page.waitForTimeout(200);assert.ok(Math.abs(await time()-1.9)<.02,'Period in a field is typing, not stepping');
+      await press('k');await page.waitForFunction(()=>!document.querySelector('#source-video').paused&&document.querySelector('#play-pause').textContent==='Pausa',{},{timeout:5000});
+      await page.waitForFunction(()=>document.querySelector('#source-video').currentTime>2.2);await app.id('seek').focus();await page.keyboard.press('k');await page.waitForFunction(()=>document.querySelector('#source-video').paused,{},{timeout:5000});assert.equal(await app.id('play-pause').textContent(),'Spela','K pauses with focus on the time slider');
+      await app.id('trim-start').focus();await page.keyboard.press('k');await page.waitForTimeout(300);assert.equal(await page.evaluate(()=>document.querySelector('#source-video').paused),true,'K in a field is typing, not playing');
+      const titles=await page.evaluate(()=>['play-pause','step-back','step-forward'].map(id=>document.getElementById(id).title));assert.deepEqual(titles,['Spela eller pausa (K)','Bakåt 0,1 s (,)','Framåt 0,1 s (.)']);
+      await app.id('reset-work').click();
+      return {titles};
+    });
     await check('an edits file saves times and rectangles and reopens them on the same video only',async()=>{
       const fixture=join(ROOT,'artifacts/verification/phase4/three-segments.mp4');await app.import(fixture);
       await app.number('trim-start',0.5);await app.number('trim-end',5.5);await app.id('apply-trim').click();await app.number('cut-start',2);await app.number('cut-end',4);await app.id('add-cut').click();
