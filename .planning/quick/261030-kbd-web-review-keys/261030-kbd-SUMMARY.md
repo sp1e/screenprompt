@@ -19,7 +19,7 @@ Datum: 2026-10-30. Fortsättning på [261029-mrk](../261029-mrk-web-review-marks
 
 En fristående granskning godkände koden i 1.11.0 och fann ett medelfynd och två låga, alla i provet eller i märkningen:
 
-- Medel: kontrollen att K pausar med fokus på tidsreglaget väntade i 5 s. Videon når slutet 3,7 s efter 2,2 s och pausar då av sig själv, så kontrollen kunde gå igenom utan att K gjorde något. Provet väntar nu högst 1 s, kräver att videon stannat före 4 s och att tiden står still i 400 ms.
+- Medel: kontrollen att K pausar med fokus på tidsreglaget väntade i 5 s. Videon når slutet 3,8 s efter 2,2 s och pausar då av sig själv, så kontrollen kunde gå igenom utan att K gjorde något. Provet väntar nu högst 1 s, kräver att videon stannat före 4 s och att tiden står still i 400 ms.
 - Lågt: inget prov visade att tangenterna är avstängda i bilddialogen. Provet trycker nu K och punkt med fokus på **Stäng** i dialogen och kontrollerar att videon står still.
 - Lågt: **Spela**, **−0,1 s**, **+0,1 s** och **Markera** saknade `aria-keyshortcuts`, som **Markera tid** redan har. De har det nu.
 

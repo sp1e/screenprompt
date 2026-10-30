@@ -313,12 +313,37 @@ try {
       await page.waitForFunction(()=>document.querySelector('#source-video').currentTime>2.2);await app.id('seek').focus();await page.keyboard.press('k');await page.waitForFunction(()=>document.querySelector('#source-video').paused,{},{timeout:1000}).catch(async()=>{throw Error(`K on the time slider did not pause: ${await time()}`);});
       const pausedAt=await time();await page.waitForTimeout(400);assert.ok(pausedAt<4&&Math.abs(await time()-pausedAt)<.02,`K paused at ${pausedAt}, before the end, and the time stands still`);assert.equal(await app.id('play-pause').textContent(),'Spela','K pauses with focus on the time slider');
       await app.id('trim-start').focus();await page.keyboard.press('k');await page.waitForTimeout(300);assert.equal(await page.evaluate(()=>document.querySelector('#source-video').paused),true,'K in a field is typing, not playing');
-      await app.id('capture-frame').click();await app.id('annotation-dialog').waitFor({state:'visible'});const before=await time();await app.id('close-annotation').focus();await page.keyboard.press('k');await page.keyboard.press('.');await page.waitForTimeout(300);
-      assert.deepEqual(await page.evaluate(()=>document.querySelector('#source-video').paused),true,'K in the image dialog does not play');assert.ok(Math.abs(await time()-before)<.02,'Period in the image dialog does not step');
+      await app.id('capture-frame').click();await app.id('annotation-dialog').waitFor({state:'visible'});const before=await time();await app.id('close-annotation').focus();await page.keyboard.press('k');await page.waitForTimeout(300);
+      assert.deepEqual(await page.evaluate(()=>document.querySelector('#source-video').paused),true,'K in the image dialog does not play');assert.ok(Math.abs(await time()-before)<.02,'K in the image dialog does not move the time');await page.keyboard.press('.');await page.waitForTimeout(300);assert.ok(Math.abs(await time()-before)<.02,'Period in the image dialog does not step');
       await app.id('close-annotation').click();await page.waitForFunction(()=>document.querySelector('#annotation-canvas').width===1);
       const titles=await page.evaluate(()=>['play-pause','step-back','step-forward','mark-playhead'].map(id=>[document.getElementById(id).title,document.getElementById(id).getAttribute('aria-keyshortcuts')]));assert.deepEqual(titles,[['Spela eller pausa (K)','K'],['Bakåt 0,1 s (,)',','],['Framåt 0,1 s (.)','.'],['Markera tidpunkt vid spelhuvudet (M)','M']]);
       await app.id('reset-work').click();
       return {titles};
+    });
+    await check('Ändra loads a cut or a cover into the fields, and saving replaces it in place',async()=>{
+      await app.import(join(ROOT,'artifacts/verification/phase4/three-segments.mp4'));
+      const items=id=>app.id(id).locator('li > span').allTextContents(),button=(list,name)=>app.id(list).getByRole('button',{name,exact:true});
+      await app.number('cut-start',1);await app.number('cut-end',2);await app.id('add-cut').click();await app.number('cut-start',3);await app.number('cut-end',4);await app.id('add-cut').click();
+      await button('cut-list','Ändra klipp 1').click();
+      assert.deepEqual([await app.id('cut-start').inputValue(),await app.id('cut-end').inputValue(),await app.id('add-cut').textContent()],['1','2','Spara klipp 1']);
+      await app.number('cut-start',1.5);await app.number('cut-end',2.5);await app.id('add-cut').click();
+      assert.deepEqual(await items('cut-list'),['Klipp 1: 1,50–2,50 s','Klipp 2: 3,00–4,00 s']);assert.equal(await app.id('add-cut').textContent(),'Ta bort mittavsnitt');
+      await button('cut-list','Ändra klipp 2').click();await button('cut-list','Avbryt ändring av klipp 2').click();assert.equal(await app.id('add-cut').textContent(),'Ta bort mittavsnitt');
+      await button('cut-list','Ändra klipp 2').click();await button('cut-list','Ta bort klipp 1').click();assert.equal(await app.id('add-cut').textContent(),'Ta bort mittavsnitt','Removing another item ends the edit, since the numbers shift');
+      assert.deepEqual(await items('cut-list'),['Klipp 1: 3,00–4,00 s']);
+      await page.getByText('Tidsstyrda övertäckningar',{exact:true}).click();await app.id('cover-kind').selectOption('frame');await app.id('cover-color').fill('#00ffff');
+      for(const [id,value] of Object.entries({'cover-start':0,'cover-end':6,'cover-x':0.1,'cover-y':0.1,'cover-width':0.2,'cover-height':0.2}))await app.number(id,value);await app.id('add-cover').click();
+      await app.id('cover-kind').selectOption('cover');await button('cover-list','Ändra ram 1').click();
+      assert.deepEqual(await page.evaluate(()=>['cover-kind','cover-color','cover-start','cover-end','cover-x','cover-width'].map(id=>document.getElementById(id).value)),['frame','#00ffff','0','6','0.1','0.2']);
+      assert.equal(await app.id('cover-color').isVisible(),true,'Loading a frame shows its colour');assert.equal(await app.id('add-cover').textContent(),'Spara ram 1');
+      await app.number('cover-x',0.5);await app.number('cover-end',3);await app.id('add-cover').click();
+      assert.deepEqual(await items('cover-list'),['Ram 1: 0,00–3,00 s']);assert.equal(await app.id('add-cover').textContent(),'Lägg till ram');
+      await button('cover-list','Ändra ram 1').click();assert.equal(await app.id('cover-x').inputValue(),'0.5');await button('cover-list','Avbryt ändring av ram 1').click();assert.equal(await app.id('add-cover').textContent(),'Lägg till ram');
+      await page.getByText('Tidsstyrda övertäckningar',{exact:true}).click();assert.equal(await page.evaluate(()=>document.querySelector('#cover-start').closest('details').open),false,'Later checks expect the section closed');
+      await button('cut-list','Ändra klipp 1').click();await app.id('reset-work').click();await app.import(join(ROOT,'artifacts/verification/phase4/three-segments.mp4'));
+      assert.equal(await app.id('add-cut').textContent(),'Ta bort mittavsnitt','A new source ends the edit');
+      await app.id('reset-work').click();
+      return {};
     });
     await check('an edits file saves times and rectangles and reopens them on the same video only',async()=>{
       const fixture=join(ROOT,'artifacts/verification/phase4/three-segments.mp4');await app.import(fixture);
@@ -357,7 +382,7 @@ try {
     });
     await check('delayed playback export preserves duration, masks and excludes middle segment',async()=>{
       await app.number('trim-start',0.5);await app.number('trim-end',5.5);await app.id('apply-trim').click();await app.number('cut-start',2);await app.number('cut-end',4);await app.id('add-cut').click();
-      assert.match(await app.id('cut-list').textContent(),/^Klipp 1: 2,00–4,00 sTa bort$/);assert.match(await app.id('keep-info').textContent(),/^Exporten behåller 3,00 s av 6,0\d s, i 2 avsnitt\.$/);
+      assert.match(await app.id('cut-list').textContent(),/^Klipp 1: 2,00–4,00 sÄndraTa bort$/);assert.match(await app.id('keep-info').textContent(),/^Exporten behåller 3,00 s av 6,0\d s, i 2 avsnitt\.$/);
       await page.getByText('Tidsstyrda övertäckningar',{exact:true}).click();
       for(const [id,value] of Object.entries({'cover-start':0,'cover-end':6,'cover-x':0.1,'cover-y':0.1,'cover-width':0.2,'cover-height':0.2}))await app.number(id,value);await app.id('add-cover').click();
       await page.evaluate(()=>{
