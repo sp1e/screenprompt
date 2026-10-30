@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EDITS_FORMAT, FULL_FRAME, LIMITS, coverFieldRect, cropFieldRect, cropRect, cropSize, fieldRect, floorDecimals, keepIntervals, markerTimes, normalizedRect, PromptModel, readEditsDocument, editsDocument, validateEdits, renderFrame, fitSize } from '../lib/domain.mjs';
+import { EDITS_FORMAT, FULL_FRAME, LIMITS, coverFieldRect, cropFieldRect, cropRect, cropSize, floorDecimals, keepIntervals, markerTimes, normalizedRect, PromptModel, readEditsDocument, editsDocument, validateEdits, renderFrame, fitSize } from '../lib/domain.mjs';
 import { validateAction } from '../lib/annotations.mjs';
 import { crc32, promptZip } from '../lib/zip.mjs';
 test('trim and overlapping cuts retain ordered half-open source ranges', () => { assert.deepEqual(keepIntervals(10, { start: 1, end: 9, cuts: [{ start: 4, end: 6 }, { start: 3, end: 5 }, { start: 7, end: 8 }] }), [{ start: 1, end: 3 }, { start: 6, end: 7 }, { start: 8, end: 9 }]); });
@@ -25,7 +25,28 @@ test('a dragged cover rounds outward so its field values still hide the whole dr
   assert.deepEqual(cropFieldRect(FULL_FRAME), { x: 0, y: 0, width: 1, height: 1 });
   assert.doesNotThrow(() => normalizedRect(coverFieldRect({ x: .9995, y: .9995, width: .0005, height: .0005 })));
 });
-test('prefilled values round down so trim, cover and crop fields stay inside their bounds', () => { assert.equal(floorDecimals(10.1236), 10.123); assert.equal(floorDecimals(.57), .57); assert.doesNotThrow(() => validateEdits(10.1236, { end: floorDecimals(10.1236), covers: [{ start: 0, end: floorDecimals(10.1236), x: 0, y: 0, width: .5, height: .5 }] })); const r = fieldRect({ x: .3335, y: .0004, width: .6665, height: .9996 }); assert.deepEqual(r, { x: .333, y: 0, width: .666, height: .999 }); assert.ok(r.x + r.width <= 1 && r.y + r.height <= 1); assert.doesNotThrow(() => cropRect(fieldRect({ x: .6669, y: .5, width: .3331, height: .5 }))); });
+test('prefilled times round down so trim and cover times stay inside the video', () => { assert.equal(floorDecimals(10.1236), 10.123); assert.equal(floorDecimals(.57), .57); assert.doesNotThrow(() => validateEdits(10.1236, { end: floorDecimals(10.1236), covers: [{ start: 0, end: floorDecimals(10.1236), x: 0, y: 0, width: .5, height: .5 }] })); });
+test('a click at the right or bottom edge still gives a cover, and a click while cropping asks for 0.05', () => {
+  assert.deepEqual(coverFieldRect({ x: 1, y: 1, width: .001, height: .001 }), { x: .999, y: .999, width: .001, height: .001 });
+  const click = cropFieldRect({ x: .5005, y: .5005, width: .001, height: .001 });
+  assert.ok(click.width >= 0 && click.height >= 0, JSON.stringify(click));
+  assert.throws(() => cropRect(click), /minst 0,05/);
+  assert.throws(() => cropRect({ x: .5, y: .5, width: -.001, height: .2 }), /minst 0,05/);
+  assert.throws(() => cropRect({ x: .9, y: 0, width: .2, height: .5 }), /rymmas i bilden/);
+});
+test('cover and crop field rects hold the drag over many drags and are stable when filled in again', () => {
+  let s = 12345; const rnd = () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  const pt = () => { const m = rnd(); return Math.max(0, Math.min(1, m < .3 ? Math.round(rnd() * 1000) / 1000 : m < .5 ? [0, 1, .001, .999][Math.floor(rnd() * 4)] : rnd())); };
+  for (let i = 0; i < 20000; i++) {
+    const a = { x: pt(), y: pt() }, b = { x: pt(), y: pt() }, d = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.max(.001, Math.abs(a.x - b.x)), height: Math.max(.001, Math.abs(a.y - b.y)) };
+    const c = coverFieldRect(d), right = Math.min(1, d.x + d.width), bottom = Math.min(1, d.y + d.height);
+    assert.ok(c.x <= d.x + 1e-12 && c.y <= d.y + 1e-12 && c.x + c.width >= right - 1e-12 && c.y + c.height >= bottom - 1e-12, JSON.stringify(d));
+    assert.doesNotThrow(() => normalizedRect(c), JSON.stringify(d));
+    const k = cropFieldRect(d); assert.ok(k.width >= 0 && k.height >= 0, JSON.stringify(d));
+    if (d.width >= .06 && d.height >= .06) { assert.ok(k.x >= d.x - 1e-12 && k.y >= d.y - 1e-12 && k.x + k.width <= d.x + d.width + 1e-9 && k.y + k.height <= d.y + d.height + 1e-9, JSON.stringify(d)); assert.doesNotThrow(() => cropRect(k), JSON.stringify(d)); }
+    assert.deepEqual(cropFieldRect(k), k); assert.deepEqual(coverFieldRect(c), c);
+  }
+});
 test('an edits file round-trips times and rectangles and refuses another video or a foreign file', () => {
   const source = { duration: 6, width: 1280, height: 720 }, edits = { start: .5, end: 5.5, cuts: [{ start: 2, end: 4 }], covers: [{ start: 0, end: 6, x: .1, y: .1, width: .2, height: .2, kind: 'frame', color: '#00FFFF' }], crop: { x: 0, y: 0, width: .5, height: .5 } };
   const text = editsDocument(source, edits, [1, 1.1, 3]), doc = JSON.parse(text);

@@ -33,12 +33,11 @@ export function floorDecimals(value, digits = 3) { const f = 10 ** digits; retur
 function ceilDecimals(value, digits = 3) { const f = 10 ** digits; return Math.ceil(finite(value) * f - 1e-9) / f || 0; }
 function roundDecimals(value, digits = 3) { const f = 10 ** digits; return Math.round(finite(value) * f) / f; }
 // A dragged cover rounds outward so the fields still hide every dragged pixel; a dragged crop rounds inward so it never shows more.
-export function coverFieldRect(rect) { const x = floorDecimals(rect.x), y = floorDecimals(rect.y), right = Math.min(1, ceilDecimals(rect.x + rect.width)), bottom = Math.min(1, ceilDecimals(rect.y + rect.height)); return { x, y, width: roundDecimals(right - x), height: roundDecimals(bottom - y) }; }
-export function cropFieldRect(rect) { const x = ceilDecimals(rect.x), y = ceilDecimals(rect.y), right = floorDecimals(rect.x + rect.width), bottom = floorDecimals(rect.y + rect.height); return { x, y, width: roundDecimals(right - x), height: roundDecimals(bottom - y) }; }
-export function fieldRect(rect) { const x = floorDecimals(rect.x), y = floorDecimals(rect.y); return { x, y, width: Math.min(floorDecimals(rect.width), floorDecimals(1 - x)), height: Math.min(floorDecimals(rect.height), floorDecimals(1 - y)) }; }
+export function coverFieldRect(rect) { const x = Math.min(.999, floorDecimals(rect.x)), y = Math.min(.999, floorDecimals(rect.y)), right = Math.min(1, ceilDecimals(rect.x + rect.width)), bottom = Math.min(1, ceilDecimals(rect.y + rect.height)); return { x, y, width: roundDecimals(right - x), height: roundDecimals(bottom - y) }; }
+export function cropFieldRect(rect) { const x = ceilDecimals(rect.x), y = ceilDecimals(rect.y), right = floorDecimals(rect.x + rect.width), bottom = floorDecimals(rect.y + rect.height); return { x, y, width: Math.max(0, roundDecimals(right - x)), height: Math.max(0, roundDecimals(bottom - y)) }; }
 export const FULL_FRAME = Object.freeze({ x: 0, y: 0, width: 1, height: 1 });
 // A crop is a source-normalized region; at least 5 % of each side keeps the export from collapsing.
-export function cropRect(crop = FULL_FRAME) { const r = normalizedRect(crop); if (r.width < .05 || r.height < .05) throw new Error('Beskärningen måste vara minst 0,05 av bildens bredd och höjd.'); return r; }
+export function cropRect(crop = FULL_FRAME) { if (finite(crop.width, 'width') < .05 || finite(crop.height, 'height') < .05) throw new Error('Beskärningen måste vara minst 0,05 av bildens bredd och höjd.'); return normalizedRect(crop); }
 export function isFullFrame(crop = FULL_FRAME) { return crop.x <= 0 && crop.y <= 0 && crop.width >= 1 && crop.height >= 1; }
 export function cropSize(source, crop = FULL_FRAME) { return fitSize(Math.max(2, Math.round(source.width * crop.width)), Math.max(2, Math.round(source.height * crop.height))); }
 // Covers stay in source coordinates; a crop maps them into the cropped output.

@@ -42,6 +42,21 @@ Granskningen av 1.12.1 fann ett medelfynd som fanns före 1.12: en ruta som dras
 - `fieldRect` används inte längre i appen.
 - Produktversion 1.12.2.
 
-RED: enhetsprovet föll först på att `coverFieldRect` saknades. Den första implementeringen gav −0 för en beskärning som börjar i 0, och provet föll på det. Prov: 62/62 enhetstester.
+RED: enhetsprovet föll först på att `coverFieldRect` saknades. Den första implementeringen gav −0 för en beskärning som börjar i 0, och provet föll på det. Prov: 62/62 enhetstester och 26/26 browserprov.
+
+## 1.12.3: granskningsfynden i 1.12.2
+
+En fristående granskning körde 2 miljoner slumpdragningar mot 1.12.2. Ingen utåtavrundad ruta var mindre än den dragna, och ingen inåtavrundad beskärning gick utanför den. Granskningen fann fyra låga fynd och tre brister i dokumentationen:
+
+- Lågt: ett klick med musen släppt vid höger- eller nederkanten gav bredd 0. `coverFieldRect` klämmer nu x och y till högst 0,999, så rutan blir minst 0,001.
+- Lågt: ett klick i beskärningsläget gav en negativ bredd och felet "Rektangeln måste rymmas i bilden". `cropFieldRect` ger nu minst 0, och `cropRect` prövar storleken först, så felet säger "minst 0,05".
+- Lågt: inåtavrundningen kan visa en dragen beskärning på 0,050–0,052 som 0,049. Gränsen ligger kvar. Inåtavrundning kan inte ge 0,05 inom en sådan ruta, och felmeddelandet stämmer med fältet. Webbguiden säger nu att man drar en något större ruta.
+- Lågt: en öppnad redigeringsfil fyllde i beskärningen avrundad inåt, så **Använd beskärning** krympte den. `fillCrop` skriver nu exakta värden, och bara dragningen avrundar.
+- Dokumentation: rubriken "Inte verifierat" saknades efter 1.12.2, och avsnittet om 1.12.2 nämnde inte browserprovet. `fieldRect` användes inte längre och är borttagen.
+- Produktversion 1.12.3.
+
+RED: enhetsprovet föll på `{ x: 1, width: 0 }` och slumpprovet på en ruta som `normalizedRect` avvisade. Granskarens slumpprov ingår som 20 000 dragningar med fast frö, och det kontrollerar också att funktionerna ger samma resultat en gång till. Browserprovet öppnar en redigeringsfil med beskärning x 0,3335 och kräver samma värde i fältet.
+
+## Inte verifierat
 
 - Handprov i en vanlig webbläsare på sp1e.se.
