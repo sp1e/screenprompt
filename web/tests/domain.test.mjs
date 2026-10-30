@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EDITS_FORMAT, FULL_FRAME, LIMITS, coverFieldRect, cropFieldRect, cropRect, cropSize, floorDecimals, keepIntervals, markerTimes, normalizedRect, PromptModel, readEditsDocument, editsDocument, validateEdits, renderFrame, fitSize } from '../lib/domain.mjs';
+import { EDITS_FORMAT, FULL_FRAME, LIMITS, coverFieldRect, cropFieldRect, cropRect, cropSize, floorDecimals, keepIntervals, markerTimes, moveMarkerTime, normalizedRect, PromptModel, readEditsDocument, editsDocument, validateEdits, renderFrame, fitSize } from '../lib/domain.mjs';
 import { validateAction } from '../lib/annotations.mjs';
 import { crc32, promptZip } from '../lib/zip.mjs';
 test('trim and overlapping cuts retain ordered half-open source ranges', () => { assert.deepEqual(keepIntervals(10, { start: 1, end: 9, cuts: [{ start: 4, end: 6 }, { start: 3, end: 5 }, { start: 7, end: 8 }] }), [{ start: 1, end: 3 }, { start: 6, end: 7 }, { start: 8, end: 9 }]); });
@@ -24,6 +24,15 @@ test('a dragged cover rounds outward so its field values still hide the whole dr
   assert.deepEqual(coverFieldRect({ x: .3, y: .3, width: .3, height: .3 }), { x: .3, y: .3, width: .3, height: .3 });
   assert.deepEqual(cropFieldRect(FULL_FRAME), { x: 0, y: 0, width: 1, height: 1 });
   assert.doesNotThrow(() => normalizedRect(coverFieldRect({ x: .9995, y: .9995, width: .0005, height: .0005 })));
+});
+test('a moved marker keeps the marker rules and reports where it landed', () => {
+  assert.deepEqual(moveMarkerTime([1, 2.5], 0, 1.6, 6), { markers: [1.6, 2.5], index: 0 });
+  assert.deepEqual(moveMarkerTime([1, 2.5], 0, 3, 6), { markers: [2.5, 3], index: 1 }, 'The moved marker takes its place in time order');
+  assert.deepEqual(moveMarkerTime([1, 2.5], 1, 2.5, 6), { markers: [1, 2.5], index: 1 }, 'Moving to its own time is allowed');
+  assert.equal(moveMarkerTime([1, 2.5], 0, 2.4, 6), null, 'Within 0.25 s of another marker');
+  assert.equal(moveMarkerTime([1, 1.3, 3], 2, .9, 6), null, 'The move may not push out another marker');
+  assert.deepEqual(moveMarkerTime([1, 2.5], 0, 9, 6), { markers: [2.5, 5.95], index: 1 }, 'A time past the end is clamped like Markera');
+  assert.equal(moveMarkerTime([1, 2.5], 2, 4, 6), null, 'An index outside the list');
 });
 test('prefilled times round down so trim and cover times stay inside the video', () => { assert.equal(floorDecimals(10.1236), 10.123); assert.equal(floorDecimals(.57), .57); assert.doesNotThrow(() => validateEdits(10.1236, { end: floorDecimals(10.1236), covers: [{ start: 0, end: floorDecimals(10.1236), x: 0, y: 0, width: .5, height: .5 }] })); });
 test('a click at the right or bottom edge still gives a cover, and a click while cropping asks for 0.05', () => {

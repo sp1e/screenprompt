@@ -56,6 +56,8 @@ export function renderFrame(ctx, video, time, covers = [], crop = FULL_FRAME) {
   ctx.restore();
 }
 // Recording markers use the recorder clock; keep them inside the decoded file and at least 0,25 s apart.
+// A move keeps the rules of Markera: one marker per 0.25 s and time order, and it may not push out another marker.
+export function moveMarkerTime(times, index, time, duration) { const others = times.filter((_, i) => i !== index), next = markerTimes([...others, time], duration), moved = next.find(t => !others.includes(t)); return next.length === times.length && moved !== undefined ? { markers: next, index: next.indexOf(moved) } : null; }
 export function markerTimes(times, duration) { duration = finite(duration, 'Videolängd'); const last = Math.max(0, duration - .05), kept = []; for (const time of [...times].map(Number).filter(Number.isFinite).sort((a, b) => a - b)) { const clamped = Math.min(Math.max(0, time), last); if (!kept.length || clamped - kept.at(-1) >= .25) kept.push(clamped); if (kept.length >= LIMITS.markers) break; } return kept; }
 // An edits file holds times and rectangles only, never media or text, so it can travel next to the original video.
 export const EDITS_FORMAT = 'screenprompt-web-edits';

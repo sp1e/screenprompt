@@ -75,3 +75,4 @@ Registrera inte autostart på nytt för en osignerad EXE under OneDrive och åte
 | 261030-edt | 2026-10-30 | Webb 1.12.1: granskningsfynden i 1.12.0 | se git-loggen | complete; webb 61/61 + 26/26, handprov human_needed |
 | 261030-edt | 2026-10-30 | Webb 1.12.2: dragna rutor avrundas utåt | se git-loggen | complete; webb 62/62 + 26/26, handprov human_needed |
 | 261030-edt | 2026-10-30 | Webb 1.12.3: granskningsfynden i 1.12.2 | se git-loggen | complete; webb 64/64 + 26/26, handprov human_needed |
+| 261030-mov | 2026-10-30 | Webb 1.13.0: Gå till och Flytta hit för markerade tidpunkter | se git-loggen | complete; webb 65/65 + 26/26, handprov human_needed |
