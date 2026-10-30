@@ -8,8 +8,8 @@ $videoPath = Join-Path $sampleRoot 'video-probe.mp4'
 $hardwareLog = Join-Path $verificationRoot 'hardware-encoder.txt'
 $softwareLog = Join-Path $verificationRoot 'software-encoder.txt'
 $encoder = 'h264_amf'
-& ffmpeg -hide_banner -loglevel error -f lavfi -i 'testsrc2=size=1280x720:rate=30' -t 2 -an -c:v h264_amf -quality speed -y $videoPath 2> $hardwareLog
-$hardwareExit = $LASTEXITCODE
+# Windows PowerShell 5.1 turns redirected native stderr into a terminating error under Stop, so a missing AMF runtime must not end the probe.
+$hardwareExit = & { $ErrorActionPreference = 'Continue'; & ffmpeg -hide_banner -loglevel error -f lavfi -i 'testsrc2=size=1280x720:rate=30' -t 2 -an -c:v h264_amf -quality speed -y $videoPath 2> $hardwareLog; $LASTEXITCODE }
 if ($hardwareExit -ne 0) {
     $encoder = 'libx264'
     & ffmpeg -hide_banner -loglevel error -f lavfi -i 'testsrc2=size=1280x720:rate=30' -t 2 -an -c:v libx264 -preset ultrafast -y $videoPath 2> $softwareLog
