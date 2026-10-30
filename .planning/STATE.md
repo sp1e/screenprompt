@@ -20,7 +20,7 @@ Fas: 5 av 5, teknisk leverans klar 2026-10-18. Windows 1.0.0 och webb 1.0.0-web 
 
 2026-10-29: webb 1.9.0 sparar och öppnar redigeringar som en JSON-fil. Se [261029-edf](quick/261029-edf-web-edits-file/261029-edf-SUMMARY.md). Webb 1.9.1 rättar fynden från granskningarna av 1.8.0 och 1.9.0: strikta taltyper i filen, en fråga innan filen ersätter redigeringar, och stegknapparnas fall vid videons slut och under **Spela**. Webb 1.9.2 rättar de fem låga fynden från granskningen av 1.9.1. 1.9.2 är live sedan sp1e/sp1e.se#405 (3adf923).
 2026-10-30: webb 1.10.0 lägger knappen **Markera** och tangenten M i granskningen. De lägger spelhuvudets tid till de markerade tidpunkterna. Se [261029-mrk](quick/261029-mrk-web-review-marks/261029-mrk-SUMMARY.md). Webb 1.10.1 rättar granskningens tre fynd: M markerar med fokus på tidsreglaget, **Markera** och M markerar inte medan bilder tas, och provet trycker M med fokus kvar på reglaget. 1.10.1 är live sedan sp1e/sp1e.se#406 (1bc8f40). Webb 1.10.2 rättar de tre låga fynden från granskningen av 1.10.1: **Markera** är avstängd även medan **Ta bild** öppnar bilden.
-2026-10-30: webb 1.11.0 lägger kortkommandon i granskningen: K spelar och pausar, komma och punkt flyttar 0,1 s. Se [261030-kbd](quick/261030-kbd-web-review-keys/261030-kbd-SUMMARY.md).
+2026-10-30: webb 1.11.0 lägger kortkommandon i granskningen: K spelar och pausar, komma och punkt flyttar 0,1 s. Se [261030-kbd](quick/261030-kbd-web-review-keys/261030-kbd-SUMMARY.md). Webb 1.11.1 rättar granskningsfynden: provet bevisar att K pausar, tangenterna provas i bilddialogen och knapparna har `aria-keyshortcuts`.
 
 150 Windowskontroller mot paketets DLL-filer (26 + 29 + 9 + 9 + 51 + 26), 53 webbenhetstester och 18 browserprov mot extraherad webb. Separata prov för start/återanvändning/stopp, femminutersinspelning och tre resurscykler passerade. Ljust och mörkt tema granskades visuellt; systemval, beständighet, fokus och mobil ordning provades automatiskt.
 
@@ -69,3 +69,4 @@ Registrera inte autostart på nytt för en osignerad EXE under OneDrive och åte
 | 261029-mrk | 2026-10-30 | Webb 1.10.1: granskningsfynden i 1.10.0 | se git-loggen | complete; webb 61/61 + 24/24, handprov human_needed |
 | 261029-mrk | 2026-10-30 | Webb 1.10.2: granskningsfynden i 1.10.1 | se git-loggen | complete; webb 61/61 + 24/24, handprov human_needed |
 | 261030-kbd | 2026-10-30 | Webb 1.11.0: K, komma och punkt i granskningen | se git-loggen | complete; webb 61/61 + 25/25, handprov human_needed |
+| 261030-kbd | 2026-10-30 | Webb 1.11.1: granskningsfynden i 1.11.0 | se git-loggen | complete; webb 61/61 + 25/25, handprov human_needed |
