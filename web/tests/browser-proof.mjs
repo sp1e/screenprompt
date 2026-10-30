@@ -280,6 +280,19 @@ try {
       assert.doesNotMatch(await app.id('status').textContent(),/Jobbet avbröts/,'A step while playback waits after a cut is not a failed job');assert.equal(await app.id('play-pause').textContent(),'Spela');
       return {expected,values};
     });
+    await check('Markera and the M key mark the playhead of an imported video, skip near repeats and feed the image series',async()=>{
+      await app.import(join(ROOT,'artifacts/verification/phase4/three-segments.mp4'));assert.equal(await app.id('marker-section').isHidden(),true);
+      const seek=async time=>{await page.evaluate(t=>{const s=document.querySelector('#seek');s.value=String(t);s.dispatchEvent(new Event('input'));},time);await page.waitForFunction(t=>Math.abs(document.querySelector('#source-video').currentTime-t)<.05&&!document.querySelector('#source-video').seeking,time);};
+      const key=async()=>{await page.evaluate(()=>document.activeElement?.blur());await page.keyboard.press('m');};
+      await seek(1);await page.getByRole('button',{name:'Markera tidpunkt vid spelhuvudet',exact:true}).click();assert.equal(await app.id('marker-count').textContent(),'1 / 24');assert.equal(await app.id('status').textContent(),'Tidpunkt 1 markerad vid 1,00 s.');
+      await seek(1.1);await key();assert.equal(await app.id('marker-count').textContent(),'1 / 24');assert.equal(await app.id('status').textContent(),'Det finns redan en tidpunkt inom 0,25 s.');
+      await seek(2.5);await app.id('trim-start').focus();await page.keyboard.press('m');assert.equal(await app.id('marker-count').textContent(),'1 / 24','M in a field is typing, not marking');
+      await key();assert.equal(await app.id('marker-count').textContent(),'2 / 24');assert.equal(await app.id('status').textContent(),'Tidpunkt 2 markerad vid 2,50 s.');assert.match(await app.id('marker-list').textContent(),/2,50 s/);
+      await app.id('play-pause').click();await page.waitForFunction(()=>document.querySelector('#source-video').currentTime>3.2);await key();await app.id('play-pause').click();assert.equal(await app.id('marker-count').textContent(),'3 / 24','M marks during playback');assert.match(await app.id('status').textContent(),/^Tidpunkt 3 markerad vid 3,\d\d s\.$/);
+      await app.id('capture-markers').click();await page.waitForFunction(()=>document.querySelector('#image-count').textContent==='3 / 12',{},{timeout:15000}).catch(async()=>{throw Error(`Marks from review did not become images: ${await app.id('status').textContent()}`);});
+      const markers=await app.id('marker-list').textContent();await app.id('reset-work').click();
+      return {markers};
+    });
     await check('an edits file saves times and rectangles and reopens them on the same video only',async()=>{
       const fixture=join(ROOT,'artifacts/verification/phase4/three-segments.mp4');await app.import(fixture);
       await app.number('trim-start',0.5);await app.number('trim-end',5.5);await app.id('apply-trim').click();await app.number('cut-start',2);await app.number('cut-end',4);await app.id('add-cut').click();

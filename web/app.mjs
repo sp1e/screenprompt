@@ -76,7 +76,7 @@ async function releaseOwned(item) { if (!item) return; const blob = await item.r
 $('cancel-job').addEventListener('click', cancelJob);
 $('mark-time').addEventListener('click', markTime);
 $('control-window').addEventListener('click', guard(openControlWindow));
-document.addEventListener('keydown', event => { if (event.key.toLowerCase() !== 'm' || event.repeat || event.ctrlKey || event.altKey || event.metaKey || !isRecording() || event.target.closest?.('input, textarea, select, [contenteditable]')) return; event.preventDefault(); markTime(); });
+document.addEventListener('keydown', event => { if (event.key.toLowerCase() !== 'm' || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.target.closest?.('input, textarea, select, [contenteditable]')) return; if (isRecording()) { event.preventDefault(); markTime(); } else if (source && !job && !annotation) { event.preventDefault(); markPlayhead(); } });
 $('stop-recording').addEventListener('click', () => { job?.session?.stop(); $('stop-recording').disabled = true; status('Avslutar inspelningen…'); });
 async function acceptSource(result, label, signal, marks = [], filename = null) {
   let url;
@@ -190,6 +190,14 @@ async function captureMarkers() {
   status(added === total ? `${added} bilder från de markerade tidpunkterna är valda för promptpaketet.` : added === free ? `${added} av ${total} tidpunkter blev bilder. Du kan behålla högst tolv bilder.` : `Serien avbröts efter ${added} av ${total} tidpunkter. De tagna bilderna finns kvar.`);
 }
 $('capture-markers').addEventListener('click', guard(captureMarkers));
+// Marks from review join the marks from the recording, so the image series and the edits file cover both.
+function markPlayhead() {
+  if (!source || job || annotation) return; if (markers.length >= LIMITS.markers) { status('Du har redan markerat 24 tidpunkter.'); return; }
+  const next = markerTimes([...markers, video.currentTime], source.duration), added = next.find(time => !markers.includes(time));
+  if (next.length === markers.length || added === undefined) { status('Det finns redan en tidpunkt inom 0,25 s.'); return; }
+  markers = next; hasWork = true; renderMarkers(); status(`Tidpunkt ${next.indexOf(added) + 1} markerad vid ${seconds(added)}.`);
+}
+$('mark-playhead').addEventListener('click', guard(markPlayhead));
 function renderMarkers() {
   $('marker-section').hidden = !markers.length; $('marker-count').textContent = `${markers.length} / ${LIMITS.markers}`; $('marker-list').replaceChildren();
   markers.forEach((time, i) => { const li = document.createElement('li'), text = document.createElement('span'), open = imageButton('Öppna bild', `Öppna bild vid tidpunkt ${i + 1}, ${seconds(time)}`, async () => { if (model.images.length >= LIMITS.images) throw new Error('Du har redan tolv bilder. Ta bort en bild först.'); pause(); await seekVideo(video, time); draw(); await openFrame(); }), remove = imageButton('Ta bort', `Ta bort tidpunkt ${i + 1}`, () => { markers = markers.filter((_, index) => index !== i); renderMarkers(); }); text.textContent = `Tidpunkt ${i + 1}: ${seconds(time)}`; for (const button of [open, remove]) { button.dataset.source = ''; button.disabled = !source || Boolean(job); } li.append(text, open, remove); $('marker-list').append(li); });
