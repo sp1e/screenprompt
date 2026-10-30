@@ -82,6 +82,8 @@ export function readEditsDocument(text, source) {
 }
 export function fitSize(width, height) { const scale = Math.min(1, 1280 / width, 720 / height); return { width: Math.max(2, Math.round(width * scale / 2) * 2), height: Math.max(2, Math.round(height * scale / 2) * 2) }; }
 export function boundedText(text) { text = String(text); if (text.length > LIMITS.text) throw new Error('Texten får innehålla högst 131 072 tecken.'); return text; }
+// Closing an image loses only what is visible; an image without visible marks closes without a question.
+export function discardQuestion(marks) { return marks > 0 ? `Stäng bilden utan att behålla den? ${marks} ${marks === 1 ? 'markering' : 'markeringar'} försvinner.` : null; }
 export class PromptModel {
   original = ''; draft = ''; images = []; revision = 0;
   commit(text) { this.original = boundedText(text); }

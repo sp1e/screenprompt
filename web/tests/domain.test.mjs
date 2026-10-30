@@ -1,12 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EDITS_FORMAT, FULL_FRAME, LIMITS, coverFieldRect, cropFieldRect, cropRect, cropSize, floorDecimals, keepIntervals, markerTimes, moveMarkerTime, normalizedRect, PromptModel, readEditsDocument, editsDocument, validateEdits, renderFrame, fitSize } from '../lib/domain.mjs';
+import { EDITS_FORMAT, FULL_FRAME, LIMITS, coverFieldRect, cropFieldRect, cropRect, cropSize, discardQuestion, floorDecimals, keepIntervals, markerTimes, moveMarkerTime, normalizedRect, PromptModel, readEditsDocument, editsDocument, validateEdits, renderFrame, fitSize } from '../lib/domain.mjs';
 import { validateAction } from '../lib/annotations.mjs';
 import { crc32, promptZip } from '../lib/zip.mjs';
 test('trim and overlapping cuts retain ordered half-open source ranges', () => { assert.deepEqual(keepIntervals(10, { start: 1, end: 9, cuts: [{ start: 4, end: 6 }, { start: 3, end: 5 }, { start: 7, end: 8 }] }), [{ start: 1, end: 3 }, { start: 6, end: 7 }, { start: 8, end: 9 }]); });
 test('nonfinite, invalid trim, empty result and invalid rectangles fail', () => { for (const edits of [{ start: NaN }, { start: 5, end: 2 }, { cuts: [{ start: 0, end: 10 }] }]) assert.throws(() => keepIntervals(10, edits)); assert.throws(() => normalizedRect({ x: .9, y: .1, width: .2, height: .2 })); assert.throws(() => validateEdits(5, { covers: [{ start: 0, end: 6, x: 0, y: 0, width: 1, height: 1 }] })); });
 test('same source clock selects opaque redaction with outward pixel rounding', () => { const calls = [], ctx = { canvas: { width: 100, height: 100 }, drawImage() {}, save() {}, restore() {}, fillRect(...args) { calls.push(args); } }; const cover = { start: 2, end: 4, x: .101, y: .101, width: .2, height: .2 }; renderFrame(ctx, {}, 2, [cover]); assert.deepEqual(calls, [[10, 10, 21, 21]]); renderFrame(ctx, {}, 4, [cover]); assert.equal(calls.length, 1); assert.equal(ctx.globalAlpha, 1); assert.equal(ctx.fillStyle, '#000'); });
 test('720p fit keeps aspect ratio and never upscales', () => { assert.deepEqual(fitSize(3840, 2160), { width: 1280, height: 720 }); assert.deepEqual(fitSize(320, 180), { width: 320, height: 180 }); });
+test('closing an image asks only when visible marks would be lost, in Swedish singular and plural', () => {
+  assert.equal(discardQuestion(0), null);
+  assert.equal(discardQuestion(1), 'Stäng bilden utan att behålla den? 1 markering försvinner.');
+  assert.equal(discardQuestion(6), 'Stäng bilden utan att behålla den? 6 markeringar försvinner.');
+  assert.equal(discardQuestion(LIMITS.actions), 'Stäng bilden utan att behålla den? 64 markeringar försvinner.');
+});
 test('a removed image comes back in its place as the same object, and only list changes count', () => {
   const p = new PromptModel(), labels = () => p.images.map(x => x.label); assert.equal(p.revision, 0);
   const a = p.addImage({ label: 'a' }), b = p.addImage({ label: 'b' }); p.addImage({ label: 'c' }); assert.equal(p.revision, 3);

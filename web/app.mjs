@@ -1,4 +1,4 @@
-import { FULL_FRAME, LIMITS, PromptModel, coverFieldRect, coverStyle, cropFieldRect, cropRect, cropSize, editsDocument, fitSize, floorDecimals, interval, isFullFrame, keepIntervals, markerTimes, moveMarkerTime, normalizedRect, readEditsDocument, renderFrame, validateEdits } from './lib/domain.mjs';
+import { FULL_FRAME, LIMITS, PromptModel, coverFieldRect, coverStyle, cropFieldRect, cropRect, cropSize, discardQuestion, editsDocument, fitSize, floorDecimals, interval, isFullFrame, keepIntervals, markerTimes, moveMarkerTime, normalizedRect, readEditsDocument, renderFrame, validateEdits } from './lib/domain.mjs';
 import { TemporaryStore } from './lib/storage.mjs';
 import { CaptureSession, validateMediaBlob } from './lib/capture.mjs';
 import { abortable, checkAbort, extensionFor, loadVideo, releaseVideo, seekVideo } from './lib/media.mjs';
@@ -183,7 +183,16 @@ $('download-video').addEventListener('click', guard(async () => { if (!output) r
 // The original is the accepted source file itself: no trim, cover, crop or re-encoding.
 $('download-original').addEventListener('click', guard(async () => { if (!source) return; download(await source.result.blob(), source.filename); status('Originalets nedladdning har startats. Filen innehåller inga redigeringar.'); }));
 function closeAnnotation() { if (!$('annotation-dialog').open) return; $('annotation-dialog').close(); }
-$('close-annotation').addEventListener('click', closeAnnotation);
+// Stäng and Esc ask before visible marks are lost; Behåll bilden, Rensa and pagehide close without a question.
+let savingAnnotation = false;
+function leaveAnnotation() {
+  if (!annotation || savingAnnotation) return; const question = discardQuestion(annotation.cursor);
+  if (question && !confirm(question)) { $('annotation-status').textContent = 'Bilden är kvar. Välj Behåll bilden för att lägga den i ditt bildurval.'; return; }
+  closeAnnotation(); if (question) status('Bilden stängdes utan att behållas. Ditt bildurval är oförändrat.');
+}
+$('close-annotation').addEventListener('click', leaveAnnotation);
+// Esc is caught on keydown: Chrome lets a page stop a cancel only once per user activation, so a second Esc after No would close anyway.
+document.addEventListener('keydown', event => { if (event.key !== 'Escape' || !$('annotation-dialog').open || !annotation?.cursor) return; event.preventDefault(); if (!event.repeat) leaveAnnotation(); }, true);
 $('annotation-dialog').addEventListener('keydown', event => {
   if (event.key !== 'Tab' || event.ctrlKey || event.altKey || event.metaKey) return;
   const targets = [...event.currentTarget.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary')].filter(element => element.getClientRects().length);
@@ -191,6 +200,7 @@ $('annotation-dialog').addEventListener('keydown', event => {
   if (event.shiftKey && (document.activeElement === first || document.activeElement === event.currentTarget)) { event.preventDefault(); last?.focus(); }
   else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
 });
+$('annotation-dialog').addEventListener('cancel', event => { if (savingAnnotation) { if (event.cancelable) event.preventDefault(); return; } const marks = annotation?.cursor; if (!marks) return; if (!event.cancelable) { status(`Bilden stängdes utan att behållas. ${marks} ${marks === 1 ? 'markering' : 'markeringar'} gick förlorade.`); return; } event.preventDefault(); leaveAnnotation(); });
 $('annotation-dialog').addEventListener('close', () => { pendingDraw = null; annotation?.dispose(); annotation = null; $('annotation-canvas').width = 1; $('annotation-canvas').height = 1; controls(); });
 async function openFrame() { if (openingImage || annotation) return; if (model.images.length >= LIMITS.images) throw new Error('Du har redan tolv bilder. Ta bort en bild först.'); openingImage = true; controls(); pause(); draw(); const epoch = previewEpoch; annotationTime = video.currentTime; let base; try { base = await croppedFrame(); if (!source || previewEpoch !== epoch || job) { base.close(); return; } const target = $('annotation-canvas'); target.width = base.width; target.height = base.height; annotation = new AnnotationModel(base, target); annotation.render(); $('annotation-status').textContent = 'Dra i bilden eller använd positionsfälten.'; annotationCount(); $('annotation-dialog').showModal(); } finally { openingImage = false; controls(); } }
 $('capture-frame').addEventListener('click', guard(openFrame));
@@ -234,7 +244,7 @@ annotationCanvas.addEventListener('pointerdown', event => { if (!annotation) ret
 annotationCanvas.addEventListener('pointermove', event => { if (!pendingDraw) return; const p = relativePoint(event, annotationCanvas); if ($('annotation-tool').value === 'pen') { if (pendingDraw.length < LIMITS.points) pendingDraw.push(p); } else pendingDraw[1] = p; try { annotation.render(actionFrom(pendingDraw)); } catch (error) { annotationError(error); } });
 annotationCanvas.addEventListener('pointerup', event => { if (!pendingDraw) return; const points = pendingDraw; pendingDraw = null; if (points.length < LIMITS.points) points.push(relativePoint(event, annotationCanvas)); addAnnotation(points); });
 annotationCanvas.addEventListener('pointercancel', () => { pendingDraw = null; annotation?.render(); });
-$('save-annotation').addEventListener('click', guard(async () => { if (!annotation) return; const blob = await annotation.flatten(); const thumbnail = document.createElement('canvas'); thumbnail.width = 200; thumbnail.height = Math.round(200 * annotationCanvas.height / annotationCanvas.width); thumbnail.getContext('2d').drawImage(annotationCanvas, 0, 0, thumbnail.width, thumbnail.height); const thumbnailBlob = await canvasBlob(thumbnail); model.addImage({ blob, thumbnailUrl: URL.createObjectURL(thumbnailBlob), time: annotationTime }); hasWork = true; renderImages(); closeAnnotation(); status('Den utplattade bilden är vald för promptpaketet.'); }));
+$('save-annotation').addEventListener('click', guard(async () => { if (!annotation || savingAnnotation) return; savingAnnotation = true; try { const blob = await annotation.flatten(); const thumbnail = document.createElement('canvas'); thumbnail.width = 200; thumbnail.height = Math.round(200 * annotationCanvas.height / annotationCanvas.width); thumbnail.getContext('2d').drawImage(annotationCanvas, 0, 0, thumbnail.width, thumbnail.height); const thumbnailBlob = await canvasBlob(thumbnail); model.addImage({ blob, thumbnailUrl: URL.createObjectURL(thumbnailBlob), time: annotationTime }); hasWork = true; renderImages(); closeAnnotation(); status('Den utplattade bilden är vald för promptpaketet.'); } finally { savingAnnotation = false; } }));
 // An image removal keeps the image object, so its thumbnail URL lives until the undo ends.
 function undoState() { return { edits, markers, images: model.revision }; }
 function dropUndo() { if (undo?.image) URL.revokeObjectURL(undo.image.thumbnailUrl); undo = null; }

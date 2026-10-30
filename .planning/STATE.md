@@ -78,3 +78,4 @@ Registrera inte autostart på nytt för en osignerad EXE under OneDrive och åte
 | 261030-mov | 2026-10-30 | Webb 1.13.0: Gå till och Flytta hit för markerade tidpunkter | se git-loggen | complete; webb 65/65 + 26/26, handprov human_needed |
 | 261030-und | 2026-10-30 | Webb 1.14.0: Ångra efter Ta bort | se git-loggen | complete; webb 65/65 + 26/26, handprov human_needed |
 | 261030-uim | 2026-10-30 | Webb 1.15.0: Ångra efter Ta bort bild | se git-loggen | complete; webb 66/66 + 26/26, handprov human_needed |
+| 261030-esc | 2026-10-30 | Webb 1.16.0: fråga innan en bild med markeringar stängs | se git-loggen | complete; webb 67/67 + 26/26, handprov human_needed |
