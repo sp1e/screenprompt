@@ -90,7 +90,7 @@ export class PromptModel {
   setDraft(text) { this.draft = boundedText(text); }
   generate() { this.draft = this.original; return this.draft; }
   addImage(image) { if (this.images.length >= LIMITS.images) throw new Error('Du kan behålla högst tolv bilder. Ta bort en bild först.'); this.images.push({ ...image, id: crypto.randomUUID(), selected: true }); this.revision++; return this.images.at(-1); }
-  move(id, direction) { const i = this.images.findIndex(x => x.id === id), j = i + direction; if (i >= 0 && j >= 0 && j < this.images.length) { [this.images[i], this.images[j]] = [this.images[j], this.images[i]]; this.revision++; } }
+  move(id, direction) { const i = this.images.findIndex(x => x.id === id), j = i + direction; if (i < 0 || !Number.isInteger(direction) || j < 0 || j >= this.images.length) return -1; [this.images[i], this.images[j]] = [this.images[j], this.images[i]]; this.revision++; return j; }
   remove(id) { const i = this.images.findIndex(x => x.id === id); if (i < 0) return null; this.revision++; return this.images.splice(i, 1)[0]; }
   restore(image, index) { if (this.images.length >= LIMITS.images) throw new Error('Du kan behålla högst tolv bilder. Ta bort en bild först.'); this.images.splice(Math.min(Math.max(0, index), this.images.length), 0, image); this.revision++; return image; }
   selected() { return this.images.filter(x => x.selected); }
