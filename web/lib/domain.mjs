@@ -83,12 +83,13 @@ export function readEditsDocument(text, source) {
 export function fitSize(width, height) { const scale = Math.min(1, 1280 / width, 720 / height); return { width: Math.max(2, Math.round(width * scale / 2) * 2), height: Math.max(2, Math.round(height * scale / 2) * 2) }; }
 export function boundedText(text) { text = String(text); if (text.length > LIMITS.text) throw new Error('Texten får innehålla högst 131 072 tecken.'); return text; }
 export class PromptModel {
-  original = ''; draft = ''; images = [];
+  original = ''; draft = ''; images = []; revision = 0;
   commit(text) { this.original = boundedText(text); }
   setDraft(text) { this.draft = boundedText(text); }
   generate() { this.draft = this.original; return this.draft; }
-  addImage(image) { if (this.images.length >= LIMITS.images) throw new Error('Du kan behålla högst tolv bilder. Ta bort en bild först.'); this.images.push({ ...image, id: crypto.randomUUID(), selected: true }); return this.images.at(-1); }
-  move(id, direction) { const i = this.images.findIndex(x => x.id === id), j = i + direction; if (i >= 0 && j >= 0 && j < this.images.length) [this.images[i], this.images[j]] = [this.images[j], this.images[i]]; }
-  remove(id) { const i = this.images.findIndex(x => x.id === id); return i >= 0 ? this.images.splice(i, 1)[0] : null; }
+  addImage(image) { if (this.images.length >= LIMITS.images) throw new Error('Du kan behålla högst tolv bilder. Ta bort en bild först.'); this.images.push({ ...image, id: crypto.randomUUID(), selected: true }); this.revision++; return this.images.at(-1); }
+  move(id, direction) { const i = this.images.findIndex(x => x.id === id), j = i + direction; if (i >= 0 && j >= 0 && j < this.images.length) { [this.images[i], this.images[j]] = [this.images[j], this.images[i]]; this.revision++; } }
+  remove(id) { const i = this.images.findIndex(x => x.id === id); if (i < 0) return null; this.revision++; return this.images.splice(i, 1)[0]; }
+  restore(image, index) { if (this.images.length >= LIMITS.images) throw new Error('Du kan behålla högst tolv bilder. Ta bort en bild först.'); this.images.splice(Math.min(Math.max(0, index), this.images.length), 0, image); this.revision++; return image; }
   selected() { return this.images.filter(x => x.selected); }
 }

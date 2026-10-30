@@ -310,7 +310,20 @@ try {
       await page.waitForFunction(()=>document.querySelector('#annotation-dialog').open,{},{timeout:10000});await app.id('close-annotation').click();await page.waitForFunction(()=>!document.querySelector('#annotation-dialog').open&&document.querySelector('#annotation-canvas').width===1&&!document.querySelector('#mark-playhead').disabled);
       assert.equal(await page.evaluate(()=>{document.querySelector('#capture-markers').click();return document.querySelector('#mark-playhead').disabled;}),true,'Markera is off while the image series runs');
       await page.waitForFunction(()=>document.querySelector('#image-count').textContent==='6 / 12',{},{timeout:15000}).catch(async()=>{throw Error(`Marks from review did not become images: ${await app.id('status').textContent()}`);});
-      const markers=await app.id('marker-list').textContent();await app.id('reset-work').click();
+      const images=()=>page.evaluate(()=>[...document.querySelectorAll('#image-list li')].map(li=>({label:li.querySelector('label').textContent.trim(),src:li.querySelector('img').src,selected:li.querySelector('input').checked})));
+      const removeImage=n=>app.id('image-list').getByRole('button',{name:`Ta bort bild ${n}`,exact:true}).click();
+      const live=src=>page.evaluate(src=>__synthetic.urls.has(src),src);
+      await app.id('image-list').locator('input').nth(1).uncheck();const before=await images();
+      await removeImage(2);assert.equal(await live(before[1].src),true,'The removed thumbnail stays alive while it can come back');assert.equal(await app.id('image-count').textContent(),'5 / 12');assert.equal(await app.id('status').textContent(),'Bild 2 togs bort. Tryck på Ångra eller Ctrl+Z om det var fel.');assert.equal(await focused(),'Ångra borttagning av bild 2');
+      await app.id('image-list').locator('input').nth(0).uncheck();await app.id('image-list').locator('input').nth(0).check();assert.equal(await app.id('undo-remove').isHidden(),false,'A checkbox does not end the undo');
+      await app.id('undo-remove').click();assert.equal(await live(before[1].src),true,'The restored thumbnail is still alive');assert.deepEqual(await images(),before,'The same image comes back in its place, still unchecked');assert.equal(await app.id('status').textContent(),'Bild 2 är tillbaka.');assert.equal(await focused(),'Ta bort bild 2');
+      await removeImage(2);await page.evaluate(()=>document.activeElement?.blur());await page.keyboard.press('Control+z');assert.deepEqual(await images(),before,'Ctrl+Z undoes an image removal');
+      await removeImage(1);await app.id('image-list').getByRole('button',{name:'Flytta bild 1 nedåt',exact:true}).click();assert.equal(await app.id('undo-remove').isHidden(),true,'Moving an image ends the undo');
+      assert.equal(await live(before[0].src),false,'The removed thumbnail is released when the undo ends');
+      const second=(await images())[0].src;await removeImage(1);await app.number('trim-end',1);await app.id('apply-trim').click();assert.equal(await app.id('undo-remove').isHidden(),true,'A changed edit ends an image undo');assert.equal(await live(second),false);
+      await removeImage(1);await app.export('undo-after-export.webm');
+      assert.equal(await app.id('undo-remove').isDisabled(),false,'An export leaves the image list and the undo as they were');
+      const markers=await app.id('marker-list').textContent();await app.id('reset-work').click();await assertResetReleased();assert.equal(await app.id('undo-remove').isHidden(),true);
       return {markers};
     });
     await check('K plays and pauses, comma and period step the review, but not while typing in a field',async()=>{
