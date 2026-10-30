@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EDITS_FORMAT, FULL_FRAME, LIMITS, coverFieldRect, cropFieldRect, cropRect, cropSize, discardQuestion, floorDecimals, keepIntervals, markerTimes, moveMarkerTime, normalizedRect, PromptModel, readEditsDocument, editsDocument, validateEdits, renderFrame, fitSize } from '../lib/domain.mjs';
+import { EDITS_FORMAT, FULL_FRAME, LIMITS, coverFieldRect, cropFieldRect, cropRect, cropSize, discardQuestion, imageFilename, floorDecimals, keepIntervals, markerTimes, moveMarkerTime, normalizedRect, PromptModel, readEditsDocument, editsDocument, validateEdits, renderFrame, fitSize } from '../lib/domain.mjs';
 import { validateAction } from '../lib/annotations.mjs';
 import { crc32, promptZip } from '../lib/zip.mjs';
 test('trim and overlapping cuts retain ordered half-open source ranges', () => { assert.deepEqual(keepIntervals(10, { start: 1, end: 9, cuts: [{ start: 4, end: 6 }, { start: 3, end: 5 }, { start: 7, end: 8 }] }), [{ start: 1, end: 3 }, { start: 6, end: 7 }, { start: 8, end: 9 }]); });
@@ -29,6 +29,9 @@ test('an image move returns its new place, and a move past either end returns -1
   assert.equal(p.move(a.id, -1), -1); assert.equal(p.move(b.id, 1), -1); assert.equal(p.move('missing', 1), -1); assert.equal(p.move(a.id, NaN), -1); assert.equal(p.move(a.id, 0.5), -1); assert.equal(p.revision, 2, 'A move that does not happen changes nothing');
   assert.equal(p.move(b.id, -1), 0); assert.deepEqual(labels(), ['b', 'a']); assert.equal(p.revision, 3);
   assert.equal(p.move(b.id, 1), 1); assert.deepEqual(labels(), ['a', 'b']); assert.equal(p.revision, 4);
+});
+test('an image file name carries the place and the time with a decimal comma', () => {
+  assert.equal(imageFilename(1, 2.5), 'ScreenPrompt-bild-01-2,50s.png'); assert.equal(imageFilename(12, 0.799999), 'ScreenPrompt-bild-12-0,80s.png'); assert.throws(() => imageFilename(1, NaN));
 });
 test('prompt draft does not mutate original; selected images have explicit order', () => { const p = new PromptModel(); p.commit('original'); p.generate(); p.setDraft('draft'); assert.equal(p.original, 'original'); p.addImage({ label: 'a' }); const b = p.addImage({ label: 'b' }); p.move(b.id, -1); p.images[1].selected = false; assert.deepEqual(p.selected().map(x => x.label), ['b']); for (let n = 2; n < 12; n++) p.addImage({}); assert.throws(() => p.addImage({})); assert.throws(() => p.setDraft('a'.repeat(LIMITS.text + 1))); });
 test('annotation actions bound point count and reject nonfinite coordinates', () => { assert.equal(validateAction({ tool: 'pen', points: Array.from({ length: 2000 }, () => ({ x: .2, y: .3 })) }).points.length, 1024); assert.throws(() => validateAction({ tool: 'cover', points: [{ x: NaN, y: 0 }] })); });
