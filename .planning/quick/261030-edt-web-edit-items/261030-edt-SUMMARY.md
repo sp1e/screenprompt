@@ -13,9 +13,25 @@ Datum: 2026-10-30. Fortsättning på [261030-kbd](../261030-kbd-web-review-keys/
 
 ## Verifierat maskinellt
 
-- 61/61 enhetstester och 26/26 browserprov. Det nya provet lägger till två klipp, ändrar det första och kontrollerar listan och knapptexten. Det provar **Avbryt**, att borttagning av en annan post avbryter, att en ram fylls i med typ, färg och ruta även när typväljaren står på svart ruta, att ändrade värden sparas, och att en ny import avbryter.
+- 61/61 enhetstester och 26/26 browserprov. Det nya provet lägger till två klipp, ändrar det första och kontrollerar listan och knapptexten. Det provar **Avbryt** och att borttagning av en annan post avbryter. För en ram bevisar provet i 1.12.0 bara typen, eftersom de övriga värdena redan stod i fälten. Se 1.12.1.
 - RED: provet föll mot 1.11.1-koden i väntan på knappen **Ändra klipp 1**.
 - Ett äldre prov jämförde klipplistans hela text och fick den nya knapptexten: "Klipp 1: 2,00–4,00 sÄndraTa bort".
+
+## 1.12.1: granskningsfynden
+
+En fristående granskning godkände koden i 1.12.0 och fann ett medelfynd och fem låga:
+
+- Medel: provet fyllde i ramens färg, tider och ruta och läste sedan samma fält, så bara typen bevisades. Provet ändrar nu alla fält före **Ändra** och kräver att ramens värden kommer tillbaka. Efter sparandet ändras x igen, och **Ändra** ska ge det sparade värdet.
+- Lågt: provet laddar nu en svart ruta med typväljaren på ram, och byter typ medan en post ändras.
+- Lågt: provet visade inte att en ny import avbryter, eftersom **Rensa** kördes först. Nu provas import och **Rensa** var för sig.
+- Lågt: fokus föll till sidan när **Avbryt** ritade om listan. Fokus flyttas nu till **Ändra** för samma post.
+- Lågt: **Rensa** nollställde ändringen före ett `await`. Nollställningen sker nu i samma sats som listorna töms.
+- Lågt: webbguiden sa att bara en borttagning avbryter. Den säger nu att varje annan ändring, **Rensa** och en ny import avbryter.
+- Codex (P2, #416): **Ändra** fyllde i rutan via `fieldRect`, som avrundar nedåt till tre decimaler. En svart ruta med x, y, bredd och höjd 0,1009 krympte då vid sparande, även om bara tiden ändrades, och pixlar vid högra och nedre kanten blev synliga. **Ändra** fyller nu i de lagrade värdena oavrundade. Provet lägger till en svart ruta med x 0,6009 och bredd 0,2009 och kräver samma värden i fälten.
+
+RED: mot 1.12.0-koden föll provet på fokus efter **Avbryt** (`null` i stället för "Ändra ram 1"). De skärpta kontrollerna av ramens värden före den gick igenom mot korrekt kod. Med fokusrättningen men utan rättningen för Codex föll provet på de exakta rutvärdena. Kontrollerna av typbytet, importen och **Rensa** har bara körts mot rättad kod och gick igenom direkt.
+
+Prov: 61/61 enhetstester och 26/26 browserprov.
 
 ## Inte verifierat
 

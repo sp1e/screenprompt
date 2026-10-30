@@ -72,3 +72,4 @@ Registrera inte autostart på nytt för en osignerad EXE under OneDrive och åte
 | 261030-kbd | 2026-10-30 | Webb 1.11.0: K, komma och punkt i granskningen | se git-loggen | complete; webb 61/61 + 25/25, handprov human_needed |
 | 261030-kbd | 2026-10-30 | Webb 1.11.1: granskningsfynden i 1.11.0 | se git-loggen | complete; webb 61/61 + 25/25, handprov human_needed |
 | 261030-edt | 2026-10-30 | Webb 1.12.0: Ändra klipp och övertäckningar | se git-loggen | complete; webb 61/61 + 26/26, handprov human_needed |
+| 261030-edt | 2026-10-30 | Webb 1.12.1: granskningsfynden i 1.12.0 | se git-loggen | complete; webb 61/61 + 26/26, handprov human_needed |
