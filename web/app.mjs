@@ -6,15 +6,17 @@ import { AnnotationModel, canvasBlob } from './lib/annotations.mjs';
 import { runExport } from './lib/export.mjs';
 import { promptZip } from './lib/zip.mjs';
 const $ = id => document.getElementById(id);
-const model = new PromptModel(), store = await new TemporaryStore().init();
+const model = new PromptModel(), mediaQuery = matchMedia('(prefers-color-scheme: dark)');
 let source, output, job, edits = { start: 0, end: 0, cuts: [], covers: [], crop: { ...FULL_FRAME } }, annotation, annotationTime, frameHandle, frameTimer, previewDrawTime = -Infinity, pendingDraw, hasWork = false, previewSeeking = false, previewEpoch = 0, exportIndex = 0, sourceIndex = 0, editsIndex = 0, openingImage = false, markers = [], controlWindow = null, editing = null, undo = null;
-const downloadUrls = new Map(), video = $('source-video'), canvas = $('review-canvas'), context = canvas.getContext('2d', { alpha: false }), mediaQuery = matchMedia('(prefers-color-scheme: dark)');
+const downloadUrls = new Map(), video = $('source-video'), canvas = $('review-canvas'), context = canvas.getContext('2d', { alpha: false });
 let theme = 'system'; try { theme = localStorage.getItem('screenprompt-theme') || 'system'; } catch {}
 if (!['system', 'dark', 'light'].includes(theme)) theme = 'system';
 $('theme').value = theme;
 function applyTheme() { document.documentElement.dataset.theme = theme === 'system' ? (mediaQuery.matches ? 'dark' : 'light') : theme; }
 applyTheme(); mediaQuery.addEventListener('change', () => { if (theme === 'system') applyTheme(); });
 $('theme').addEventListener('change', () => { theme = $('theme').value; applyTheme(); try { if (theme === 'system') localStorage.removeItem('screenprompt-theme'); else localStorage.setItem('screenprompt-theme', theme); } catch {} });
+// The theme above is set before the cache starts, so a slow cache never shows the wrong theme.
+const store = await new TemporaryStore().init();
 const narrowWorkspace = matchMedia('(max-width: 820px)'), promptPanel = $('prompt-heading').closest('section');
 function placePromptPanel() { if (narrowWorkspace.matches) document.querySelector('.video-tools').before(promptPanel); else document.querySelector('.workspace-grid').append(promptPanel); }
 placePromptPanel(); narrowWorkspace.addEventListener('change', placePromptPanel);
@@ -294,7 +296,7 @@ async function reset() {
   if (output) { await releaseOwned(output); output = null; }
   for (const [url, entry] of downloadUrls) { clearTimeout(entry.timer); URL.revokeObjectURL(url); } downloadUrls.clear(); dropUndo(); model.images.forEach(image => URL.revokeObjectURL(image.thumbnailUrl)); model.images = []; model.original = ''; model.draft = ''; for (const id of ['original-input', 'original-text', 'prompt-draft']) $(id).value = ''; edits = { start: 0, end: 0, cuts: [], covers: [], crop: { ...FULL_FRAME } }; editing = null; markers = []; renderEditLists(); renderMarkers(); renderImages(); canvas.width = canvas.height = 1; $('empty-stage').hidden = false; $('source-info').textContent = 'Ingen video vald.'; $('export-info').textContent = 'Videoexport sker i realtid. Under exporten pausas granskningen.'; $('track-status').textContent = 'Inga ljudspår har spelats in.'; $('recording-clock').textContent = '00:00'; $('timecode').textContent = '0,00 / 0,00 s'; $('seek').value = '0'; $('seek').max = '0'; $('clipboard-status').textContent = ''; hasWork = false; controls(); status('Arbetsytan är rensad.');
 }
-$('reset-work').addEventListener('click', guard(reset));
+$('reset-work').addEventListener('click', guard(async () => { if ((hasWork || job || source) && !confirm('Rensa allt arbete? Videon, bilderna, redigeringarna och texten försvinner.')) { status('Arbetsytan är oförändrad.'); return; } await reset(); }));
 // Saving writes times and rectangles only; opening checks the file against the loaded video before anything changes.
 $('save-edits').addEventListener('click', guard(() => { if (!source) return; download(new Blob([editsDocument(source, edits, markers)], { type: 'application/json' }), `${source.filename.replace(/\.[^.]+$/, '')}-redigeringar-${++editsIndex}.json`); status('Redigeringarna laddas ned som JSON. Öppna samma video först när du vill fortsätta.'); }));
 $('open-edits').addEventListener('change', guard(async event => {
