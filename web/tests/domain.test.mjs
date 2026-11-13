@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EDITS_FORMAT, FULL_FRAME, LIMITS, coverFieldRect, cropFieldRect, cropRect, cropSize, discardQuestion, frameTime, hasSourceWork, imageFilename, floorDecimals, keepIntervals, markerTimes, moveMarkerTime, normalizedRect, PromptModel, readEditsDocument, editsDocument, validateEdits, renderFrame, fitSize } from '../lib/domain.mjs';
+import { EDITS_FORMAT, FULL_FRAME, LIMITS, coverFieldRect, cropFieldRect, cropRect, cropSize, discardQuestion, frameTime, hasSourceWork, imageFilename, replaceQuestion, floorDecimals, keepIntervals, markerTimes, moveMarkerTime, normalizedRect, PromptModel, readEditsDocument, editsDocument, validateEdits, renderFrame, fitSize } from '../lib/domain.mjs';
 import { validateAction } from '../lib/annotations.mjs';
 import { crc32, promptZip } from '../lib/zip.mjs';
 test('trim and overlapping cuts retain ordered half-open source ranges', () => { assert.deepEqual(keepIntervals(10, { start: 1, end: 9, cuts: [{ start: 4, end: 6 }, { start: 3, end: 5 }, { start: 7, end: 8 }] }), [{ start: 1, end: 3 }, { start: 6, end: 7 }, { start: 8, end: 9 }]); });
@@ -41,6 +41,11 @@ test('a video has work to lose when it has edits, marked times or an export', ()
   assert.equal(hasSourceWork({ ...fresh(), start: 0.5 }, 6, [], false), true); assert.equal(hasSourceWork({ ...fresh(), end: 5.5 }, 6, [], false), true);
   assert.equal(hasSourceWork({ ...fresh(), cuts: [{ start: 2, end: 4 }] }, 6, [], false), true); assert.equal(hasSourceWork({ ...fresh(), covers: [{}] }, 6, [], false), true);
   assert.equal(hasSourceWork({ ...fresh(), crop: { x: 0.1, y: 0, width: 0.9, height: 1 } }, 6, [], false), true);
+});
+test('the question before a new video names what is lost', () => {
+  const base = 'Ersätt den öppna videon? Redigeringarna, de markerade tidpunkterna och den exporterade videon försvinner. Bilderna och texten finns kvar.';
+  assert.equal(replaceQuestion(false, false), base); assert.equal(replaceQuestion(true, false), `Inspelningen är inte nedladdad och försvinner. ${base}`);
+  assert.equal(replaceQuestion(false, true), `${base} Den senaste borttagningen går inte längre att ångra.`);
 });
 test('a text mark needs a text', () => {
   assert.throws(() => validateAction({ tool: 'text', points: [{ x: 0.1, y: 0.1 }], text: '  ' }), /Skriv en text/);

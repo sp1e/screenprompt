@@ -30,7 +30,6 @@ Första GREEN-körningen föll i exportchecken på en avbruten nedladdning (`'ca
 En fristående granskning godkände ändringen: inget högt, två medel och tre låga. Rättat: en inspelning som inte är nedladdad räknas nu som arbete.
 
 Kvar:
-- En ny video nollställer ångra-läget för en borttagen bild, och frågan nämner det inte.
 - **Starta inspelning** frågar inte innan den nya inspelningen ersätter den öppna videon. En fråga före källväljaren riskerar att webbläsaren nekar skärmdelningen.
 - En trimning som sparas utan ändring kan räknas som en redigering, eftersom fältet visar längden avrundad nedåt.
 
@@ -38,3 +37,9 @@ Kvar:
 
 - Handprov i en vanlig webbläsare på sp1e.se.
 - Frågan för en inspelning som inte är nedladdad har inget eget provsteg med nej-svar.
+
+## 1.21.1
+
+Codex fann samma sak som granskningens andra medelfynd: en ny video nollställer ångra-läget för en borttagen bild utan att frågan nämner det. Importen frågar nu också när en borttagning går att ångra, och frågan slutar då med "Den senaste borttagningen går inte längre att ångra.". `replaceQuestion(unsavedRecording, pendingUndo)` i domain.mjs bygger frågan.
+
+RED: enhetstestet föll på att `replaceQuestion` saknades. Prov: 73/73 och 27/27. Tillägget med ångra-läget har enhetstest men inget eget steg i browserprovet.

@@ -1,4 +1,4 @@
-import { FULL_FRAME, LIMITS, PromptModel, coverFieldRect, coverStyle, cropFieldRect, cropRect, cropSize, discardQuestion, editsDocument, imageFilename, fitSize, floorDecimals, frameTime, hasSourceWork, interval, isFullFrame, keepIntervals, markerTimes, moveMarkerTime, normalizedRect, readEditsDocument, renderFrame, validateEdits } from './lib/domain.mjs';
+import { FULL_FRAME, LIMITS, PromptModel, coverFieldRect, coverStyle, cropFieldRect, cropRect, cropSize, discardQuestion, editsDocument, imageFilename, fitSize, floorDecimals, frameTime, hasSourceWork, interval, isFullFrame, keepIntervals, markerTimes, moveMarkerTime, normalizedRect, readEditsDocument, renderFrame, replaceQuestion, validateEdits } from './lib/domain.mjs';
 import { TemporaryStore } from './lib/storage.mjs';
 import { CaptureSession, validateMediaBlob } from './lib/capture.mjs';
 import { abortable, checkAbort, extensionFor, loadVideo, releaseVideo, seekVideo } from './lib/media.mjs';
@@ -120,7 +120,7 @@ $('import-video').addEventListener('change', guard(async event => {
   const file = event.target.files[0]; event.target.value = ''; if (!file) return;
   // A recording exists only here until Ladda ned original has saved it.
   const unsaved = source?.recorded && !source.saved;
-  if (source && (unsaved || hasSourceWork(edits, source.duration, markers, output)) && !confirm((unsaved ? 'Inspelningen är inte nedladdad och försvinner. ' : '') + 'Ersätt den öppna videon? Redigeringarna, de markerade tidpunkterna och den exporterade videon försvinner. Bilderna och texten finns kvar.')) { status('Den öppna videon är kvar.'); return; }
+  if (source && (unsaved || undo || hasSourceWork(edits, source.duration, markers, output)) && !confirm(replaceQuestion(unsaved, Boolean(undo)))) { status('Den öppna videon är kvar.'); return; }
   await transact('import', async current => {
     status('Kontrollerar och läser videon…'); await validateMediaBlob(file, { signal: current.controller.signal });
     const signal = current.controller.signal;
