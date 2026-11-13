@@ -82,3 +82,4 @@ Registrera inte autostart på nytt för en osignerad EXE under OneDrive och åte
 | 261030-esc | 2026-10-30 | Webb 1.16.0: fråga innan en bild med markeringar stängs | se git-loggen | complete; webb 67/67 + 26/26, handprov human_needed |
 | 261030-imv | 2026-10-30 | Webb 1.17.0: bildlistan beter sig som de andra listorna | se git-loggen | complete; webb 68/68 + 26/26, handprov human_needed |
 | 261030-png | 2026-10-30 | Webb 1.18.0: PNG får plats och tid i namnet och går att ladda ned i rad | se git-loggen | complete; webb 69/69 + 26/26, handprov human_needed |
+| 261113-pol | 2026-11-13 | Webb 1.19.0: revisionens fynd och UI-polish | se git-loggen | complete; webb 71/71 + 26/26, handprov human_needed |

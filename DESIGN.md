@@ -217,7 +217,7 @@ Fel och pågående inspelningsjobb använder `danger` / `dark-danger`. Den färg
 
 Sidhuvudet har en fast höjd på 68 px. Huvudinnehållet centreras inom 1680 px och har 32 px sidmarginal som inre padding. Källbandet ligger över arbetsytans två kolumner. Den breda vänsterkolumnen får återstående utrymme; promptpanelen är 360 px bred. Kolumngapet är 24 px.
 
-Granskaren, spelraden och kontaktarket hör ihop. Kontaktarket använder ett automatiskt kolumnantal med minst 220 px breda bildceller och 12 px mellanrum. Videoredigering och export följer som separata verktygsgrupper. Promptfältets minsta höjd är 250 px. Ingen panel är klistrad mot webbläsarfönstret.
+Granskaren, spelraden och kontaktarket hör ihop. Kontaktarket använder ett automatiskt kolumnantal med minst 280 px breda bildceller, så att cellens fem handlingar får plats på en rad, och 12 px mellanrum. Videoredigering och export följer som separata verktygsgrupper. Promptfältets minsta höjd är 250 px. På skärmar som är bredare än 820 px och minst 760 px höga följer promptpanelen med när sidan skrollas (16 px från överkanten, med egen skroll om panelen är högre än fönstret).
 
 Responsiva ändringar är strukturella:
 
@@ -257,6 +257,7 @@ Knapparna har samma grundform och ett vanligt HTML-knappbeteende.
 - **Primary:** fylld handlingsfärg med dess textpar. Grundhöjden är minst 40 px. Källband och promptpanel använder mindre kontrolltext.
 - **Secondary:** panelyta och separatorram. Hover byter till den nedsänkta ytan och stödtextens ramfärg.
 - **Quiet:** genomskinlig knapp utan synlig ram i vila. Hover får den nedsänkta ytan.
+- **Active:** en tryckt neutral knapp får den nedsänkta ytan, och en tryckt primärknapp sänker ljusstyrkan till 0.86.
 - **Hover / Focus:** primärknappen sänker ljusstyrkan till 0.93 vid hover. Tangentbordsfokus får en 3 px ring med 3 px avstånd.
 - **Disabled:** kontroller som inte kan användas har 0.46 opacitet och förbjuden muspekare. Koden låser relevanta handlingar när källa saknas eller ett jobb pågår. Kopiera prompt kräver text utöver blanktecken.
 - **Compact:** bildcellers handlingar har minst 32 px höjd. Vissa liståtgärder har minst 30 px. Dessa mått är observerade kompakta varianter, inte en generell minsta målstorlek för nya ytor.
@@ -273,7 +274,7 @@ Det finns ingen generell funktionskortsstruktur. Granskarens omgivande sektion h
 
 ### Inputs / Fields
 
-Fälten använder panelyta, separatorram och fältradie. Platshållaren har stödtextens färg utan extra genomskinlighet. Textområden kan ändras i höjd av användaren. Bevarat original är skrivskyddat och använder den nedsänkta ytan.
+Fälten använder panelyta, fältradie och en egen fältram (`--field-border`, `#7a8393` ljust och `#77839a` mörkt) med minst 3:1 mot panelytan. Platshållaren har stödtextens färg utan extra genomskinlighet. Textområden kan ändras i höjd av användaren. Bevarat original är skrivskyddat och använder den nedsänkta ytan.
 
 Kryssrutor och tidsreglage använder webbläsarens kontroller med handlingsfärgen. Importhandlingen är en etikett med ett transparent filfält över samma klickyta. Fokus inom filhandlingen visar samma ring som andra kontroller.
 
@@ -289,7 +290,7 @@ Temavalet har System, Ljust och Mörkt. System är utgångsläget. Ett uttryckli
 
 Den mörka bildgrunden visar materialet utan omfärgning. Tomläget ger två konkreta vägar in: spela in eller importera. Ta bild sitter vid spelhuvudet. Bildurvalet ligger direkt under spelraden med antal, förhandsbild, valruta och handlingar per bild.
 
-Valrutan avgör om en bild ingår i promptpaketet. Den byggda bilden har ingen särskild blå ytterram för valt tillstånd. Koden skapar förhandsbilden från det utplattade bildinnehållet.
+Valrutan avgör om en bild ingår i promptpaketet. Den byggda bilden har ingen särskild blå ytterram för valt tillstånd; en bild som inte är vald visas med 45 % opacitet. Koden skapar förhandsbilden från det utplattade bildinnehållet.
 
 ### Bildredigeringens dialog
 
@@ -336,5 +337,5 @@ Windows-appen använder samma färgvärden via `Palette` i `src/ScreenPrompt.Win
 - **Don't** lägg en fast sparrad ovanpå fokuserbara positionsfält.
 - **Don't** behandla provbilderna som bevis för verkligt ljudstöd eller färdig mottagarinklistring.
 
-Ej kanoniserat: grund-CSS anger tunn, färgad scrollbar. Det är befintlig implementation och ingen regel för nya ytor. Äldre sticky-deklarationer för dialogfoten finns kvar men skrivs över; dokumentet beskriver den slutliga flexlayouten. Inga kodändringar eller reparationer ingår i dokumentationspasset.
+Ej kanoniserat: grund-CSS anger tunn, färgad scrollbar. Det är befintlig implementation och ingen regel för nya ytor. Inga kodändringar eller reparationer ingår i dokumentationspasset.
 

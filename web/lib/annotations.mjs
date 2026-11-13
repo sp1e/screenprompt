@@ -5,7 +5,7 @@ export function validateAction(action) {
   if (!TOOLS.has(action.tool)) throw new Error('Välj ett bildverktyg.');
   const points = (action.points ?? []).slice(0, LIMITS.points).map(point);
   if (!points.length) throw new Error('Markeringen saknar position.');
-  const text = String(action.text ?? '').slice(0, 200);
+  const text = String(action.text ?? '').slice(0, 200); if (action.tool === 'text' && !text.trim()) throw new Error('Skriv en text först.');
   return { tool: action.tool, points, text, color: /^#[0-9a-f]{6}$/i.test(action.color) ? action.color : '#ef553d', size: Math.max(1, Math.min(30, Number(action.size) || 4)) };
 }
 export function drawAction(ctx, action) {

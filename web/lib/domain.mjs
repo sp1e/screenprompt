@@ -40,6 +40,8 @@ export const FULL_FRAME = Object.freeze({ x: 0, y: 0, width: 1, height: 1 });
 export function cropRect(crop = FULL_FRAME) { if (finite(crop.width, 'width') < .05 || finite(crop.height, 'height') < .05) throw new Error('Beskärningen måste vara minst 0,05 av bildens bredd och höjd.'); return normalizedRect(crop); }
 export function isFullFrame(crop = FULL_FRAME) { return crop.x <= 0 && crop.y <= 0 && crop.width >= 1 && crop.height >= 1; }
 export function cropSize(source, crop = FULL_FRAME) { return fitSize(Math.max(2, Math.round(source.width * crop.width)), Math.max(2, Math.round(source.height * crop.height))); }
+// A cover ends before its end time, and no end time can pass the duration: the last frame is drawn just inside it.
+export function frameTime(time, duration) { return Math.max(0, Math.min(time, duration - 0.001)); }
 // Covers stay in source coordinates; a crop maps them into the cropped output.
 export function renderFrame(ctx, video, time, covers = [], crop = FULL_FRAME) {
   const { width, height } = ctx.canvas;

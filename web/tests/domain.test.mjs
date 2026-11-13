@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EDITS_FORMAT, FULL_FRAME, LIMITS, coverFieldRect, cropFieldRect, cropRect, cropSize, discardQuestion, imageFilename, floorDecimals, keepIntervals, markerTimes, moveMarkerTime, normalizedRect, PromptModel, readEditsDocument, editsDocument, validateEdits, renderFrame, fitSize } from '../lib/domain.mjs';
+import { EDITS_FORMAT, FULL_FRAME, LIMITS, coverFieldRect, cropFieldRect, cropRect, cropSize, discardQuestion, frameTime, imageFilename, floorDecimals, keepIntervals, markerTimes, moveMarkerTime, normalizedRect, PromptModel, readEditsDocument, editsDocument, validateEdits, renderFrame, fitSize } from '../lib/domain.mjs';
 import { validateAction } from '../lib/annotations.mjs';
 import { crc32, promptZip } from '../lib/zip.mjs';
 test('trim and overlapping cuts retain ordered half-open source ranges', () => { assert.deepEqual(keepIntervals(10, { start: 1, end: 9, cuts: [{ start: 4, end: 6 }, { start: 3, end: 5 }, { start: 7, end: 8 }] }), [{ start: 1, end: 3 }, { start: 6, end: 7 }, { start: 8, end: 9 }]); });
@@ -29,6 +29,14 @@ test('an image move returns its new place, and a move past either end returns -1
   assert.equal(p.move(a.id, -1), -1); assert.equal(p.move(b.id, 1), -1); assert.equal(p.move('missing', 1), -1); assert.equal(p.move(a.id, NaN), -1); assert.equal(p.move(a.id, 0.5), -1); assert.equal(p.revision, 2, 'A move that does not happen changes nothing');
   assert.equal(p.move(b.id, -1), 0); assert.deepEqual(labels(), ['b', 'a']); assert.equal(p.revision, 3);
   assert.equal(p.move(b.id, 1), 1); assert.deepEqual(labels(), ['a', 'b']); assert.equal(p.revision, 4);
+});
+test('the last frame is drawn inside a cover that ends at the end of the video', () => {
+  assert.equal(frameTime(3, 10), 3); assert.ok(frameTime(10, 10) < 10); assert.ok(frameTime(12.3456, 12.3456) < 12.345, 'The default cover end is the duration floored to three decimals');
+  assert.equal(frameTime(0, 0), 0); assert.equal(frameTime(-1, 10), 0);
+});
+test('a text mark needs a text', () => {
+  assert.throws(() => validateAction({ tool: 'text', points: [{ x: 0.1, y: 0.1 }], text: '  ' }), /Skriv en text/);
+  assert.equal(validateAction({ tool: 'text', points: [{ x: 0.1, y: 0.1 }], text: 'Här' }).text, 'Här'); assert.equal(validateAction({ tool: 'pen', points: [{ x: 0.1, y: 0.1 }] }).text, '');
 });
 test('an image file name carries the place and the time with a decimal comma', () => {
   assert.equal(imageFilename(1, 2.5), 'ScreenPrompt-bild-01-2,50s.png'); assert.equal(imageFilename(12, 0.799999), 'ScreenPrompt-bild-12-0,80s.png'); assert.throws(() => imageFilename(1, NaN));
