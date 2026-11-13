@@ -33,7 +33,8 @@ class Workspace {
   async ready(){await this.id('start-recording').waitFor();}
   // Rensa arbete asks when there is work; the answer is yes.
   async reset(){const yes=dialog=>void dialog.accept();this.page.on('dialog',yes);try{await this.id('reset-work').click();}finally{this.page.off('dialog',yes);}}
-  async import(path){await this.id('import-video').setInputFiles(path);await this.page.waitForFunction(()=>!document.querySelector('#export-video').disabled&&document.querySelector('#review-canvas').width>0);}
+  async pick(files){const yes=dialog=>void dialog.accept();this.page.on('dialog',yes);try{await this.id('import-video').setInputFiles(files);}finally{this.page.off('dialog',yes);}}
+  async import(path){await this.pick(path);await this.page.waitForFunction(()=>!document.querySelector('#export-video').disabled&&document.querySelector('#review-canvas').width>0);}
   async number(id,value){await this.id(id).fill(String(value));await this.id(id).dispatchEvent('change');}
   async export(name){await this.id('export-video').click();await this.page.waitForFunction(()=>!document.querySelector('#download-video').disabled,{},{timeout:20000});const download=this.page.waitForEvent('download',{timeout:10000});await this.id('download-video').click();const file=await download;assert.equal(await file.failure(),null);const path=join(OUT,name||file.suggestedFilename());await file.saveAs(path);return path;}
 }
@@ -313,7 +314,7 @@ try {
       await seek(2);const opening=await page.evaluate(()=>{document.querySelector('#capture-frame').click();const disabled=document.querySelector('#mark-playhead').disabled;document.dispatchEvent(new KeyboardEvent('keydown',{key:'m',bubbles:true,cancelable:true}));return {disabled,count:document.querySelector('#marker-count').textContent};});
       assert.deepEqual(opening,{disabled:true,count:'6 / 24'},'Ta bild turns Markera off and M does not mark while the image opens');
       await page.waitForFunction(()=>document.querySelector('#annotation-dialog').open,{},{timeout:10000});await app.id('close-annotation').click();await page.waitForFunction(()=>!document.querySelector('#annotation-dialog').open&&document.querySelector('#annotation-canvas').width===1&&!document.querySelector('#mark-playhead').disabled);
-      assert.equal(await page.evaluate(()=>{document.querySelector('#capture-markers').click();return document.querySelector('#mark-playhead').disabled;}),true,'Markera is off while the image series runs');
+      assert.deepEqual(await page.evaluate(()=>{document.querySelector('#capture-markers').click();return ['mark-playhead','add-cover','apply-trim','apply-crop','export-video','play-pause','seek'].map(id=>document.getElementById(id).disabled);}),[true,true,true,true,true,false,false],'Markera and the edit controls are off while the image series runs; playback can still interrupt it');
       await page.waitForFunction(()=>document.querySelector('#image-count').textContent==='6 / 12',{},{timeout:15000}).catch(async()=>{throw Error(`Marks from review did not become images: ${await app.id('status').textContent()}`);});
       const images=()=>page.evaluate(()=>[...document.querySelectorAll('#image-list li')].map(li=>({label:li.querySelector('label').textContent.trim(),src:li.querySelector('img').src,selected:li.querySelector('input').checked})));
       const removeImage=n=>app.id('image-list').getByRole('button',{name:`Ta bort bild ${n}`,exact:true}).click();
@@ -395,7 +396,9 @@ try {
       await app.id('cover-kind').selectOption('frame');assert.equal(await app.id('add-cover').textContent(),'Spara ram 2');await app.id('add-cover').click();
       assert.deepEqual(await items('cover-list'),['Ram 1: 0,00–3,00 s','Ram 2: 0,00–1,00 s'],'Changing the kind while editing saves the new kind in place');
       await page.getByText('Tidsstyrda övertäckningar',{exact:true}).click();assert.equal(await page.evaluate(()=>document.querySelector('#cover-start').closest('details').open),false,'Later checks expect the section closed');
-      await button('cut-list','Ändra klipp 1').click();await app.id('import-video').setInputFiles(join(ROOT,'artifacts/verification/phase4/three-segments.mp4'));await page.waitForFunction(()=>!document.querySelector('#cut-list').children.length&&!document.querySelector('#export-video').disabled,{},{timeout:15000});
+      let replaceQuestion;const stay=dialog=>{replaceQuestion=dialog.message();void dialog.dismiss();};page.on('dialog',stay);try{await app.id('import-video').setInputFiles(join(ROOT,'artifacts/verification/phase4/three-segments.mp4'));}finally{page.off('dialog',stay);}
+      assert.equal(replaceQuestion,'Ersätt den öppna videon? Redigeringarna, de markerade tidpunkterna och den exporterade videon försvinner. Bilderna och texten finns kvar.','An import asks before it replaces a video with edits');assert.equal(await app.id('status').textContent(),'Den öppna videon är kvar.');assert.match(await app.id('cut-list').textContent(),/Klipp 1/,'No keeps the cut');
+      await button('cut-list','Ändra klipp 1').click();await app.pick(join(ROOT,'artifacts/verification/phase4/three-segments.mp4'));await page.waitForFunction(()=>!document.querySelector('#cut-list').children.length&&!document.querySelector('#export-video').disabled,{},{timeout:15000});
       assert.equal(await app.id('add-cut').textContent(),'Ta bort mittavsnitt','A new import ends the edit');
       await app.number('cut-start',1);await app.number('cut-end',2);await app.id('add-cut').click();await button('cut-list','Ändra klipp 1').click();await app.reset();
       await page.waitForFunction(()=>!document.querySelector('#cut-list').children.length,{},{timeout:10000});assert.equal(await app.id('add-cut').textContent(),'Ta bort mittavsnitt','Rensa ends the edit');
@@ -514,7 +517,7 @@ try {
         },{kind,stage});
         let abortMilliseconds,cache;
         try{
-          if(kind==='import')await app.id('import-video').setInputFiles(join(ROOT,'artifacts/verification/phase4/three-segments.mp4'));else await app.id('export-video').click();
+          if(kind==='import')await app.pick(join(ROOT,'artifacts/verification/phase4/three-segments.mp4'));else await app.id('export-video').click();
           await page.waitForFunction(()=>__jobHold.ready);
           const started=performance.now();await app.id('cancel-job').click();
           await page.waitForFunction(()=>document.documentElement.dataset.job==='idle'&&document.querySelector('#status').textContent.includes('Jobbet avbröts'),{},{timeout:1000});
@@ -592,7 +595,7 @@ try {
       await page.evaluate(()=>navigator.clipboard.write=async()=>{throw Error('Synthetic PNG denial');});const pending=page.waitForEvent('download');await app.id('image-list').getByRole('button',{name:'Kopiera bild 1 som PNG',exact:true}).click();const file=await pending;await file.saveAs(join(OUT,'clipboard-fallback.png'));assert.ok((await readFile(join(OUT,'clipboard-fallback.png'))).equals(await readFile(join(OUT,'annotated.png'))),'PNG clipboard fallback changed flattened bytes');assert.match(file.suggestedFilename(),pngName);assert.equal(await app.id('status').textContent(),'PNG-urklipp kunde inte användas. Bild 1 laddas ned i stället.');
     });
     await check('invalid media and unsupported export keep prior source and completed output',async()=>{
-      const previous=await app.id('source-info').textContent();await app.id('import-video').setInputFiles({name:'broken.webm',mimeType:'video/webm',buffer:Buffer.from('not a video')});await page.waitForFunction(()=>document.querySelector('#status').classList.contains('error')&&!document.querySelector('#start-recording').disabled);assert.equal(await app.id('source-info').textContent(),previous);
+      const previous=await app.id('source-info').textContent();await app.pick({name:'broken.webm',mimeType:'video/webm',buffer:Buffer.from('not a video')});await page.waitForFunction(()=>document.querySelector('#status').classList.contains('error')&&!document.querySelector('#start-recording').disabled);assert.equal(await app.id('source-info').textContent(),previous);
       await page.evaluate(()=>{window.__oldSupported=MediaRecorder.isTypeSupported;MediaRecorder.isTypeSupported=()=>false;});await app.id('export-video').click();await page.waitForFunction(()=>document.querySelector('#status').classList.contains('error')&&!document.querySelector('#start-recording').disabled);assert.match(await app.id('status').textContent(),/format/);assert.equal(await app.id('download-video').isEnabled(),true);await page.evaluate(()=>MediaRecorder.isTypeSupported=window.__oldSupported);await app.id('theme').selectOption('dark');await page.screenshot({path:join(OUT,'error-dark.png'),fullPage:true});await app.id('theme').selectOption('light');
     });
     await check('three reset and reimport cycles restore visible frames and release resources in both themes',async()=>{

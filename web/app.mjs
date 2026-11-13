@@ -1,4 +1,4 @@
-import { FULL_FRAME, LIMITS, PromptModel, coverFieldRect, coverStyle, cropFieldRect, cropRect, cropSize, discardQuestion, editsDocument, imageFilename, fitSize, floorDecimals, frameTime, interval, isFullFrame, keepIntervals, markerTimes, moveMarkerTime, normalizedRect, readEditsDocument, renderFrame, validateEdits } from './lib/domain.mjs';
+import { FULL_FRAME, LIMITS, PromptModel, coverFieldRect, coverStyle, cropFieldRect, cropRect, cropSize, discardQuestion, editsDocument, imageFilename, fitSize, floorDecimals, frameTime, hasSourceWork, interval, isFullFrame, keepIntervals, markerTimes, moveMarkerTime, normalizedRect, readEditsDocument, renderFrame, validateEdits } from './lib/domain.mjs';
 import { TemporaryStore } from './lib/storage.mjs';
 import { CaptureSession, validateMediaBlob } from './lib/capture.mjs';
 import { abortable, checkAbort, extensionFor, loadVideo, releaseVideo, seekVideo } from './lib/media.mjs';
@@ -26,7 +26,8 @@ function guard(action) { return (...args) => { try { Promise.resolve(action(...a
 function controls() {
   document.documentElement.dataset.job = job?.kind || 'idle';
   document.querySelectorAll('[data-idle]').forEach(el => { el.disabled = Boolean(job); });
-  document.querySelectorAll('[data-source]').forEach(el => { el.disabled = !source || Boolean(job); });
+  // The image series draws every image from the live edits, so the edit controls wait for it; playback and seeking still interrupt it.
+  document.querySelectorAll('[data-source]').forEach(el => { el.disabled = !source || Boolean(job) || openingImage && Boolean(el.closest('.video-tools')); });
   $('open-edits').disabled = !source || Boolean(job) || openingImage;
   $('mark-playhead').disabled = !source || Boolean(job) || openingImage;
   $('start-recording').disabled = Boolean(job) || !isSecureContext || !navigator.mediaDevices?.getDisplayMedia || !globalThis.MediaRecorder;
@@ -93,7 +94,7 @@ async function acceptSource(result, label, signal, marks = [], filename = null) 
   try {
     const blob = await result.blob(); const metadata = await validateMediaBlob(blob, { signal }); if (signal?.aborted) throw new DOMException('Avbruten', 'AbortError');
     url = URL.createObjectURL(blob); await loadVideo(video, url, signal); if (signal?.aborted) throw new DOMException('Avbruten', 'AbortError');
-    const previous = source, type = result.type || metadata.type; source = { ...metadata, type, result, url, label, filename: filename ?? `ScreenPrompt-original-${++sourceIndex}.${extensionFor(type)}` }; url = undefined;
+    const previous = source, type = result.type || metadata.type; source = { ...metadata, type, result, url, label, recorded: filename === null, filename: filename ?? `ScreenPrompt-original-${++sourceIndex}.${extensionFor(type)}` }; url = undefined;
     if (previous) await releaseOwned(previous);
     if (output) { await releaseOwned(output); output = null; }
     edits = { start: 0, end: source.duration, cuts: [], covers: [], crop: { ...FULL_FRAME } }; editing = null; fillCrop(FULL_FRAME); $('crop-drag').checked = false; $('trim-start').value = '0'; $('trim-end').value = String(floorDecimals(source.duration)); $('cut-start').value = '0'; $('cut-end').value = String(floorDecimals(Math.min(1, source.duration))); $('cover-start').value = '0'; $('cover-end').value = String(floorDecimals(source.duration));
@@ -117,6 +118,9 @@ $('start-recording').addEventListener('click', () => {
 });
 $('import-video').addEventListener('change', guard(async event => {
   const file = event.target.files[0]; event.target.value = ''; if (!file) return;
+  // A recording exists only here until Ladda ned original has saved it.
+  const unsaved = source?.recorded && !source.saved;
+  if (source && (unsaved || hasSourceWork(edits, source.duration, markers, output)) && !confirm((unsaved ? 'Inspelningen är inte nedladdad och försvinner. ' : '') + 'Ersätt den öppna videon? Redigeringarna, de markerade tidpunkterna och den exporterade videon försvinner. Bilderna och texten finns kvar.')) { status('Den öppna videon är kvar.'); return; }
   await transact('import', async current => {
     status('Kontrollerar och läser videon…'); await validateMediaBlob(file, { signal: current.controller.signal });
     const signal = current.controller.signal;
@@ -185,7 +189,7 @@ $('export-video').addEventListener('click', guard(() => transact('export', async
 })));
 $('download-video').addEventListener('click', guard(async () => { if (!output) return; download(await output.result.blob(), output.filename); status('Videons nedladdning har startats.'); }));
 // The original is the accepted source file itself: no trim, cover, crop or re-encoding.
-$('download-original').addEventListener('click', guard(async () => { if (!source) return; download(await source.result.blob(), source.filename); status('Originalets nedladdning har startats. Filen innehåller inga redigeringar.'); }));
+$('download-original').addEventListener('click', guard(async () => { if (!source) return; download(await source.result.blob(), source.filename); source.saved = true; status('Originalets nedladdning har startats. Filen innehåller inga redigeringar.'); }));
 function closeAnnotation() { if (!$('annotation-dialog').open) return; $('annotation-dialog').close(); }
 // Stäng and Esc ask before visible marks are lost; Behåll bilden, Rensa and pagehide close without a question.
 let savingAnnotation = false;

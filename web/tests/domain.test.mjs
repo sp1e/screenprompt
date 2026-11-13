@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EDITS_FORMAT, FULL_FRAME, LIMITS, coverFieldRect, cropFieldRect, cropRect, cropSize, discardQuestion, frameTime, imageFilename, floorDecimals, keepIntervals, markerTimes, moveMarkerTime, normalizedRect, PromptModel, readEditsDocument, editsDocument, validateEdits, renderFrame, fitSize } from '../lib/domain.mjs';
+import { EDITS_FORMAT, FULL_FRAME, LIMITS, coverFieldRect, cropFieldRect, cropRect, cropSize, discardQuestion, frameTime, hasSourceWork, imageFilename, floorDecimals, keepIntervals, markerTimes, moveMarkerTime, normalizedRect, PromptModel, readEditsDocument, editsDocument, validateEdits, renderFrame, fitSize } from '../lib/domain.mjs';
 import { validateAction } from '../lib/annotations.mjs';
 import { crc32, promptZip } from '../lib/zip.mjs';
 test('trim and overlapping cuts retain ordered half-open source ranges', () => { assert.deepEqual(keepIntervals(10, { start: 1, end: 9, cuts: [{ start: 4, end: 6 }, { start: 3, end: 5 }, { start: 7, end: 8 }] }), [{ start: 1, end: 3 }, { start: 6, end: 7 }, { start: 8, end: 9 }]); });
@@ -33,6 +33,14 @@ test('an image move returns its new place, and a move past either end returns -1
 test('the last frame is drawn inside a cover that ends at the end of the video', () => {
   assert.equal(frameTime(3, 10), 3); assert.ok(frameTime(10, 10) < 10); assert.ok(frameTime(12.3456, 12.3456) < 12.345, 'The default cover end is the duration floored to three decimals');
   assert.equal(frameTime(0, 0), 0); assert.equal(frameTime(-1, 10), 0);
+});
+test('a video has work to lose when it has edits, marked times or an export', () => {
+  const fresh = () => ({ start: 0, end: 6, cuts: [], covers: [], crop: { ...FULL_FRAME } });
+  assert.equal(hasSourceWork(fresh(), 6, [], false), false);
+  assert.equal(hasSourceWork(fresh(), 6, [1.5], false), true); assert.equal(hasSourceWork(fresh(), 6, [], true), true);
+  assert.equal(hasSourceWork({ ...fresh(), start: 0.5 }, 6, [], false), true); assert.equal(hasSourceWork({ ...fresh(), end: 5.5 }, 6, [], false), true);
+  assert.equal(hasSourceWork({ ...fresh(), cuts: [{ start: 2, end: 4 }] }, 6, [], false), true); assert.equal(hasSourceWork({ ...fresh(), covers: [{}] }, 6, [], false), true);
+  assert.equal(hasSourceWork({ ...fresh(), crop: { x: 0.1, y: 0, width: 0.9, height: 1 } }, 6, [], false), true);
 });
 test('a text mark needs a text', () => {
   assert.throws(() => validateAction({ tool: 'text', points: [{ x: 0.1, y: 0.1 }], text: '  ' }), /Skriv en text/);
