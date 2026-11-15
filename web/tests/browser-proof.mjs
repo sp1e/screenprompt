@@ -230,6 +230,17 @@ try {
     await app.id('marker-list').getByRole('button',{name:'Ta bort tidpunkt 1'}).click();assert.equal(await app.id('marker-count').textContent(),'1 / 24');
     await app.id('capture-markers').click();await page.waitForFunction(()=>document.querySelector('#image-count').textContent==='3 / 12',{},{timeout:10000}).catch(async()=>{throw Error(`Bulk capture did not add an image: ${await app.id('status').textContent()}`);});
     assert.match(await app.id('image-list').textContent(),/Bild 3/);assert.ok(Math.abs(await page.evaluate(()=>Number(document.querySelector('#seek').value))-times[1])<.06,'Bulk capture must use the marker time');
+    const displays=()=>page.evaluate(()=>__synthetic.calls.filter(call=>call.api==='display').length),before=await displays();
+    let recordQuestion;const stay=dialog=>{recordQuestion=dialog.message();void dialog.dismiss();};page.on('dialog',stay);try{await app.id('start-recording').click();}finally{page.off('dialog',stay);}
+    assert.match(recordQuestion??'',/^Inspelningen är inte nedladdad och försvinner\. Ersätt den öppna videon\?/,'Starta inspelning asks before a new recording replaces a video with work');assert.equal(await app.id('status').textContent(),'Den öppna videon är kvar.');assert.equal(await displays(),before,'No keeps the picker closed');
+    // The browser opens the picker only about 5 s after the click; a slower yes asks for one more click, which skips the question.
+    const slow=dialog=>void setTimeout(()=>void dialog.accept(),6000);page.on('dialog',slow);try{await app.id('start-recording').click();}finally{page.off('dialog',slow);}
+    assert.equal(await app.id('status').textContent(),'Välj Starta inspelning igen för att välja vad som ska spelas in.');assert.equal(await displays(),before,'An expired click does not open the picker');
+    await app.number('cut-start',.2);await app.number('cut-end',.5);await app.id('add-cut').click();recordQuestion=undefined;page.on('dialog',stay);try{await app.id('start-recording').click();}finally{page.off('dialog',stay);}
+    assert.match(recordQuestion??'',/Ersätt den öppna videon\?/,'A yes covers only the work it was given for; a new cut asks again');assert.equal(await displays(),before);
+    page.on('dialog',slow);try{await app.id('start-recording').click();}finally{page.off('dialog',slow);}assert.equal(await app.id('status').textContent(),'Välj Starta inspelning igen för att välja vad som ska spelas in.');
+    await app.id('start-recording').click();await page.waitForFunction(()=>!document.querySelector('#stop-recording').disabled);assert.equal(await displays(),before+1,'The second click opens the picker without a question');
+    await page.waitForFunction(()=>Number(document.querySelector('#recording-clock').textContent.split(':')[1])>=1);await app.id('stop-recording').click();await page.waitForFunction(()=>!document.querySelector('#export-video').disabled);await assertReleased();assert.equal(await app.id('marker-section').isHidden(),true,'The new recording replaced the marked video');
     await app.reset();const resources=await assertResetReleased();assert.equal(await app.id('marker-section').isHidden(),true);
     return {times,resources};
   });  if(suite!=='capture'){

@@ -86,7 +86,8 @@ export function fitSize(width, height) { const scale = Math.min(1, 1280 / width,
 export function boundedText(text) { text = String(text); if (text.length > LIMITS.text) throw new Error('Texten får innehålla högst 131 072 tecken.'); return text; }
 // The place has two digits, so that a folder sorts the files like the list; the time is written like the image label.
 // What a new video would throw away: edits, marked times and a finished export. Images and text stay.
-export function hasSourceWork(edits, duration, markers, exported) { return Boolean(exported) || markers.length > 0 || edits.cuts.length > 0 || edits.covers.length > 0 || !isFullFrame(edits.crop) || edits.start > 0 || edits.end < duration; }
+// The end field shows the length rounded down to milliseconds, so an end saved from it unchanged is no edit.
+export function hasSourceWork(edits, duration, markers, exported) { return Boolean(exported) || markers.length > 0 || edits.cuts.length > 0 || edits.covers.length > 0 || !isFullFrame(edits.crop) || edits.start > 0 || edits.end < floorDecimals(duration); }
 export function replaceQuestion(unsavedRecording, pendingUndo) { return `${unsavedRecording ? 'Inspelningen är inte nedladdad och försvinner. ' : ''}Ersätt den öppna videon? Redigeringarna, de markerade tidpunkterna och den exporterade videon försvinner. Bilderna och texten finns kvar.${pendingUndo ? ' Den senaste borttagningen går inte längre att ångra.' : ''}`; }
 export function imageFilename(position, time) { return `ScreenPrompt-bild-${String(position).padStart(2, '0')}-${finite(time, 'Bildtid').toFixed(2).replace('.', ',')}s.png`; }
 // Closing an image loses only what is visible; an image without visible marks closes without a question.

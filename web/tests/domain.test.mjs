@@ -41,6 +41,8 @@ test('a video has work to lose when it has edits, marked times or an export', ()
   assert.equal(hasSourceWork({ ...fresh(), start: 0.5 }, 6, [], false), true); assert.equal(hasSourceWork({ ...fresh(), end: 5.5 }, 6, [], false), true);
   assert.equal(hasSourceWork({ ...fresh(), cuts: [{ start: 2, end: 4 }] }, 6, [], false), true); assert.equal(hasSourceWork({ ...fresh(), covers: [{}] }, 6, [], false), true);
   assert.equal(hasSourceWork({ ...fresh(), crop: { x: 0.1, y: 0, width: 0.9, height: 1 } }, 6, [], false), true);
+  // The end field shows the length rounded down to milliseconds, so saving it unchanged is no edit.
+  assert.equal(hasSourceWork({ ...fresh(), end: floorDecimals(6.0437) }, 6.0437, [], false), false); assert.equal(hasSourceWork({ ...fresh(), end: 6.042 }, 6.0437, [], false), true);
 });
 test('the question before a new video names what is lost', () => {
   const base = 'Ersätt den öppna videon? Redigeringarna, de markerade tidpunkterna och den exporterade videon försvinner. Bilderna och texten finns kvar.';

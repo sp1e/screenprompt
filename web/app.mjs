@@ -103,8 +103,19 @@ async function acceptSource(result, label, signal, marks = [], filename = null) 
     $('export-info').textContent = 'Exportera igen efter ändringar. Exporten sker i realtid.'; $('recording-clock').textContent = '00:00'; hasWork = true; renderEditLists(); markers = markerTimes(marks, source.duration); renderMarkers(); draw(); status(markers.length ? `Videon är klar att granska. Öppna en av ${markers.length} markerade tidpunkter för att ta bilden därifrån.` : 'Videon är klar att granska. Välj en källtid, redigera eller ta en bild.');
   } catch (error) { if (url) URL.revokeObjectURL(url); await result.dispose(); if (source) await loadVideo(video, source.url).catch(() => {}); throw error; }
 }
+// A yes given after the browser's click window (about 5 s) cannot open the picker; the next click skips the question
+// while the work is the same as when the user said yes. Edits, markers and undo are replaced, never changed in place.
+let replaceAllowed = null;
+const workState = () => ({ source, edits, markers, output, undo });
+const sameWork = (a, b) => Boolean(a && b) && Object.keys(a).every(key => a[key] === b[key]);
 $('start-recording').addEventListener('click', () => {
   if (job) return;
+  const unsaved = source?.recorded && !source.saved;
+  if (source && !sameWork(replaceAllowed, workState()) && (unsaved || undo || hasSourceWork(edits, source.duration, markers, output))) {
+    if (!confirm(replaceQuestion(unsaved, Boolean(undo)))) { status('Den öppna videon är kvar.'); return; }
+    if (navigator.userActivation?.isActive === false) { replaceAllowed = workState(); status('Välj Starta inspelning igen för att välja vad som ska spelas in.'); return; }
+  }
+  replaceAllowed = null;
   // Keep the browser picker in the user activation, before any async work.
   let displayPromise; try { displayPromise = navigator.mediaDevices.getDisplayMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 20, max: 20 } }, audio: $('computer-audio').checked }); } catch (error) { report(error); return; }
   const session = new CaptureSession(store);
@@ -307,7 +318,7 @@ $('open-edits').addEventListener('change', guard(async event => {
   const file = event.target.files[0], owner = source; event.target.value = ''; if (!file || !owner) return;
   if (file.size > 256 * 1024) throw new Error('Filen med redigeringar får vara högst 256 KiB.');
   let text; try { text = await file.text(); } catch { throw new Error('Filen kunde inte läsas. Välj den igen.'); } if (source !== owner || job || openingImage) { status('Videon byttes, ett jobb startade eller bilder togs medan filen lästes. Redigeringarna är oförändrade.'); return; } const opened = readEditsDocument(text, source), count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-  const replaces = edits.cuts.length || edits.covers.length || markers.length || edits.start > 0 || edits.end < source.duration || edits.crop.width < 1 || edits.crop.height < 1;
+  const replaces = edits.cuts.length || edits.covers.length || markers.length || edits.start > 0 || edits.end < floorDecimals(source.duration) || edits.crop.width < 1 || edits.crop.height < 1;
   if (replaces && !confirm('Ersätt dina nuvarande redigeringar med filens? Trimning, klipp, övertäckningar, beskärning och tidpunkter byts ut.')) { status('Redigeringarna är oförändrade.'); return; }
   changedEdits(opened.edits); markers = opened.markers; renderMarkers(); $('trim-start').value = String(opened.edits.start); $('trim-end').value = String(opened.edits.end); fillCrop(opened.edits.crop);
   status(`Redigeringarna är öppnade: ${count(opened.edits.cuts.length, 'mittklipp', 'mittklipp')}, ${count(opened.edits.covers.length, 'övertäckning', 'övertäckningar')} och ${count(opened.markers.length, 'tidpunkt', 'tidpunkter')}.`);
