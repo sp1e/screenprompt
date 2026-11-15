@@ -21,9 +21,11 @@ En fristående granskning gav inget högt fynd, ett medel och två låga. Alla t
 - Lågt: **Öppna redigeringar** jämförde slutet mot den oavrundade längden.
 - Lågt: provet saknade ett steg för ett ja som inte längre gäller. Provet lägger nu till ett klipp efter ett sent ja och kontrollerar att frågan kommer igen.
 
+Codex kunde inte granska sp1e/sp1e.se#535, eftersom kvoten för kodgranskning var slut. En andra fristående granskning av den slutliga diffen godkände ändringen. Den hittade inga muteringar på plats som jämförelsen med `===` missar. Ett lågt fynd står kvar: ögonblicksbilden nollställs inte vid Rensa arbete eller import. Den håller då kvar referenser, men eftersom en ny video alltid är ett nytt objekt hoppas ingen fråga över av misstag.
+
 ## Provkörningar
 
-- 73/73 enhetstester och 27/27 browserprov mot 1.22.0.
+- 73/73 enhetstester och 27/27 browserprov mot 1.22.0. Paket 1.22.0: SHA-256 B4A43791…A152, 51 866 byte; paketprovet gav 27/27.
 
 ## Inte verifierat
 
