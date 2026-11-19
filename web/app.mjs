@@ -95,7 +95,7 @@ async function acceptSource(result, label, signal, marks = [], filename = null) 
     const blob = await result.blob(); const metadata = await validateMediaBlob(blob, { signal }); if (signal?.aborted) throw new DOMException('Avbruten', 'AbortError');
     url = URL.createObjectURL(blob); await loadVideo(video, url, signal); if (signal?.aborted) throw new DOMException('Avbruten', 'AbortError');
     const previous = source, type = result.type || metadata.type; source = { ...metadata, type, result, url, label, recorded: filename === null, filename: filename ?? `ScreenPrompt-original-${++sourceIndex}.${extensionFor(type)}` }; url = undefined;
-    if (previous) await releaseOwned(previous);
+    replaceAllowed = null; if (previous) await releaseOwned(previous);
     if (output) { await releaseOwned(output); output = null; }
     edits = { start: 0, end: source.duration, cuts: [], covers: [], crop: { ...FULL_FRAME } }; editing = null; fillCrop(FULL_FRAME); $('crop-drag').checked = false; $('trim-start').value = '0'; $('trim-end').value = String(floorDecimals(source.duration)); $('cut-start').value = '0'; $('cut-end').value = String(floorDecimals(Math.min(1, source.duration))); $('cover-start').value = '0'; $('cover-end').value = String(floorDecimals(source.duration));
     Object.assign(canvas, fitSize(source.width, source.height)); $('empty-stage').hidden = true; $('seek').max = source.duration; $('seek').value = '0';
@@ -307,7 +307,7 @@ $('download-package').addEventListener('click', guard(() => transact('package', 
 async function reset() {
   if (job) { const pending = job.done; cancelJob(); await pending?.catch(() => {}); }
   pause(); closeAnnotation(); releaseVideo(video);
-  if (source) { await releaseOwned(source); source = null; }
+  replaceAllowed = null; if (source) { await releaseOwned(source); source = null; }
   if (output) { await releaseOwned(output); output = null; }
   for (const [url, entry] of downloadUrls) { clearTimeout(entry.timer); URL.revokeObjectURL(url); } downloadUrls.clear(); dropUndo(); model.images.forEach(image => URL.revokeObjectURL(image.thumbnailUrl)); model.images = []; model.original = ''; model.draft = ''; for (const id of ['original-input', 'original-text', 'prompt-draft']) $(id).value = ''; edits = { start: 0, end: 0, cuts: [], covers: [], crop: { ...FULL_FRAME } }; editing = null; markers = []; renderEditLists(); renderMarkers(); renderImages(); canvas.width = canvas.height = 1; $('empty-stage').hidden = false; $('source-info').textContent = 'Ingen video vald.'; $('export-info').textContent = 'Videoexport sker i realtid. Under exporten pausas granskningen.'; $('track-status').textContent = 'Inga ljudspår har spelats in.'; $('recording-clock').textContent = '00:00'; $('timecode').textContent = '0,00 / 0,00 s'; $('seek').value = '0'; $('seek').max = '0'; $('clipboard-status').textContent = ''; hasWork = false; controls(); status('Arbetsytan är rensad.');
 }
