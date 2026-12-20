@@ -26,7 +26,7 @@ Datorn har Ryzen AI 7 PRO 350, cirka 64 GB RAM, Radeon 860M och .NET SDK 10.0.40
 - Ingen permanent projektlagring utan explicit sparval. Arbetscache är tillåten och ska beskrivas ärligt.
 - Lokal transkribering som standard; extern tjänst endast som aktivt tillval.
 - Svenska och engelska, även blandat. Behåll originaltranskript och separat redigerbart promptförslag.
-- Bevara sp1e-checkoutens befintliga filer. Projektet har en separat rot i Codex OUTPUTS.
+- Bevara sp1e-checkoutens befintliga filer. Projektet har en separat rot.
 
 ## Key Decisions
 | Beslut | Skäl | Status |

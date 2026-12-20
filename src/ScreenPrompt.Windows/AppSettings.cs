@@ -29,9 +29,7 @@ public sealed record AppSettings
 public static class AppPaths
 {
     public static string Root => Environment.GetEnvironmentVariable("SCREENPROMPT_DATA_ROOT")
-        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            "OneDrive", "Skrivbordet", "Claude C OUTPUTS", "Codex OUTPUTS",
-            "ScreenPrompt", "artifacts", "user-data");
+        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".screenprompt");
     public static string Settings => Path.Combine(Root, "settings.json");
     public static string ClipboardCache => Path.Combine(Root, "clipboard");
 }

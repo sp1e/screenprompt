@@ -1,100 +1,240 @@
 # ScreenPrompt
 
-Ett personligt Windows-verktyg för att förklara uppgifter för Claude Desktop och Codex Desktop med skärmbilder, markeringar och korta inspelningar.
+Show an AI assistant what you mean. ScreenPrompt records your screen, lets you mark up the parts that matter, transcribes
+what you said on your own computer, and hands you a prompt with pictures to paste into Claude Desktop, Codex Desktop or
+any other app that takes text and images.
 
-Windows 1.0 innehåller lokal transkribering efter stopp, ett separat redigerbart promptförslag och valda markerade bilder. Den fristående webbversionen 1.0 har inspelning, granskning, bildmarkering och separat export av video och promptpaket. Versionen anger den tekniska leveransen; handproven med dina enheter och mottagarappar återstår.
+It comes in two versions that work independently of each other:
 
-Windows 1.0.1 har samma funktioner med putsat gränssnitt: knappar, listor, reglage och rullister följer mörkt tema, och alla nio fönster har samma upplägg med leveransknappen till höger i foten. `--status` visar nu rätt version.
+| | Windows app | Web version |
+|---|---|---|
+| Runs as | Tray app, .NET 10 and Windows Forms | Static page with a small local Node server |
+| Screenshots of an area | Yes | No, but you can grab frames from a video |
+| Recording | Area, window or screen, with microphone and computer audio | What your browser can share |
+| Drawing while recording | Yes | No. You can mark moments and draw afterwards |
+| Transcription | Local, with whisper.cpp | No |
+| Review, cuts, black boxes | Yes | Yes, plus cropping and coloured frames |
+| Clipboard | Text, pictures and the finished video file | Text and PNG; the video is downloaded |
+| Editable projects | `.screenprompt` files | A JSON file with the edits, without media |
 
-Windows 1.0.2 rättar fynd från UX-granskningen 2026-10-20. Bildlistan i promptgranskningen visar "Bild 2 · bildruta med ritning" i stället för filnamn. Ett inaktuellt originaltranskript får en egen röd varningsrad, och källor och språk visas på svenska. Tiderna i videogranskningen har decimalkomma oavsett Windows-region. Tomma listor förklarar hur de fylls, och knappar för en vald rad är grå tills du väljer en rad. 1.0.2 innehåller också spärren mot autostart nedan.
+The user interface is in Swedish, and so are the documents in `docs/` and `.planning/`. This README gives the Swedish
+button names in bold where you need them.
 
-## Fristående webbversion
+## Contents
 
-Starta från projektroten med Node.js installerat:
+- [The Windows app](#the-windows-app)
+- [The web version](#the-web-version)
+- [Privacy](#privacy)
+- [Build and verify](#build-and-verify)
+- [Project layout](#project-layout)
+- [Status and limitations](#status-and-limitations)
+- [Licence](#licence)
+
+## The Windows app
+
+### Requirements
+
+- Windows x64 with the .NET 10 Desktop Runtime, the Visual C++ x64 Runtime and Media Foundation.
+- `ffmpeg` and `ffprobe` on PATH for video editing. The app does not ship or download them.
+
+There is no ready-made download. [Build it from source](#build-and-verify) and start `ScreenPrompt.exe`. The app stays in
+the tray when you close the main window. Double-click the icon to open it again, and choose **Avsluta** in its menu to
+quit.
+
+### Shortcuts
+
+| Shortcut | What it does |
+|---|---|
+| `Ctrl+Alt+Shift+S` | Takes a screenshot of an area. During a recording it grabs a frame from the video source |
+| `Ctrl+Alt+Shift+R` | Opens the recording dialog, or stops the recording |
+| `Ctrl+C` | Copies the finished picture in the image editor, or the rendered video file in the video review |
+
+PrintScreen is left to other tools. If another program already uses a shortcut, the buttons still work.
+
+### Record
+
+Choose an area, a window or a screen. An area has to fit on one screen. Microphone and computer audio are on from the
+start when the devices exist, each with its own switch and device list. You choose which audio to transcribe separately
+from the audio in the exported video.
+
+| Quality | Limit |
+|---|---|
+| **Snål** (default) | 720p at 20 frames per second |
+| **Normal** | 1080p at 30 frames per second |
+| **Originalstorlek** | Keeps larger dimensions |
+
+Drawing mode has pen, circle, box, arrow, text and cover. Turn it off to click in the programs underneath. A recording
+holds up to 48 drawing changes and stops after five minutes.
+
+### Transcribe and prepare the prompt
+
+When you stop, the prompt review opens and transcribes on your computer, if the model is installed. Choose automatic
+language, Swedish or English. The transcript follows your current cuts and keeps the language you spoke.
+
+- The original transcript is read-only. The prompt draft is a separate text that you edit, and it survives a new
+  transcription. ScreenPrompt adds a plain frame around your words. No language model rewrites them or adds goals of its own.
+- Tick the pictures you want to include and put them in order.
+- **Kopiera text**, **Kopiera bilder** and **Kopiera text + bilder** copy to the clipboard. The receiving app decides
+  which formats it pastes, so use the separate buttons if it takes one format at a time.
+- The app sends no messages to Claude or Codex. You paste.
+
+**The model.** The first time, the app downloads whisper.cpp 1.9.2 (8.2 MB) and the multilingual model
+`ggml-base-q5_1` (59.7 MB) when you click the button for it. Versions and SHA-256 hashes are pinned in
+`WhisperPins.cs`. After that, local transcription needs no network.
+
+**Live text** is an option that is off by default. It works through chunks of about 20 seconds, one at a time, and tells
+you when it skips old chunks to catch up. The transcription after you stop covers the whole timeline.
+
+**An external service** is a separate option for your own HTTPS endpoint with a compatible multipart transcription API.
+You approve the audio transfer for each job. The app encrypts the service key with Windows user encryption and keeps it
+out of the project file. It does not switch from local to external transcription on its own.
+
+### Edit and copy
+
+Scrub through the original video on the timeline, trim the ends, cut out a section in the middle, or cover part of the
+picture with a black box for a time interval. Times refer to the original video, also after a cut. Open any frame in the
+image editor to mark it up and copy it.
+
+**A saved project keeps the original material.** It can contain things you covered or cut from the export. The project
+file holds the original video, the separate audio files, the markings, the cuts and the chosen pictures. An exported MP4
+contains the rendered video and the chosen audio only.
+
+### Start with Windows
+
+You can turn on autostart in the main window or in the tray menu. The app blocks it for an unsigned copy inside OneDrive,
+because Microsoft Defender removed such a copy (`SuspiciousFileInRunKey`) on the machine where I tried it. The switch is
+greyed out with an explanation, `--enable-autostart` exits with code 3 without writing anything, and `--status` gives the
+reason in `autoStartBlockedReason`. You can still turn an existing autostart off.
+
+### Resources and working files
+
+In the tray the app runs no recording engine, video decoder or AI model. Version 1.0.0 measured 0 % CPU and 48.6 MiB of
+working set at rest, and 79.8 MiB at rest after three transcription jobs, one of them cancelled. The recording process ends when you stop.
+
+Working files live in `~/.screenprompt`. Set `SCREENPROMPT_DATA_ROOT` to use another folder, and keep the path short: a
+test run with long paths gave an error in the transcription engine. Sessions are cleaned up after seven days, or when the
+cache passes 5 GiB. Projects you have saved are not touched.
+
+## The web version
+
+Start it from the project folder with Node.js installed:
 
 ```powershell
-rtk proxy powershell -NoProfile -File scripts/Start-Web.ps1
+powershell -NoProfile -File scripts/Start-Web.ps1
 ```
 
-Öppna den lokala adress som visas. Windows-appen behöver inte köras. Webbgränssnittet har en stor granskare, ett kontaktark för valda bilder och ett separat promptfält. På mobil kommer prompten före de separata videoverktygen. System, ljust och mörkt tema finns i sidhuvudet.
-
-Välj inspelning eller import, granska en tidpunkt och välj **Ta bild**. Markera med penna, ellips, rektangel, pil, text eller svart övertäckning. **Kopiera prompt** använder ditt aktuella utkast. Promptpaketet innehåller bara utkastet och dina valda, utplattade PNG-bilder; videon redigeras och laddas ned separat.
-
-Webben transkriberar inte ljud och har inte Windows filurklipp, ritning under inspelning eller stöd för redigerbara `.screenprompt`-projekt. Inspelnings- och datorljudsstöd beror på webbläsaren och vald källa. Arbetsfiler hanteras lokalt, med begränsad diskcache eller RAM-reserv. Inga modeller eller externa tjänster laddas i webbappen.
-
-Se [webbguiden](docs/WEBBVERSION.md), [verifieringen av 1.0](docs/VERIFIERING-1.0.md) och [återstående handprov](.planning/phases/05-version-1-0-och-slutverifiering/05-HUMAN-UAT.md). Det lokala webbpaketet skapas med `scripts/Package-Web.ps1`; det innehåller inga personliga medier och kräver ingen publik driftsättning.
-
-## Använda
-
-Packa upp Windows-paketet och starta `ScreenPrompt.exe`. Appen fortsätter i bakgrunden när huvudfönstret stängs. Dubbelklicka på ikonen vid Windows-klockan för att öppna den igen. Avsluta i ikonens meny stänger appen med spara/kasta/avbryt-val för osparad videoredigering. Avsluta en tidigare version själv före bytet; en byggning ersätter inte installationen eller autostarten.
-
-**Autostart på måldatorn:** Microsoft Defender tog 2026-10-19 bort den installerade `ScreenPrompt.exe` och autostartvärdet (`SuspiciousFileInRunKey`). Samma natt tog Defender även bort ScreenPrompt.exe i tre testmappar som saknade autostart. Registrera inte autostart på nytt för en osignerad kopia under OneDrive. Installera först när IT har godkänt ett undantag eller med en signerad kopia utanför OneDrive. Läget står i `.planning/STATE.md`.
-
-Från 1.0.2 spärrar appen autostart för en osignerad kopia i OneDrive. Rutan i hemfönstret och valet i ikonmenyn är grå med en förklaring, och `--enable-autostart` avslutar med kod 3 utan att skriva något. `--status` visar skälet i `autoStartBlockedReason`. En befintlig autostart går fortfarande att slå av.
-
-- **Ctrl+Alt+Shift+S** tar en områdesskärmbild. Under inspelning tar det en bild från videokällan.
-- **Ctrl+Alt+Shift+R** öppnar inspelningsvalet eller stoppar inspelningen.
-- **Ctrl+C** kopierar den färdiga bilden i bildeditorn och den renderade videofilen i videogranskningen. Ingen manuell sparning krävs.
-- Lightshots PrintScreen ändras inte. Knappar finns också om kortkommandot är upptaget.
-
-Välj område, fönster eller skärm. Ett område måste rymmas på en skärm. Mikrofon och datorljud är på från början när enheterna finns och har separata reglage och enhetsval. Välj ljudunderlag för transkribering separat från videons exportljud.
-
-## Transkribera och förbereda en prompt
-
-Efter stopp öppnas promptgranskningen och kör lokal transkribering om modellen finns och efterstopp-valet är på. Du kan också öppna **Transkript och prompt…** från videogranskningen. Välj Automatiskt språk, Svenska eller English. Motorn behåller talets språk och använder aktuell trimning, borttagna avsnitt och dina transkriberingskällor.
-
-Originaltranskriptet är skrivskyddat. Promptförslaget samlar din utskrift med en enkel inramning som du kan redigera. Det är ingen separat generativ språkmodell och lägger inte till egna mål eller lösningsförslag. Ett ändrat promptutkast finns kvar om du transkriberar igen. Efter ljud- eller tidslinjeändringar visas att utskriften kan vara inaktuell; transkribera igen när du vill uppdatera den.
-
-Kryssa i de markerade bilder du vill bifoga och ordna dem med Flytta upp/ned. **Kopiera text**, **Kopiera bilder** och **Kopiera text + bilder** kräver ingen projektsparning. Det kombinerade urklippet innehåller aktuell prompttext och en lista med utplattade PNG-filer. Mottagarappen avgör vilka format den klistrar in; använd de separata knapparna om den bara tar emot ett format åt gången. Videon redigeras och kopieras separat. Appen skickar inga meddelanden till Claude eller Codex.
-
-Livetext är ett avstängt tillval i inspelningsvalet. Den bearbetar lokala bitar på cirka 20 sekunder, en i taget. Om bearbetningen hamnar efter hoppar förhandsvisningen över äldre bitar med en upplysning. Full transkribering efter stopp använder hela den valda tidslinjen. Den första modellen behöver laddas ned om den saknas: cirka 8,2 MB motor och 59,7 MB modell, med fast version och SHA-256-kontroll. Sedan kräver lokal transkribering inget nätverk.
-
-Extern transkribering är ett separat tillval för en egen HTTPS-tjänst med kompatibelt multipart-transkriptions-API. Ange endpoint, modell och API-nyckel via Inställningar för extern tjänst. Godkänn ljudöverföringen för varje jobb. Nyckeln skyddas med Windows användarkryptering och följer inte med projektet. Lokal transkribering byter inte automatiskt till en extern tjänst. Svenska och blandat språk behöver fortfarande kvalitetsprovas med ditt tal; se `docs/MANUELL-VERIFIERING-FAS-3.md`.
-
-Snål kvalitet, högst 720p/20 bilder per sekund, är standard. Normal ger högst 1080p/30; Originalstorlek behåller större bildmått. Ritläge erbjuder penna, inringning, ruta, pil, text och täckning. Slå av ritläget för att klicka i programmen igen. Högst 48 ritändringar sparas per inspelning. Ta bild sparar en bild från videokällan; granska och markera bilder efter stopp. Inspelningen stannar efter fem minuter.
-
-## Redigera och kopiera
-
-Sök i originalvideon med tidslinjen. Behåll från/till trimmar ändarna. Det markerade tidsintervallet används för att ta bort ett mittavsnitt eller täcka en del av bilden med en svart ruta. Rita rektangeln i förhandsvisningen eller ange dess pixlar. Tiderna gäller originalvideon, även efter klippning.
-
-Öppna valfri bildruta i bildeditorn för markering och kopiering. Manuella bildbokmärken från inspelningen finns i granskningen. Ljudval kan ändras när separata källor finns. Uppspelning förbereder den redigerade filen och öppnar den i din vanliga videospelare. Kopiera video och Spara video använder också den renderade versionen.
-
-**Ett sparat projekt behåller redigerbart originalmaterial.** Det kan innehålla innehåll som du täckt över eller klippt bort i videoexporten. Projektfilen innehåller originalvideo, separata ljudfiler, markeringar, klipp och valda bilder. Öppna projekt återställer dessa. En kopierad/exporterad MP4 innehåller renderad video och valt ljud, utan projektets originalbilagor.
-
-## Belastning och arbetsfiler
-
-Tray-läget håller ingen inspelningsmotor, videodekoder eller AI-modell igång. Inspelningsprocessen avslutas efter stopp. Ljud skrivs till disk. Förhandsvisningen håller en bildruta och avbryter gamla sökjobb. Export körs vid behov med två FFmpeg-arbetstrådar. Samordnade ritlager behandlas som en bildsekvens.
-
-Inspelning använder provad programvarukodning med liten kodningskö på den första måldatorn. Media Foundations hårdvarukodning gav bildfel på Radeon-konfigurationen och är därför avstängd som standard. Exportens separata FFmpeg-kodare använder grafikkort när det fungerar och visar eventuell CPU-reserv i status. Se `docs/VERIFIERING-FAS-2.md` för prov och mätgränser.
-
-Arbetsfiler finns i den godkända Codex OUTPUTS-mappen under `ScreenPrompt/artifacts/user-data`. Detta är användarens OneDrive-skrivbordsmapp; eventuell synkning styrs av OneDrive-inställningarna. `SCREENPROMPT_DATA_ROOT` kan ange en annan datamapp.
-
-Välj en kort sökväg om du anger en egen datamapp. Den lokala transkriptionsmotorns stöd för djupt nästlade sökvägar är inte verifierat. Rapporten för 1.0 redovisar ett motorfel vid långa provsökvägar och tidigare tidsgränser i provkörningen, följda av godkända omprov med samma produktfiler.
-
-Inget permanent projektbibliotek sparas automatiskt. Temporära sessioner städas vid appstart och när en ny session skapas, efter sju dagar eller när arbetscachen överstiger 5 GiB. Aktiva sessioner skyddas av lås och kan tillfälligt överskrida utrymmesgränsen. Sparade användarprojekt städas inte. En separat kopierad fil överlever stängd granskning och avslutad app; aktuellt filurklipp undantas från sjudagarsstädningen.
-
-## Bygga och verifiera
-
-Kräver Windows x64 och .NET 10 SDK vid byggning. Appen kräver .NET 10 Windows Desktop Runtime, VC++ x64 Runtime och Media Foundation. Videobearbetning kräver lokalt installerade `ffmpeg` och `ffprobe` på PATH. De finns på måldatorn men ingår inte i ZIP och laddas inte ned av appen. ScreenRecorderLib 7.0.1 är versionslåst och MIT-texten följer med inspelningsmotorn. Se `docs/BEROENDEN.md`.
+The script starts a hidden server on `http://127.0.0.1:42730` and opens the page. Use `-Port` for another port and
+`-NoOpen` to skip the browser. Stop the server with:
 
 ```powershell
-rtk proxy powershell -NoProfile -File scripts/Build.ps1 -OutputDirectory artifacts/candidate-1.0/win-x64
+powershell -NoProfile -File scripts/Stop-Web.ps1
 ```
 
-Bygg en separat kandidat och verifiera dess exakta DLL-filer innan den används:
+### From recording to prompt
+
+1. **Starta inspelning** opens your browser's share dialog. You can also import a video of up to 5 minutes, 128 MiB and
+   3840 × 2160.
+2. During the recording, press `M` or **Markera tidpunkt** to mark up to 24 moments. In Chrome and Edge,
+   **Kontrollfönster** opens a small window on top of other programs with a clock and the buttons for marking and stopping.
+3. Review the video: trim the ends, remove sections, crop, and add black boxes or coloured frames for a time interval. A
+   black box hides what is under it. A frame only draws an outline.
+4. **Ta bild** grabs the current frame, and **Ta bilder vid alla tidpunkter** grabs one at each marked moment. You can
+   keep 12 pictures. Mark them up with pen, ellipse, rectangle, arrow, text or a black cover.
+5. Write your explanation and shape the prompt draft.
+6. **Kopiera prompt** copies the draft. **Ladda ned promptpaket** gives you a ZIP with `prompt.txt` and the chosen
+   pictures, flattened to PNG. **Exportera redigerad video** renders the video in real time at up to 720p and 20 frames
+   per second.
+
+| Key | What it does in the review |
+|---|---|
+| `K` | Play and pause |
+| `,` and `.` | Step 0.1 s back or forward |
+| `M` | Mark the current time |
+| `Ctrl+Z` | Undo the last removal |
+
+**Spara redigeringar** saves your cuts, boxes, crop and marks as a JSON file without any video, pictures or text. Open
+the same video later and load the file to continue. The page has no project library, so download what you want to keep
+before you close the tab.
+
+The theme follows your system, and you can choose light or dark. The full guide is in
+[docs/WEBBVERSION.md](docs/WEBBVERSION.md) (Swedish).
+
+## Privacy
+
+- Recording, editing, transcription and export run on your own computer. The web version loads no models and no external
+  services, and its content security policy blocks connections to other sites.
+- The Windows app goes online in two cases: when you click to download the transcription model, and when you have set up an
+  external transcription service and approve a job.
+- Exports contain the flattened result. If an export fails, the app shows the error and does not fall back to the original
+  video.
+- `.screenprompt` projects contain the uncut original. Share the exported file instead.
+
+## Build and verify
+
+You need Windows x64 and the .NET 10 SDK (`global.json` pins 10.0.401 with roll-forward to the latest patch).
 
 ```powershell
-rtk proxy powershell -NoProfile -File scripts/Verify-Release.ps1 -ApplicationDirectory artifacts/candidate-1.0/win-x64 -ReportDirectory artifacts/verification/v1.0/native
-rtk proxy powershell -NoProfile -File scripts/Package.ps1 -ApplicationDirectory artifacts/candidate-1.0/win-x64
-rtk proxy powershell -NoProfile -File scripts/Package-Web.ps1
+powershell -NoProfile -File scripts/Build.ps1 -OutputDirectory artifacts/candidate/win-x64
 ```
 
-Byggskriptet kräver en ny kandidatmapp. Det kopierar en redan hämtad, hashkontrollerad motor om den finns, men installerar ingen modell i användarmappen. Modellknappen i appen förbereder lokal transkribering när du väljer det. Befintliga projekt i format 1 och 2 kan öppnas; produktversion 1.0 ändrar inte projektformatet.
+The script wants a new, empty output folder. Verify the exact DLL files you built:
 
-Verifieraren använder sex befintliga provsviter och binder resultaten till kandidatens DLL-filer. Du kan ange `-VideoSource`, `-SpeechSource`, `-RuntimeDirectory` och `-ModelPath` för egna syntetiska provfiler och redan hämtade beroenden. Standardfilerna ligger under `artifacts/verification/samples`, `artifacts/verification/phase3-research` och `artifacts/dependencies`; de ingår inte i Git. `-Preflight` kontrollerar indata utan att köra prov. Om urklippet inte kan bevaras redovisar kärnsviten berörda prov som ej körda. Resursprov får inte stoppa en körande användarsession.
+```powershell
+powershell -NoProfile -File scripts/Verify-Release.ps1 -ApplicationDirectory artifacts/candidate/win-x64 -ReportDirectory artifacts/verification/native
+```
 
-Paketering kräver en ren källcommit, rätt produktversion och ett bygge från samma commit. Skripten vägrar ersätta tidigare paket. Bygg om i en ny kandidatmapp efter källändringar. Historiska bevis finns kvar i `docs/VERIFIERING-FAS-2.md` och `docs/VERIFIERING-FAS-3.md`.
+The verifier runs six test suites. It needs synthetic sample files and the transcription engine, which are not in Git.
+Point to your own with `-VideoSource`, `-SpeechSource`, `-RuntimeDirectory` and `-ModelPath`, and use `-Preflight` to check
+them without running the tests. The tests use generated films and sounds and a covered test window. They do not record your
+desktop or microphone.
 
-Tester använder konstruerade filmer, ljudsignaler och ett eget täckt testfönster. Automatiska captureprov fångar endast detta HWND med ljud av. De spelar inte in användarskrivbord eller mikrofon. Faktiska ljudenheter, skärmlägen/DPI och mottagarinklistrning provas enligt `docs/MANUELL-VERIFIERING-FAS-2.md`.
+Run the web version's unit tests with Node.js:
 
-Krav och fortsatta faser finns i `.planning/`. Binärer, inspelningar, projekt och rapportunderlag ligger i ignorerade `artifacts/` och publiceras inte med källkoden.
+```powershell
+node --test "web/tests/*.test.mjs"
+```
+
+`web/tests/browser-proof.mjs`, started by `scripts/Verify-Web.ps1`, runs the page in Chromium through Playwright. Set
+`PLAYWRIGHT_MODULE` to the path of your Playwright module first.
+
+`scripts/Package.ps1` and `scripts/Package-Web.ps1` create ZIP files with a manifest of hashes. They require a clean
+commit and refuse to overwrite an earlier package. Binaries, recordings and reports go in `artifacts/`, which Git ignores.
+
+## Project layout
+
+```
+src/ScreenPrompt.Windows          tray app, editors, review windows
+src/ScreenPrompt.CaptureWorker    recording, in a process of its own
+src/ScreenPrompt.CaptureContract  messages between the app and the worker
+src/ScreenPrompt.Media            FFmpeg, projects, timeline, export
+src/ScreenPrompt.Transcription    whisper.cpp, external service, prompt text
+tests/                            verification programs for Windows
+web/                              the web version and its tests, no npm packages at runtime
+scripts/                          build, verify, package, measure
+docs/                             guides and test reports (Swedish)
+.planning/                        requirements, plans and decisions (Swedish)
+```
+
+Third-party parts are listed with versions, hashes and sources in [docs/BEROENDEN.md](docs/BEROENDEN.md):
+[ScreenRecorderLib](https://github.com/sskodje/ScreenRecorderLib) 7.0.1 for recording,
+[whisper.cpp](https://github.com/ggml-org/whisper.cpp) 1.9.2 for transcription, and your own FFmpeg.
+
+## Status and limitations
+
+I built ScreenPrompt for my own use. The version number follows the web version, 1.22.1. The Windows app's features date
+from 1.0.2.
+
+- The automated checks pass, but hands-on tests with different microphones, screens, scaling levels and receiving apps
+  are not finished. The open ones are listed in `.planning/phases/05-version-1-0-och-slutverifiering/05-HUMAN-UAT.md`.
+- The web version has been verified in Chromium 151. Which sources you can share, and whether computer audio comes along,
+  depends on your browser.
+- Transcription quality for Swedish and for mixed languages has not been measured. Noise can produce words you did not say,
+  so read the transcript.
+- Recording uses software encoding, because Media Foundation's hardware encoder gave picture errors on the Radeon machine
+  I tested. Export uses the graphics card when it works and tells you when it falls back to the CPU.
+- The Windows app is unsigned, so Windows and antivirus programs may warn you.
+
+## Licence
+
+I have not chosen an open-source licence, so ordinary copyright applies. You can read the code and fork it on GitHub under
+GitHub's terms. Ask me before you use it in something else. Third-party parts keep their own licences.

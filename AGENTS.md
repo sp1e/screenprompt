@@ -8,7 +8,7 @@ Personligt verktyg för skärmbilder och inspelningar till Claude Desktop och Co
 - Visa granskade och renderade markeringar i exporten. Kopiera aldrig dold originalinformation som reservformat.
 - Spara projekt endast på användarens begäran. Tillfälliga filer för urklipp måste överleva stängd granskningsvy.
 - Ändra aldrig andra programs autostart eller kortkommandon. Hantera registreringskonflikter synligt.
-- Lägg genererade binärer och verifikationsrapporter i `artifacts/` i detta projekt. Detta projekt ligger i användarens godkända Codex OUTPUTS-mapp.
-- Publicera källkod i det privata repot. Webbens tio produktfiler får publiceras till sp1e.se/screenprompt/ bakom Admin-inloggning (Simons ok 2026-10-29) med `scripts/Publish-Sp1e.ps1`. Exkludera inspelningar, skärmbilder, transkript, modellvikter och hemligheter.
+- Lägg genererade binärer och verifikationsrapporter i `artifacts/` i detta projekt.
+- Publicera källkod i `sp1e/screenprompt`. Webbens tio produktfiler får publiceras till sp1e.se/screenprompt/ bakom Admin-inloggning (Simons ok 2026-10-29) med `scripts/Publish-Sp1e.ps1`. Exkludera inspelningar, skärmbilder, transkript, modellvikter och hemligheter.
 - För användartext: använd stop-slop. Använd slopmonster också vid engelsk copywriting. Kod, kommandon och data omfattas inte av stilreglerna.
 - Nya HTML-leveranser ska ha synlig, tangentbordstillgänglig temaväxling, systemstandard och sparat explicit temaval. Verifiera båda teman.
