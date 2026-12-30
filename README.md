@@ -35,7 +35,7 @@ button names in bold where you need them.
 ### Requirements
 
 - Windows x64 with the .NET 10 Desktop Runtime, the Visual C++ x64 Runtime and Media Foundation.
-- `ffmpeg` and `ffprobe` on PATH for video editing. The app does not ship or download them.
+- `ffmpeg` and `ffprobe` 7 or later on PATH for recording and video editing. The app does not ship or download them.
 
 There is no ready-made download. [Build it from source](#build-and-verify) and start `ScreenPrompt.exe`. The app stays in
 the tray when you close the main window. Click the icon for a small panel with **Ny skärmbild**, **Spela in…** and **Öppna video…**.
@@ -188,6 +188,8 @@ The verifier runs six test suites. It needs synthetic sample files and the trans
 Point to your own with `-VideoSource`, `-SpeechSource`, `-RuntimeDirectory` and `-ModelPath`, and use `-Preflight` to check
 them without running the tests. The tests use generated films and sounds and a covered test window. They do not record your
 desktop or microphone.
+
+`scripts/Verify-Scripts.ps1` tests the build and packaging scripts themselves, with stand-ins for Git, .NET and the app.
 
 Run the web version's unit tests with Node.js:
 
