@@ -43,30 +43,39 @@ if ($Preflight) { @{preflightPassed=$true;version=$Version;sourceCommit=$sourceC
 New-Item -ItemType Directory -Path $destinationRoot -Force | Out-Null
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 Add-Type -AssemblyName System.IO.Compression
-$createdZip = [IO.Compression.ZipFile]::Open($archive, [IO.Compression.ZipArchiveMode]::Create)
+# The archive gets its release name last, after verification, so an interrupted run never leaves a finished-looking package.
+$stagedArchive = "$archive.partial-" + [Guid]::NewGuid().ToString('N')
+$completed = $false
 try {
-    foreach ($file in $files) {
-        [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($createdZip, (Join-Path $releaseRoot $file.name), $file.name, [IO.Compression.CompressionLevel]::Optimal)
+    $createdZip = [IO.Compression.ZipFile]::Open($stagedArchive, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($file in $files) {
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($createdZip, (Join-Path $releaseRoot $file.name), $file.name, [IO.Compression.CompressionLevel]::Optimal)
+        }
+    } finally { $createdZip.Dispose() }
+    $zip = [IO.Compression.ZipFile]::OpenRead($stagedArchive)
+    try {
+        if ($zip.Entries.Count -ne $files.Count) { throw 'Archive file count differs from release.' }
+        foreach ($entry in $zip.Entries) {
+            $expected = @($files | Where-Object name -CEQ $entry.FullName)
+            if ($expected.Count -ne 1 -or $expected[0].bytes -ne $entry.Length -or $entry.FullName.Contains('\')) { throw 'Unexpected archive entry.' }
+            $stream = $entry.Open()
+            $algorithm = [Security.Cryptography.SHA256]::Create()
+            try { $hash = [BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-','') }
+            finally { $stream.Dispose(); $algorithm.Dispose() }
+            if ($hash -ne $expected[0].sha256) { throw 'Archive bytes differ from verified release.' }
+        }
+    } finally { $zip.Dispose() }
+    $manifest = [ordered]@{
+        version=$Version; packagedAtUtc=[DateTime]::UtcNow.ToString('O'); sourceCommit=$sourceCommit; sourceDirty=$false
+        productVersion=(Get-Item -LiteralPath (Join-Path $releaseRoot 'ScreenPrompt.dll')).VersionInfo.ProductVersion
+        platform='Windows x64'; requiredRuntime='.NET 10 Windows Desktop Runtime'; selfContained=$false
+        archive=$archive; archiveSha256=(Get-ScreenPromptSha256 $stagedArchive); archiveEntriesVerified=$true; files=$files
     }
-} finally { $createdZip.Dispose() }
-$zip = [IO.Compression.ZipFile]::OpenRead($archive)
-try {
-    if ($zip.Entries.Count -ne $files.Count) { throw 'Archive file count differs from release.' }
-    foreach ($entry in $zip.Entries) {
-        $expected = @($files | Where-Object name -CEQ $entry.FullName)
-        if ($expected.Count -ne 1 -or $expected[0].bytes -ne $entry.Length -or $entry.FullName.Contains('\')) { throw 'Unexpected archive entry.' }
-        $stream = $entry.Open()
-        $algorithm = [Security.Cryptography.SHA256]::Create()
-        try { $hash = [BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-','') }
-        finally { $stream.Dispose(); $algorithm.Dispose() }
-        if ($hash -ne $expected[0].sha256) { throw 'Archive bytes differ from verified release.' }
-    }
-} finally { $zip.Dispose() }
-$manifest = [ordered]@{
-    version=$Version; packagedAtUtc=[DateTime]::UtcNow.ToString('O'); sourceCommit=$sourceCommit; sourceDirty=$false
-    productVersion=(Get-Item -LiteralPath (Join-Path $releaseRoot 'ScreenPrompt.dll')).VersionInfo.ProductVersion
-    platform='Windows x64'; requiredRuntime='.NET 10 Windows Desktop Runtime'; selfContained=$false
-    archive=$archive; archiveSha256=(Get-ScreenPromptSha256 $archive); archiveEntriesVerified=$true; files=$files
+    $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+    [IO.File]::Move($stagedArchive, $archive)
+    $completed = $true
+} finally {
+    if (-not $completed) { Remove-UnfinishedPackage @($stagedArchive, $manifestPath) }
 }
-$manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
 [pscustomobject]$manifest | Select-Object version,sourceCommit,archive,archiveSha256 | ConvertTo-Json

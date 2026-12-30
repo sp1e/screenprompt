@@ -18,6 +18,7 @@ if (-not (Test-Path -LiteralPath $executable)) { throw 'Run Build.ps1 first.' }
 if (Get-Process -Name ScreenPrompt -ErrorAction SilentlyContinue) { throw 'ScreenPrompt is already running. Close it before measurement.' }
 $mode = if ($ExerciseTranscription) { 'after-transcription-cycles' } elseif ($ExerciseWorkflow) { 'after-workflow-cycles' } elseif ($ExerciseEditor) { 'after-editor-cycles' } else { 'fresh-tray' }
 $argumentText = '--tray'
+$expectedCycles = if ($ExerciseEditor) { 12 } else { 3 }
 if ($ExerciseTranscription) {
     $workflowReport = Join-Path $verificationRoot 'transcription-cycles.json'
     if (Test-Path -LiteralPath $workflowReport) { Remove-Item -LiteralPath $workflowReport }
@@ -26,8 +27,9 @@ if ($ExerciseTranscription) {
     $argumentText += ' --exercise-transcription --speech-source "' + $speech + '" --exercise-report "' + $workflowReport + '"'
 }
 if ($ExerciseEditor) {
-    $cycleReport = Join-Path $verificationRoot 'editor-cycles.json'
-    $argumentText += ' --exercise-editor --exercise-report "' + $cycleReport + '"'
+    $workflowReport = Join-Path $verificationRoot 'editor-cycles.json'
+    if (Test-Path -LiteralPath $workflowReport) { Remove-Item -LiteralPath $workflowReport }
+    $argumentText += ' --exercise-editor --exercise-report "' + $workflowReport + '"'
 }
 if ($ExerciseWorkflow) {
     $workflowReport = Join-Path $verificationRoot 'workflow-cycles.json'
@@ -42,14 +44,14 @@ $logicalProcessors = [Environment]::ProcessorCount
 $lastCpu = [TimeSpan]::Zero
 $cpuByProcess = @{}
 try {
-    if ($ExerciseWorkflow -or $ExerciseTranscription) {
+    if ($ExerciseEditor -or $ExerciseWorkflow -or $ExerciseTranscription) {
         $workflowWait = [Diagnostics.Stopwatch]::StartNew()
         while (-not (Test-Path -LiteralPath $workflowReport)) {
             if ($ownedProcess.HasExited -or $workflowWait.Elapsed.TotalSeconds -gt 180) { throw 'Workflow did not finish normally.' }
             Start-Sleep -Milliseconds 500
         }
         $workflow = Get-Content -LiteralPath $workflowReport -Raw | ConvertFrom-Json
-        if ($workflow.failed -or $workflow.cycles.Count -ne 3) { throw 'Workflow cycle verification failed.' }
+        if ($workflow.failed -or $workflow.cycles.Count -ne $expectedCycles) { throw 'Workflow cycle verification failed.' }
     }
     # Sampling runs outside the application and introduces no product polling loop.
     Start-Sleep -Seconds $WarmupSeconds
