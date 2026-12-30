@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Drawing.Drawing2D;
 
 namespace ScreenPrompt;
 
@@ -10,6 +9,7 @@ public sealed class UiButton : Button, IThemed
     private bool? toggled;
     private string? hint;
     private UiIcon icon;
+    private Color? swatch;
     private System.Windows.Forms.Timer? spinner;
     private int angle;
 
@@ -28,6 +28,9 @@ public sealed class UiButton : Button, IThemed
     public UiIcon Icon { get => icon; set { icon = value; Resized(); } }
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool IconAfterText { get; set; }
+    /// <summary>A square in this color in place of the icon, for a button that chooses a color.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Color? Swatch { get => swatch; set { swatch = value; Resized(); } }
     /// <summary>Null is an ordinary button. True or false makes it a toggle whose owner sets the value on Click.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool? Toggled { get => toggled; set { if (toggled == value) return; toggled = value; Invalidate(); AccessibilityNotifyClients(AccessibleEvents.StateChange, -1); } }
@@ -58,8 +61,8 @@ public sealed class UiButton : Button, IThemed
         : compact ? (Heavy ? TextStep.Bold14 : TextStep.Strong14) : Heavy ? TextStep.Heading16 : TextStep.Strong16);
     private bool Heavy => Role is ButtonRole.Primary or ButtonRole.Strong or ButtonRole.Danger;
     private int Gap => Ui.Scale(this, compact ? 7 : 9);
-    private int IconSize => Icon == UiIcon.None && !busy ? 0 : Ui.Scale(this, busy || compact ? 18 : large ? 24 : 20);
-    private Size HintSize => Hint is null ? Size.Empty : Ui.Measure(Hint, Ui.FontFor(this, TextStep.Strong13)) + new Size(Ui.Scale(this, 14), Ui.Scale(this, 6));
+    private int IconSize => Icon == UiIcon.None && swatch is null && !busy ? 0 : Ui.Scale(this, busy || compact ? 18 : large ? 24 : 20);
+    private Size HintSize => Hint is null ? Size.Empty : KeyCap.Measure(this, Hint);
 
     public override Size GetPreferredSize(Size proposedSize)
     {
@@ -135,23 +138,14 @@ public sealed class UiButton : Button, IThemed
         if (IconSize > 0)
         {
             var place = new Rectangle(IconAfterText ? x + textWidth + iconRoom - IconSize : x, (Height - IconSize) / 2, IconSize, IconSize);
-            if (busy) PaintSpinner(g, place, ink); else UiIcons.Draw(g, Icon, place, ink);
+            if (busy) PaintSpinner(g, place, ink);
+            else if (swatch is { } color) Ui.DrawBox(g, place, Ui.Scale(this, 4), color, ink, Math.Max(1, Ui.Scale(this, 1)));
+            else UiIcons.Draw(g, Icon, place, ink);
         }
         Ui.DrawText(g, Text, text, new(IconAfterText ? x : x + iconRoom, 0, textWidth, Height), ink);
         if (Hint is null) return;
         var key = HintSize;
-        PaintKey(g, new(left ? Width - side - key.Width : x + iconRoom + textWidth + hintRoom - key.Width, (Height - key.Height) / 2, key.Width, key.Height), ink);
-    }
-
-    private void PaintKey(Graphics g, Rectangle box, Color ink)
-    {
-        var state = g.Save();
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        using (var pen = new Pen(ink, Math.Max(1, Ui.Scale(this, 1))))
-        using (var path = Ui.Rounded(new(box.X, box.Y, box.Width - 1, box.Height - 1), Ui.Scale(this, 4)))
-            g.DrawPath(pen, path);
-        g.Restore(state);
-        Ui.DrawText(g, Hint!, Ui.FontFor(this, TextStep.Strong13), box, ink, HorizontalAlignment.Center);
+        KeyCap.Draw(g, this, Hint, new(left ? Width - side - key.Width : x + iconRoom + textWidth + hintRoom - key.Width, (Height - key.Height) / 2, key.Width, key.Height), ink);
     }
 
     private void PaintSpinner(Graphics g, Rectangle box, Color ink) => Ui.DrawSpinner(g, box, ink, angle, Ui.Scale(this, 3));

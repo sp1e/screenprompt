@@ -61,16 +61,18 @@ public sealed class UiCheckBox : CheckBox, IThemed
         PaintMark(g, this, p, mark, Checked, Enabled);
     }
 
-    internal static void PaintMark(Graphics g, Control c, Palette p, Rectangle mark, bool on, bool enabled)
+    internal static void PaintMark(Graphics g, Control c, Palette p, Rectangle mark, bool on, bool enabled, bool onAccent = false)
     {
-        var fill = !enabled ? p.Sunken : on ? p.Accent : p.Surface;
-        var border = !enabled ? p.Border : !on ? p.ControlBorder : p.Dark ? p.Accent : p.AccentText;
+        // On a yellow row the box turns dark, so that it still stands out.
+        onAccent &= enabled;
+        var fill = !enabled ? p.Sunken : !on ? p.Surface : onAccent ? p.AccentText : p.Accent;
+        var border = !enabled ? p.Border : onAccent ? p.AccentText : !on ? p.ControlBorder : p.Dark ? p.Accent : p.AccentText;
         Ui.DrawBox(g, mark, Ui.Scale(c, 4), fill, border, Ui.Scale(c, 2));
         if (!on) return;
         // Heavier than the ordinary check icon, to read at this size.
         var state = g.Save();
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        using var pen = new Pen(enabled ? p.AccentText : p.Disabled, Ui.Scale(c, 3));
+        using var pen = new Pen(!enabled ? p.Disabled : onAccent ? p.Accent : p.AccentText, Ui.Scale(c, 3));
         float x = mark.Left, y = mark.Top, u = mark.Width / 22f;
         g.DrawLines(pen, new PointF[] { new(x + 5.5f * u, y + 11.2f * u), new(x + 9.4f * u, y + 15 * u), new(x + 16.6f * u, y + 7 * u) });
         g.Restore(state);

@@ -54,9 +54,9 @@ public sealed class WayBand : UiItemControl
         get => trailing;
         set
         {
-            if (trailing is not null) Controls.Remove(trailing);
+            if (trailing is not null) { trailing.SizeChanged -= TrailingResized; Controls.Remove(trailing); }
             trailing = value;
-            if (value is not null) { UseBandColors(value); Controls.Add(value); value.SizeChanged += (_, _) => PerformLayout(); }
+            if (value is not null) { UseBandColors(value); Controls.Add(value); value.SizeChanged += TrailingResized; }
             PerformLayout(); Invalidate();
         }
     }
@@ -71,6 +71,7 @@ public sealed class WayBand : UiItemControl
     public void SetPassed(WayStop stop, bool? value) { passed[(int)stop] = value; Invalidate(); }
     public WayState StateOf(WayStop stop) => stop == current ? WayState.Here : passed[(int)stop] ?? stop < current ? WayState.Passed : WayState.Remaining;
 
+    private void TrailingResized(object? sender, EventArgs e) => PerformLayout();
     private static void UseBandColors(Control control)
     {
         Ui.Role(control, UiRole.Band);

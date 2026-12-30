@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using ScreenPrompt.Media;
 
 namespace ScreenPrompt;
 
@@ -25,7 +24,8 @@ public sealed class AnnotationCanvas(AnnotationDocument document) : Control
 
     private (float Scale, PointF Offset) Transform()
     {
-        var scale = Math.Min((ClientSize.Width - 32f) / document.Source.Width, (ClientSize.Height - 32f) / document.Source.Height);
+        var margin = Ui.Scale(this, 16) * 2f;
+        var scale = Math.Min((ClientSize.Width - margin) / document.Source.Width, (ClientSize.Height - margin) / document.Source.Height);
         scale = Math.Max(0.01f, scale);
         return (scale, new PointF((Width - document.Source.Width * scale) / 2, (Height - document.Source.Height * scale) / 2));
     }
@@ -101,62 +101,5 @@ public sealed class AnnotationCanvas(AnnotationDocument document) : Control
         base.OnMouseCaptureChanged(e);
         // Cancellation from outside must not leave a ghost preview behind.
         if (!Capture && pending.Count > 0) { pending.Clear(); Invalidate(); }
-    }
-}
-
-public sealed class TextDialog : Form
-{
-    private readonly LimitedTextBox input = new() { Multiline = true, ScrollBars = ScrollBars.Vertical, AccessibleName = "Text" };
-    private readonly Label fullNotice = Ui.Text("", UiRole.Danger, 560);
-    private TextDialog(string title, string description, string accept, string initial, int maximumLength)
-    {
-        Text = title;
-        ClientSize = new(620, 360);
-        MinimumSize = new(440, 280);
-        StartPosition = FormStartPosition.CenterParent;
-        MinimizeBox = false;
-        input.MaxLength = maximumLength;
-        input.Text = initial;
-        input.Full += () => fullNotice.Text = $"Fältet är fullt. Det rymmer högst {maximumLength.ToString("#,0", System.Globalization.CultureInfo.GetCultureInfo("sv-SE"))} tecken, och resten av texten kom inte med.";
-        // A line break that does not fit is dropped whole, so a full field can hold one character less.
-        input.TextChanged += (_, _) => { if (input.TextLength < maximumLength - 1) fullNotice.Text = ""; };
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new(20, 18, 20, 14) };
-        layout.RowStyles.Add(new(SizeType.AutoSize));
-        layout.RowStyles.Add(new(SizeType.Percent, 100));
-        layout.RowStyles.Add(new(SizeType.AutoSize));
-        layout.RowStyles.Add(new(SizeType.AutoSize));
-        layout.Controls.Add(Ui.Text(description, UiRole.Muted, 560), 0, 0);
-        layout.Controls.Add(Ui.Framed(input), 0, 1);
-        var footer = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, Margin = new(0, 6, 0, 0) };
-        var ok = Ui.Button(accept, () => { }, ButtonRole.Primary);
-        ok.DialogResult = DialogResult.OK;
-        var cancel = Ui.Button("Avbryt", () => { });
-        cancel.DialogResult = DialogResult.Cancel;
-        ok.Margin = new(0, 0, 0, 0);
-        footer.Controls.AddRange([ok, cancel]);
-        layout.Controls.Add(fullNotice, 0, 2);
-        layout.Controls.Add(footer, 0, 3);
-        Controls.Add(layout);
-        AcceptButton = ok;
-        CancelButton = cancel;
-        Palette.Apply(this, AppSettings.Load().Theme);
-    }
-    public static string? Ask(IWin32Window? owner, string title, string description, string accept = "Använd text", string initial = "", int maximumLength = PromptWorkspace.MaximumTextCharacters)
-    {
-        using var dialog = new TextDialog(title, description, accept, initial, maximumLength);
-        return dialog.ShowDialog(owner) == DialogResult.OK ? dialog.input.Text : null;
-    }
-
-    // Windows cuts typed and pasted text at MaxLength without a word; EN_MAXTEXT is its only signal.
-    private sealed class LimitedTextBox : TextBox
-    {
-        private const int ReflectedCommand = 0x2111;
-        private const int MaximumTextReached = 0x0501;
-        public event Action? Full;
-        protected override void WndProc(ref Message m)
-        {
-            base.WndProc(ref m);
-            if (m.Msg == ReflectedCommand && ((m.WParam.ToInt64() >> 16) & 0xFFFF) == MaximumTextReached) Full?.Invoke();
-        }
     }
 }

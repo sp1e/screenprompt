@@ -4,13 +4,19 @@ namespace ScreenPrompt;
 
 /// <summary>Tabs switch between panels, Segments is one of few alternatives in a shared frame, Tools is a row of tools with one active.</summary>
 public enum StripStyle { Tabs, Segments, Tools }
-public sealed record StripItem(string Text, UiIcon Icon = UiIcon.None, int? Count = null, bool Enabled = true);
+public sealed record StripItem(string Text, UiIcon Icon = UiIcon.None, int? Count = null, bool Enabled = true)
+{
+    /// <summary>Shortcut, drawn as a key symbol after the text.</summary>
+    public string? Hint { get; init; }
+}
 
-/// <summary>One choice out of several, in one row. Arrow keys change the choice, as in Windows' own tabs.</summary>
+/// <summary>One choice out of several, in one row. Arrow keys change the choice, as in Windows' own tabs.
+/// A row of tools without room drops its key symbols first and then its names, which are shown as tooltips instead.</summary>
 public sealed class UiStrip : UiItemControl
 {
     private readonly List<StripItem> items = [];
     private int selected;
+    private ToolTip? tip;
 
     public event EventHandler? SelectedIndexChanged;
 
@@ -47,7 +53,7 @@ public sealed class UiStrip : UiItemControl
     }
 
     internal override int ItemCount => items.Count;
-    internal override string ItemName(int index) => items[index].Count is { } count ? $"{items[index].Text}, {count}" : items[index].Text;
+    internal override string ItemName(int index) => items[index] is var item && item.Count is { } count ? $"{item.Text}, {count}" : item.Hint is { } hint ? $"{item.Text}, tangent {hint}" : item.Text;
     internal override AccessibleRole ItemRole => Style == StripStyle.Tabs ? AccessibleRole.PageTab : AccessibleRole.RadioButton;
     protected override AccessibleRole ContainerRole => Style == StripStyle.Tabs ? AccessibleRole.PageTabList : AccessibleRole.Grouping;
     internal override AccessibleStates ItemState(int index) => AccessibleStates.Focusable | AccessibleStates.Selectable
@@ -59,9 +65,21 @@ public sealed class UiStrip : UiItemControl
     private int ItemPadding => Ui.Scale(this, Style == StripStyle.Tools ? 14 : 16);
     private int BadgeWidth(StripItem item) => item.Count is { } count ? Math.Max(Ui.Scale(this, 20), Ui.Measure(count.ToString(), Ui.FontFor(this, TextStep.Strong13)).Width + Ui.Scale(this, 12)) + Ui.Scale(this, 9) : 0;
     private int IconWidth(StripItem item) => item.Icon == UiIcon.None ? 0 : Ui.Scale(this, 20 + 9);
+    private int HintWidth(StripItem item) => item.Hint is { } hint ? KeyCap.Measure(this, hint).Width + Ui.Scale(this, 10) : 0;
     // Bold width for every item, so that nothing moves when the choice changes.
     private int TextWidth(StripItem item) => Ui.Measure(item.Text, Ui.FontFor(this, TextStep.Heading16)).Width + 1;
-    private int NaturalWidth(StripItem item) => ItemPadding * 2 + IconWidth(item) + TextWidth(item) + BadgeWidth(item);
+    private int NaturalWidth(StripItem item) => ItemPadding * 2 + IconWidth(item) + TextWidth(item) + BadgeWidth(item) + HintWidth(item);
+
+    private enum Room { Full, NoHints, IconsOnly }
+    private Room Fit => Style != StripStyle.Tools || items.Sum(NaturalWidth) <= Width ? Room.Full
+        : items.Sum(item => NaturalWidth(item) - HintWidth(item)) <= Width || items.Any(item => item.Icon == UiIcon.None) ? Room.NoHints : Room.IconsOnly;
+    private int ItemWidth(StripItem item, Room fit) => fit switch { Room.Full => NaturalWidth(item), Room.NoHints => NaturalWidth(item) - HintWidth(item), _ => ItemPadding * 2 + Ui.Scale(this, 20) };
+    /// <summary>False when the tools show only their icons.</summary>
+    internal bool ShowsNames => Fit != Room.IconsOnly;
+    /// <summary>Width when every tool shows only its icon.</summary>
+    internal int NarrowWidth => items.Sum(item => ItemWidth(item, Room.IconsOnly));
+    /// <summary>Width of the items as they are drawn now.</summary>
+    internal int UsedWidth => items.Sum(item => ItemWidth(item, Fit));
 
     public override Size GetPreferredSize(Size proposedSize) => new(items.Sum(NaturalWidth), RowHeight);
 
@@ -72,9 +90,9 @@ public sealed class UiStrip : UiItemControl
             int left = Width * index / items.Count, right = Width * (index + 1) / items.Count;
             return new(left, 0, right - left, Height);
         }
-        var x = 0;
-        for (var i = 0; i < index; i++) x += NaturalWidth(items[i]);
-        return new(x, 0, NaturalWidth(items[index]), Height);
+        var fit = Fit; var x = 0;
+        for (var i = 0; i < index; i++) x += ItemWidth(items[i], fit);
+        return new(x, 0, ItemWidth(items[index], fit), Height);
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -113,7 +131,14 @@ public sealed class UiStrip : UiItemControl
         var size = Ui.Scale(this, 20);
         if (item.Icon != UiIcon.None) UiIcons.Draw(g, item.Icon, new(x, box.Top + (box.Height - size) / 2f, size, size), ink);
         x += IconWidth(item);
+        var fit = Fit;
+        if (fit == Room.IconsOnly) return;
         Ui.DrawText(g, item.Text, font, new(x, box.Top, Math.Max(1, Math.Min(TextWidth(item), box.Right - x)), box.Height), ink);
+        if (item.Hint is { } hint && fit == Room.Full)
+        {
+            var key = KeyCap.Measure(this, hint);
+            KeyCap.Draw(g, this, hint, new(box.Right - ItemPadding - key.Width, box.Top + (box.Height - key.Height) / 2, key.Width, key.Height), ink);
+        }
         if (item.Count is null) return;
         x += TextWidth(item) + Ui.Scale(this, 9);
         var badge = new Rectangle(x, box.Top + (box.Height - Ui.Scale(this, 20)) / 2, BadgeWidth(item) - Ui.Scale(this, 9), Ui.Scale(this, 20));
@@ -121,6 +146,14 @@ public sealed class UiStrip : UiItemControl
         Ui.DrawText(g, item.Count.Value.ToString(), Ui.FontFor(this, TextStep.Strong13), badge, p.Foreground, HorizontalAlignment.Center);
     }
 
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        var before = HotItem; base.OnMouseMove(e);
+        if (HotItem == before) return;
+        if (HotItem < 0 || ShowsNames) { tip?.SetToolTip(this, null); return; }
+        (tip ??= new PromptToolTip()).SetToolTip(this, items[HotItem].Hint is { } hint ? $"{items[HotItem].Text} ({hint})" : items[HotItem].Text);
+    }
+    protected override void Dispose(bool disposing) { if (disposing) tip?.Dispose(); base.Dispose(disposing); }
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
