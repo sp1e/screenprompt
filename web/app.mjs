@@ -199,8 +199,8 @@ async function acceptSource(result, label, signal, marks = [], filename = null) 
     Object.assign(canvas, fitSize(source.width, source.height)); $('video-frame').style.setProperty('--ar', String(canvas.width / canvas.height)); $('seek').max = source.duration; $('seek').value = '0';
     $('source-info').replaceChildren(make('b', '', label), ` ${seconds(source.duration)} · ${source.width} × ${source.height} · ${(source.size / 1024 ** 2).toFixed(1).replace('.', ',')} MiB · ${source.type}`);
     $('export-info').textContent = 'Exportera igen efter ändringar. Exporten sker i realtid.'; $('recording-clock').textContent = '00:00'; hasWork = true; chosen = null; markers = markerTimes(marks, source.duration); renderEditLists(); renderMarkers();
-    // A finished recording always leads on; a file that was read while the user writes the prompt does not pull them away.
-    if (recorded || step === 'record') { showTab('image'); showStep('review'); }
+    // A finished recording leads on, but neither it nor a file that was read pulls the user away while they write the prompt.
+    if (step === 'record' || recorded && !document.activeElement?.matches('textarea')) { showTab('image'); showStep('review'); }
     draw(); status(markers.length ? `Videon är klar att granska. Öppna en av ${markers.length} markerade tidpunkter för att ta bilden därifrån.` : 'Videon är klar att granska. Välj en källtid, redigera eller ta en bild.');
   } catch (error) {
     // The old video loads again from its start, so the playhead goes back to where the review shows it.
@@ -354,6 +354,19 @@ function editButtons() {
   $('add-cut-label').textContent = cut < 0 ? 'Ta bort mittavsnitt' : `Spara klipp ${cut + 1}`; $('cut-form-title').textContent = cut < 0 ? 'Ta bort en bit' : `Ändra klipp ${cut + 1}`; $('cut-form').classList.toggle('andras', cut >= 0);
   $('add-cover-label').textContent = cover < 0 ? (frame ? 'Lägg till ram' : 'Lägg till svart ruta') : `Spara ${frame ? 'ram' : 'svart ruta'} ${cover + 1}`; $('cover-form').classList.toggle('andras', cover >= 0);
 }
+// Dragged handles and corners show on the picture before they are saved, so a picture or an export must not leave without them.
+function requireSavedEdits() {
+  const differs = (from, to, keys) => keys.some(key => Math.abs(from[key] - to[key]) > 1e-6);
+  if (editing) {
+    const { field, index } = editing, saved = edits[field][index], cut = field === 'cuts', prefix = cut ? 'cut' : 'cover';
+    const now = { start: readNum(`${prefix}-start`), end: readNum(`${prefix}-end`), ...(cut ? {} : { ...fieldRect('cover'), kind: coverKind(), color: $('cover-color').value }) };
+    const styled = !cut && (now.kind !== saved.kind || now.kind === 'frame' && now.color !== saved.color);
+    if (!styled && !differs(now, saved, cut ? ['start', 'end'] : ['start', 'end', ...RECT_KEYS])) return;
+    showTab(prefix); $(`add-${prefix}`).focus(); const name = cut ? `klipp ${index + 1}` : `${saved.kind === 'frame' ? 'ram' : 'svart ruta'} ${index + 1}`;
+    throw new Error(`Ändringen av ${name} är inte sparad. Välj ${$(`add-${prefix}-label`).textContent} eller avbryt ändringen först.`);
+  }
+  if (differs(fieldRect('crop'), edits.crop, RECT_KEYS)) { showTab('crop'); $('apply-crop').focus(); throw new Error('Beskärningen är inte använd. Välj Använd beskärning eller Visa hela bilden först.'); }
+}
 function startEditing(field, index, name) {
   const item = edits[field][index], prefix = field === 'cuts' ? 'cut' : 'cover'; editing = { field, index };
   if (field === 'covers') { setCoverKind(item.kind); if (item.kind === 'frame') $('cover-color').value = item.color; fillRect('cover', item); }
@@ -375,7 +388,7 @@ function renderEditLists() {
   editButtons(); renderUndo(); renderExport(); renderTimeline(); updateFrameBox();
 }
 function keptSeconds(ranges) { return ranges.reduce((sum, range) => sum + range.end - range.start, 0); }
-$('apply-crop').addEventListener('click', guard(() => { changedEdits({ ...edits, crop: cropRect(fieldRect('crop')) }); $('crop-drag').checked = false; }));
+$('apply-crop').addEventListener('click', guard(() => { changedEdits({ ...edits, crop: cropRect(fieldRect('crop')) }); fillCrop(edits.crop); $('crop-drag').checked = false; }));
 $('clear-crop').addEventListener('click', guard(() => { fillCrop(FULL_FRAME); changedEdits({ ...edits, crop: { ...FULL_FRAME } }); }));
 // The review canvas keeps the whole frame so the crop can be adjusted; the area outside it is dimmed.
 function drawCropFrame() {
@@ -418,10 +431,10 @@ for (const type of ['pointerup', 'pointercancel']) $('frame-box').addEventListen
 // ---- Downloads and export
 function download(blob, filename) { let entry = [...downloadUrls.values()].find(item => item.filename === filename && item.blob === blob); if (!entry) { if (downloadUrls.size >= 16 || [...downloadUrls.values()].reduce((sum, item) => sum + item.blob.size, 0) + blob.size > LIMITS.fileBytes) throw new Error('Vänta tills de pågående nedladdningarna har frigjorts och försök igen.'); const url = URL.createObjectURL(blob); const timer = setTimeout(() => { URL.revokeObjectURL(url); downloadUrls.delete(url); }, 30000); entry = { url, timer, blob, filename }; downloadUrls.set(url, entry); } const link = document.createElement('a'); link.href = entry.url; link.download = filename; document.body.append(link); link.click(); link.remove(); }
 function showExport(progress, total) { $('export-progress').value = progress; $('export-time').textContent = `${number(progress * total)} av ${seconds(total)}`; }
-$('export-video').addEventListener('click', guard(() => transact('export', async current => {
+$('export-video').addEventListener('click', guard(() => { requireSavedEdits(); return transact('export', async current => {
   const snapshot = structuredClone({ ...edits, audio: $('export-audio').checked }), state = exportState(), total = keptSeconds(keepIntervals(source.duration, edits)); $('export-running').hidden = false; showExport(0, total); status('Exporterar redigerad video i realtid…');
   try { const result = await runExport({ source, snapshot, store, signal: current.controller.signal, onProgress: progress => showExport(progress, total), onHidden: hidden => status(hidden ? 'Exporten är pausad. Visa ScreenPrompt-fliken för att fortsätta.' : 'Exporterar redigerad video i realtid…') }); let url; try { const blob = await result.blob(); await validateMediaBlob(blob, { signal: current.controller.signal, seconds: Infinity }); checkAbort(current.controller.signal); url = URL.createObjectURL(blob); } catch (error) { await result.dispose(); throw error; } const previous = output; output = { result, url, state, filename: `ScreenPrompt-redigerad-${++exportIndex}.${extensionFor(result.type)}`, info: `Redigerad video klar · ${(result.size / 1024 ** 2).toFixed(1).replace('.', ',')} MiB · ${result.type}. Senare ändringar kräver ny export.` }; if (previous) await releaseOwned(previous); status('Den redigerade videon är klar. Ladda ned den separat.'); } finally { $('export-running').hidden = true; }
-})));
+}); }));
 $('export-audio').addEventListener('change', renderExport);
 $('download-video').addEventListener('click', guard(async () => { if (!output || output.state !== exportState()) return; download(await output.result.blob(), output.filename); status('Videons nedladdning har startats.'); }));
 // The original is the accepted source file itself: no trim, cover, crop or re-encoding.
@@ -436,7 +449,7 @@ function closeAnnotation(next = 'review') { if (!annotation) return; disposeAnno
 async function leaveAnnotation(next = 'review') {
   if (!annotation || savingAnnotation || question.open) return; const loss = discardQuestion(annotation.cursor);
   if (loss && !await ask({ title: 'Stänga utan att behålla markeringarna?', text: loss, stay: 'Fortsätt markera', go: 'Stäng utan att behålla', danger: true })) { status('Bilden är kvar. Välj Behåll bilden för att lägga den i ditt bildurval.'); return; }
-  closeAnnotation(next); if (loss) status('Bilden stängdes utan att behållas. Ditt bildurval är oförändrat.'); else if (next === 'review') status('Bilden stängdes. Välj en ny källtid eller öppna en tidpunkt.');
+  closeAnnotation(next); if (loss) status('Bilden stängdes utan att behållas. Ditt bildurval är oförändrat.'); else if (next === 'review') status('Bilden stängdes. Välj en ny källtid eller öppna en tidpunkt.'); else status('Bilden stängdes utan markeringar.');
 }
 $('close-annotation').addEventListener('click', guard(() => leaveAnnotation()));
 // The open question has its own Esc, which keeps the marks.
@@ -444,7 +457,7 @@ document.addEventListener('keydown', event => { if (event.key !== 'Escape' || !a
 // The seek waits for a jump in progress and gives the picture that belongs to the playhead, so its covers are the right ones.
 async function openFrame(opener = document.activeElement) {
   if (openingImage || annotation) return; if (model.images.length >= LIMITS.images) throw new Error('Du har redan tolv bilder. Ta bort en bild först.');
-  openingImage = true; controls(); pause(); draw(); const epoch = previewEpoch; let opened = false;
+  requireSavedEdits(); openingImage = true; controls(); pause(); draw(); const epoch = previewEpoch; let opened = false;
   // Leaving Granska while the picture is fetched means that the user no longer wants to mark it.
   const stopped = () => !source || previewEpoch !== epoch || job || step !== 'review' || question.open;
   try {
@@ -465,7 +478,7 @@ async function stillImage() {
 }
 async function captureMarkers() {
   if (openingImage || annotation) return; const free = LIMITS.images - model.images.length; if (free <= 0) throw new Error('Du har redan tolv bilder. Ta bort en bild först.');
-  openingImage = true; controls(); pause(); const epoch = previewEpoch, owner = source, total = markers.length; let added = 0;
+  requireSavedEdits(); openingImage = true; controls(); pause(); const epoch = previewEpoch, owner = source, total = markers.length; let added = 0;
   // Play does not change the epoch, so playback is checked before every seek as well as after it.
   const stopped = () => source !== owner || previewEpoch !== epoch || job || !video.paused;
   try { for (const time of markers.slice(0, free)) { if (stopped()) break; await seekReview(time, true); if (stopped()) break; draw(); const at = video.currentTime, image = await stillImage(); if (source !== owner || previewEpoch !== epoch) { URL.revokeObjectURL(image.thumbnailUrl); break; } model.addImage({ ...image, time: at, owner }); added++; } }

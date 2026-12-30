@@ -59,6 +59,19 @@ export async function wayChecks({check,context,Workspace,ROOT,OUT,baseURL,errors
     [.2,.2,.6,.5].forEach((wanted,i)=>near(values[i],wanted,.03,['x','y','width','height'][i]));
     await app.tab('image');assert.equal(await page.locator('#frame-box').isVisible(),false,'The box belongs to its tab');return {values};
   });
+  await check('a dragged change that is not saved stops the picture and the export until it is saved or dropped',async()=>{
+    const refused=async(id,pattern)=>{await app.id(id).click();await page.waitForFunction(()=>document.querySelector('#status-row').classList.contains('f'));assert.match(await app.id('status').textContent(),pattern);assert.equal(await page.evaluate(()=>document.documentElement.dataset.job),'idle');assert.equal(await app.id('annotation-view').isVisible(),false);};
+    await app.id('clear-crop').click();
+    for(const [id,value] of Object.entries({'cover-start':0,'cover-end':2,'cover-x':.1,'cover-y':.1,'cover-width':.2,'cover-height':.2}))await app.number(id,value);await app.id('add-cover').click();
+    await app.button('Ändra svart ruta 1').click();await page.locator('#review-canvas').scrollIntoViewIfNeeded();const picture=await page.locator('#review-canvas').boundingBox();
+    await drag(await middle('#frame-box [data-corner="se"]'),{x:picture.x+picture.width*.7,y:picture.y+picture.height*.7});
+    await refused('capture-frame',/^Ändringen av svart ruta 1 är inte sparad\. Välj Spara svart ruta 1/);await refused('export-video',/^Ändringen av svart ruta 1 är inte sparad/);
+    await app.id('add-cover').click();await app.id('capture-frame').click();await app.id('annotation-view').waitFor({state:'visible'});
+    const inside=await page.evaluate(()=>{const c=document.querySelector('#annotation-canvas');return [...c.getContext('2d').getImageData(Math.floor(c.width*.6),Math.floor(c.height*.6),1,1).data].slice(0,3);});assert.deepEqual(inside,[0,0,0],'The saved box covers the picture out to the dragged corner');
+    await page.keyboard.press('Escape');await app.id('annotation-view').waitFor({state:'hidden'});
+    await app.tab('crop');await app.number('crop-width',.5);await refused('export-video',/^Beskärningen är inte använd/);await app.id('apply-crop').click();
+    await app.id('capture-frame').click();await app.id('annotation-view').waitFor({state:'visible'});await page.keyboard.press('Escape');await app.id('annotation-view').waitFor({state:'hidden'});return {inside};
+  });
   await check('Overpass is served with the page and draws the text',async()=>{
     const fonts=await page.evaluate(async()=>{await document.fonts.ready;return {loaded:[...document.fonts].filter(font=>font.status==='loaded').map(font=>`${font.family.replaceAll('"','')} ${font.weight}`).sort(),body:getComputedStyle(document.body).fontFamily};});
     assert.match(fonts.body,/^"?Overpass/);assert.deepEqual(fonts.loaded,['Overpass 400','Overpass 600','Overpass 700']);
