@@ -9,15 +9,16 @@ internal sealed record WaveDetails(double Duration, bool IsSilent, string Sha256
 
 internal static class WaveInput
 {
-    internal const long MaximumBytes = 9_600_000 + 65_536;
+    private const long MaximumDataBytes = (long)(TranscriptionLimits.AcceptedSeconds * 32_000);
+    internal const long MaximumBytes = MaximumDataBytes + 65_536;
 
     internal static string Language(string language) => language is "auto" or "sv" or "en" ? language : throw new ArgumentException("Välj automatiskt språk, svenska eller engelska.", nameof(language));
 
     internal static void ValidateMetadata(TranscriptionAudio audio)
     {
         ArgumentNullException.ThrowIfNull(audio);
-        if (!double.IsFinite(audio.DurationSeconds) || audio.DurationSeconds <= 0 || audio.DurationSeconds > 300.001)
-            throw new InvalidDataException("Transkriberingen kräver ljud på högst fem minuter.");
+        if (!double.IsFinite(audio.DurationSeconds) || audio.DurationSeconds <= 0) throw new InvalidDataException("Ljudets längd är ogiltig.");
+        if (audio.DurationSeconds > TranscriptionLimits.AcceptedSeconds) throw new InvalidDataException(TranscriptionLimits.TooLong);
         if (audio.SourceNames.Count is < 1 or > 2 || audio.SourceNames.Any(s => s is not ("microphone" or "system" or "mixed")) ||
             audio.SourceNames.Distinct(StringComparer.Ordinal).Count() != audio.SourceNames.Count || audio.SourceNames.Contains("mixed") && audio.SourceNames.Count != 1 ||
             audio.SourceFingerprint is not { Length: 64 } || !audio.SourceFingerprint.All(char.IsAsciiHexDigit))
@@ -56,7 +57,7 @@ internal static class WaveInput
             }
             else if (name == "data")
             {
-                if (dataOffset >= 0 || size == 0 || size > 9_600_000 || size % 2 != 0) throw new InvalidDataException("Ogiltig WAV-ljuddata.");
+                if (dataOffset >= 0 || size == 0 || size > MaximumDataBytes || size % 2 != 0) throw new InvalidDataException("Ogiltig WAV-ljuddata.");
                 dataOffset = stream.Position;
                 dataBytes = size;
             }
