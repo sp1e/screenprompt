@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using ScreenPrompt;
 using ScreenPrompt.Media;
+using ScreenPrompt.Transcription;
 
 internal static class Program
 {
@@ -51,6 +52,7 @@ internal static class Program
             {
                 calls++;
                 if (provider == "external") Require(externalConsent, "External call had no per-job consent.");
+                if (mode == "too-long") return await TranscriptionServices.TranscribeAsync(new() { SourcePath = snapshot.SourcePath, DurationSeconds = 400, Width = 320, Height = 180 }, directory, language, "external", true, progress, token);
                 if (mode == "failure") throw new IOException("Synthetic controlled failure.");
                 if (mode == "cancel")
                 {
@@ -130,6 +132,12 @@ internal static class Program
             Find<Button>(form, "transcribe").PerformClick();
             PumpUntil(() => !cancel.Enabled, TimeSpan.FromSeconds(5));
             Record("Failed transcription preserves original and draft", ReferenceEquals(preserved, project.Prompt.OriginalTranscript) && project.Prompt.Draft == preservedDraft);
+            Record("A failure without its own explanation shows the general text", Find<Label>(form, "jobStatus").Text.StartsWith("Transkriberingen misslyckades", StringComparison.Ordinal));
+            mode = "too-long";
+            Find<Button>(form, "transcribe").PerformClick();
+            PumpUntil(() => !cancel.Enabled, TimeSpan.FromSeconds(5));
+            Record("A video over the limit says so before any audio is prepared", Find<Label>(form, "jobStatus").Text.StartsWith(TranscriptionLimits.TooLong, StringComparison.Ordinal));
+            mode = "failure";
             providerChoice.SelectedIndex = 1;
             var callsBeforeConsent = calls;
             Find<Button>(form, "transcribe").PerformClick();

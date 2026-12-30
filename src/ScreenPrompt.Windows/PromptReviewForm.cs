@@ -304,7 +304,7 @@ public sealed class PromptReviewForm : Form
         try
         {
             if (!Path.IsPathFullyQualified(image.Path) || !File.Exists(image.Path) || new FileInfo(image.Path).Length > 32 * 1024 * 1024
-                || (File.GetAttributes(image.Path) & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException();
+                || LinkGuard.IsLink(image.Path, File.GetAttributes(image.Path))) throw new InvalidDataException();
             using var stream = new FileStream(image.Path, FileMode.Open, FileAccess.Read, FileShare.Read);
             using var loaded = Image.FromStream(stream, false, true);
             if ((long)loaded.Width * loaded.Height > 40_000_000) throw new InvalidDataException();
@@ -404,6 +404,7 @@ public sealed class PromptReviewForm : Form
     {
         try { await action(cancellation.Token); }
         catch (OperationCanceledException) { if (!closing && !disposed) SetStatus("Jobbet avbröts. Föregående transkript och prompt finns kvar."); }
+        catch (Exception e) when (HasOwnExplanation(e)) { if (!closing && !disposed) SetStatus($"{e.Message} Föregående transkript och prompt finns kvar."); }
         catch (Exception)
         { if (!closing && !disposed) SetStatus("Transkriberingen misslyckades. Föregående transkript och prompt finns kvar. Kontrollera källjud, modell och tjänsteinställningar."); }
         finally
@@ -414,6 +415,8 @@ public sealed class PromptReviewForm : Form
             if (!disposed && !closing) SetBusy(false);
         }
     }
+    // These errors carry a Swedish text that says what to do. Other messages can come from the system or a service.
+    private static bool HasOwnExplanation(Exception error) => error is TimeoutException or MediaProcessException || error.Message == TranscriptionLimits.TooLong;
     private void SetBusy(bool value)
     {
         foreach (var control in jobControls) control.Enabled = !value;

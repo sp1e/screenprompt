@@ -20,6 +20,7 @@ public static class TranscriptionServices
             throw new InvalidOperationException("Godkänn att de valda ljudkällorna skickas för det här jobbet först.");
         if (provider == "local" && !Runtime.IsInstalled)
             throw new InvalidOperationException("Installera den lokala modellen först. Inget ljud har skickats till någon tjänst.");
+        TranscriptionLimits.RequireLength(project);
         Directory.CreateDirectory(workDirectory);
         var wave = Path.Combine(workDirectory, $"transcription-{Guid.NewGuid():N}.wav");
         try

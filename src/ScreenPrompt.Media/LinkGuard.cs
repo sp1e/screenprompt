@@ -3,12 +3,12 @@ using System.Runtime.InteropServices;
 namespace ScreenPrompt.Media;
 
 /// <summary>Cloud folders such as OneDrive carry a reparse tag without pointing anywhere else. Only tags that redirect a name are links.</summary>
-internal static class LinkGuard
+public static class LinkGuard
 {
     // Set for symbolic links, junctions, volume mount points and WSL links.
     private const uint NameSurrogate = 0x20000000;
 
-    internal static bool IsLink(string path, FileAttributes attributes)
+    public static bool IsLink(string path, FileAttributes attributes)
     {
         if ((attributes & FileAttributes.ReparsePoint) == 0) return false;
         // An unreadable tag counts as a link, so the protection never fails open.
