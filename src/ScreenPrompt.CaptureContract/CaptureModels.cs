@@ -46,6 +46,8 @@ public sealed class CaptureResult
     public bool HardwareVerified { get; set; }
     public bool TranscribeMicrophone { get; set; }
     public bool TranscribeSystemAudio { get; set; }
+    /// <summary>Set when the video is complete but something else in the recording is not. Shown to the user as is.</summary>
+    public string? Warning { get; set; }
     public string AudioTimelineNote { get; set; } = "Separata WAV använder monoton callbacktid; native AAC-mix är ljudets och videons gemensamma tidslinje.";
 }
 
