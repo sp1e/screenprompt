@@ -12,8 +12,6 @@ internal static class Native
     internal static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
     [DllImport("user32.dll")]
     internal static extern uint GetClipboardSequenceNumber();
-    [DllImport("kernel32.dll")]
-    internal static extern uint GetOEMCP();
 }
 
 /// <summary>Keeps the app's own windows out of a capture. Hiding a modal window ends its ShowDialog and discards what the

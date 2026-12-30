@@ -1,4 +1,5 @@
 using ScreenPrompt.Capture;
+using ScreenPrompt.Media;
 
 namespace ScreenPrompt.CaptureWorker;
 
@@ -35,7 +36,7 @@ public static class CaptureValidation
             throw new ArgumentException("Arbetsmappen är ogiltig.");
         for (DirectoryInfo? item = new(full); item is not null; item = item.Parent)
         {
-            if (item.Exists && (item.Attributes & FileAttributes.ReparsePoint) != 0)
+            if (item.Exists && LinkGuard.IsLink(item.FullName, item.Attributes))
                 throw new ArgumentException("Arbetsmappen får inte innehålla en omdirigerad länk.");
         }
         return full;

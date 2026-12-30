@@ -30,6 +30,7 @@ public sealed class TrayContext : ApplicationContext
     private RecordingInkOverlay? ink;
     private readonly List<double> bookmarks = [];
     private List<string> selectedImages = [];
+    private readonly List<string> stopNotices = [];
     private bool startingRecording, stoppingRecording, exitAfterStop;
     private bool exiting, exitApproved;
     private CancellationTokenSource? startingLifetime;
@@ -249,7 +250,7 @@ public sealed class TrayContext : ApplicationContext
             var bounds = request.Target.Kind == "window" ? RecordingWindows.Bounds(request.Target.WindowHandle)
                 : new Rectangle(request.Target.X, request.Target.Y, request.Target.Width, request.Target.Height);
             if (bounds.Width < 8 || bounds.Height < 8) throw new IOException("Det valda inspelningsområdet är för litet.");
-            bookmarks.Clear(); selectedImages = [];
+            bookmarks.Clear(); selectedImages = []; stopNotices.Clear();
             await Task.Delay(180, startLifetime.Token);
             preparation.Show();
             recording = await CaptureClient.StartAsync(request, startLifetime.Token);
@@ -264,7 +265,10 @@ public sealed class TrayContext : ApplicationContext
             recording.Warning += text =>
             {
                 if (!dispatcher.IsDisposed) dispatcher.BeginInvoke(new Action(() =>
-                { if (recording == activeClient) recordingBar?.ShowNotice(text); }));
+                {
+                    if (recording != activeClient) return;
+                    if (stoppingRecording) stopNotices.Add(text); else recordingBar?.ShowNotice(text);
+                }));
             };
             ink = new RecordingInkOverlay(bounds, work.DirectoryPath, () => recording?.ElapsedSeconds ?? 0);
             ink.Show();
@@ -314,7 +318,7 @@ public sealed class TrayContext : ApplicationContext
         {
             if (bookmarks.Count >= 100) { recordingBar?.ShowNotice("100 bilder är markerade. Fler bildrutor kan hämtas efter stopp."); return; }
             bookmarks.Add(recording.ElapsedSeconds);
-            await recording.SnapshotAsync(Path.Combine(work.DirectoryPath, $"snapshot-{Guid.NewGuid():N}.png"));
+            await recording.SnapshotAsync($"snapshot-{Guid.NewGuid():N}.png");
         }
         catch (Exception e) when (ExpectedFailure.Is(e)) { ShowCaptureError(e); }
     }
@@ -343,12 +347,13 @@ public sealed class TrayContext : ApplicationContext
         WorkSession? reviewWork = null;
         VideoProject? project = null;
         CaptureResult? result = null;
+        string? discardNotice = null;
         try
         {
             await StopLiveTranscriptionAsync();
             if (discard)
             {
-                await client.CancelAsync();
+                discardNotice = await client.CancelAsync();
                 return;
             }
             result = await client.StopAsync();
@@ -368,34 +373,42 @@ public sealed class TrayContext : ApplicationContext
         catch (Exception e)
         {
             // Nothing awaits this method, so an unexpected failure must be shown here as well.
-            if (!ExpectedFailure.Is(e)) WriteErrorReport(e);
+            if (!ExpectedFailure.Is(e)) Program.WriteErrorReport(e);
             if (!disposed && result is not null && File.Exists(result.VideoPath)) await OfferRecordingAsync(result.VideoPath, e);
             else if (!disposed) ShowCaptureError(e);
         }
         finally
         {
-            await ReleaseCaptureAsync(); stoppingRecording = false;
+            var folder = work?.DirectoryPath;
+            var discarded = await ReleaseCaptureAsync(discard); stoppingRecording = false;
             if (project is not null && reviewWork is not null)
             {
                 var review = new VideoReviewForm(project, reviewWork); review.Show();
-                if (!exitAfterStop)
-                {
-                    review.OpenPrompt(transcribeAfterStop);
-                    if (stopReason is not null) MessageBox.Show(stopReason, "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                }
+                if (!exitAfterStop) review.OpenPrompt(transcribeAfterStop);
             }
             else { reviewWork?.Dispose(); home?.Show(); }
+            // The worker reports the same thing both as an event and in its result.
+            string?[] notices = result is null ? [] : exitAfterStop ? [result.Warning] : [stopReason, result.Warning, .. stopNotices];
+            if (!disposed && notices.OfType<string>().Distinct().ToArray() is { Length: > 0 } shown)
+                MessageBox.Show(string.Join("\n\n", shown), "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (!disposed && discard && !discarded)
+                MessageBox.Show($"{discardNotice ?? "Alla filer från den kastade inspelningen kunde inte tas bort."}\n\nFilerna finns här:\n{folder}\n\nMappen rensas automatiskt senare.",
+                    "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             if (exitAfterStop) ExitThread();
         }
     }
-    private async Task ReleaseCaptureAsync()
+    /// <summary>Returns false when a discarded recording left files on disk.</summary>
+    private async Task<bool> ReleaseCaptureAsync(bool discard = false)
     {
         await StopLiveTranscriptionAsync();
         recordingBar?.Finalizing(); recordingBar?.Close(); recordingBar?.Dispose(); recordingBar = null;
         ink?.Close(); ink?.Dispose(); ink = null;
         var client = recording; recording = null;
         if (client is not null) await client.DisposeAsync();
-        work?.Dispose(); work = null; request = null;
+        var folder = work; work = null; request = null;
+        // The worker has exited and released its files. A discarded recording has nothing on the clipboard that must survive.
+        if (discard && folder is not null) return await Task.Run(folder.TryDiscard);
+        folder?.Dispose(); return true;
     }
     private async Task StopLiveTranscriptionAsync()
     {
@@ -403,7 +416,7 @@ public sealed class TrayContext : ApplicationContext
         if (live is null) return;
         try { await live.DisposeAsync(); }
         // The preview is optional. Its failure must never keep a finished recording from the review.
-        catch (Exception e) { WriteErrorReport(e); }
+        catch (Exception e) { Program.WriteErrorReport(e); }
     }
     private static async Task RequireMediaToolsAsync(CancellationToken token)
     {
@@ -443,12 +456,6 @@ public sealed class TrayContext : ApplicationContext
     {
         using var excluded = recording is null ? null : RecordingWindows.ExcludeDialogs();
         MessageBox.Show(Explain(e), "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-    }
-    private static void WriteErrorReport(Exception error)
-    {
-        // Same file and limits as Program: no user text, filenames or tokens.
-        try { File.WriteAllText(Path.Combine(AppPaths.Root, "last-error.txt"), $"{DateTime.UtcNow:O}\n{error.GetType().FullName}\n{error.StackTrace}"); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* The report is best effort; the user still gets the message. */ }
     }
     private void OpenVideo() { if (!exiting && !disposed && !importing) { importing = true; TrackImport(OpenVideoAsync()); } }
     private void OpenProject() { if (!exiting && !disposed && !importing) { importing = true; TrackImport(OpenProjectAsync()); } }

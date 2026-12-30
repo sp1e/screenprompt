@@ -60,12 +60,30 @@ internal static class Program
         }
         catch (Exception error)
         {
-            // No user text, images, filenames or tokens in diagnostic output.
-            Directory.CreateDirectory(AppPaths.Root);
-            File.WriteAllText(Path.Combine(AppPaths.Root, "last-error.txt"), $"{DateTime.UtcNow:O}\n{error.GetType().FullName}\n{error.StackTrace}");
-            if (args.Length == 0) MessageBox.Show("ScreenPrompt kunde inte starta. En teknisk felrapport har sparats i appens datamapp.", "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            ReportStartupFailure(error, args);
             return 1;
         }
+    }
+
+    internal static void ReportStartupFailure(Exception error, string[] args)
+    {
+        var saved = WriteErrorReport(error);
+        // Autostart uses --tray. Without a message the app would only be missing from the tray. The verification switches must not wait for an answer.
+        if (args.Any(a => a != "--tray")) return;
+        MessageBox.Show("ScreenPrompt kunde inte starta. " + (saved ? "En teknisk felrapport har sparats i appens datamapp." : "Appens datamapp går inte att skriva till. Kontrollera att disken är ansluten."),
+            "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Error);
+    }
+
+    internal static bool WriteErrorReport(Exception error)
+    {
+        // No user text, images, filenames or tokens in diagnostic output.
+        try
+        {
+            Directory.CreateDirectory(AppPaths.Root);
+            File.WriteAllText(Path.Combine(AppPaths.Root, "last-error.txt"), $"{DateTime.UtcNow:O}\n{error.GetType().FullName}\n{error.StackTrace}");
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; /* The message still reaches the user. */ }
     }
 
     private static void SendCommand(string command)

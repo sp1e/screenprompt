@@ -115,10 +115,7 @@ internal static partial class Program
         RunUi("tray.starts-when-the-data-folder-is-behind-a-junction", async () =>
         {
             var target = Path.Combine(root, "junction-target"); Directory.CreateDirectory(Path.Combine(target, "work"));
-            var link = Path.Combine(root, "junction");
-            using (var command = Process.Start(new ProcessStartInfo("cmd.exe", ["/c", "mklink", "/J", link, target]) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!)
-                await command.WaitForExitAsync();
-            Require(Directory.Exists(link), "Junction fixture missing");
+            var link = Path.Combine(root, "junction"); await Junction(link, target);
             try
             {
                 using var data = DataRoot(link);
@@ -152,15 +149,87 @@ internal static partial class Program
             await Until(() => exited, "exit");
             Require(asked == 2 && editor.IsDisposed && home.IsDisposed && await dialog is null, "Windows survived the exit");
         });
+        RunUi("tray.exit-keeps-markings-the-user-wants-to-keep", async () =>
+        {
+            using var tray = new TrayContext(false, false, null);
+            var exited = false; tray.ThreadExit += (_, _) => exited = true;
+            var editor = new EditorForm(Document()); editor.Show();
+            typeof(EditorForm).GetMethod("MarkEdited", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(editor, null);
+            Require(editor.HasUnsavedChanges, "Editor fixture has nothing to lose");
+            var asked = ShowModal(() => { tray.ExitThread(); return true; }); // The question blocks its caller.
+            await Answer(await MessageShown("inte kopierad eller sparad"), DialogResult.No);
+            await asked; await Task.Delay(200);
+            Require(!exited && !editor.IsDisposed && editor.HasUnsavedChanges, "Exit discarded markings after the user declined");
+            asked = ShowModal(() => { tray.ExitThread(); return true; });
+            await Answer(await MessageShown("inte kopierad eller sparad"), DialogResult.Yes);
+            await asked; await Until(() => exited, "exit");
+            Require(editor.IsDisposed, "Editor survived the exit");
+        });
+        RunUi("startup.failure-is-shown-for-autostart", async () =>
+        {
+            var error = new InvalidOperationException("synthetic");
+            using (var data = DataRoot(Path.Combine(root, "startup-failure")))
+            {
+                foreach (var args in new string[][] { ["--tray"], [] })
+                {
+                    var shown = ShowModal(() => { ScreenPrompt.Program.ReportStartupFailure(error, args); return true; });
+                    await Answer(await MessageShown("En teknisk felrapport har sparats"), DialogResult.OK); await shown;
+                }
+                Require(File.ReadAllText(Path.Combine(AppPaths.Root, "last-error.txt")).Contains(nameof(InvalidOperationException)), "The failure was not logged");
+                ScreenPrompt.Program.ReportStartupFailure(error, ["--tray", "--exercise-once"]); // Must return without a message.
+            }
+            // The data folder itself can be the reason that the app does not start.
+            var file = Path.Combine(root, "not-a-folder"); File.WriteAllText(file, "");
+            using var blocked = Variable("SCREENPROMPT_DATA_ROOT", Path.Combine(file, "data"));
+            var unsaved = ShowModal(() => { ScreenPrompt.Program.ReportStartupFailure(error, ["--tray"]); return true; });
+            await Answer(await MessageShown("går inte att skriva till"), DialogResult.OK); await unsaved;
+        });
     }
 
     private static void VerifyRecordingFlows(string root, string video)
     {
-        RunRecording("recording.snapshot-works-with-swedish-letters-in-the-path", root, video, "", async (tray, bar) =>
+        foreach (var (letters, folder) in new[] { ("swedish", "Åsa Öberg"), ("cyrillic", "Анна Жукова") })
+            RunRecording($"recording.snapshot-works-with-{letters}-letters-in-the-path", root, video, "", async (tray, bar) =>
+            {
+                tray.CaptureRegion(); // Takes a still while a recording is running.
+                await Until(() => Texts(bar).Contains("Bild 1 tagen"), "snapshot notice; bar shows: " + Texts(bar));
+                tray.ToggleRecording();
+                await CloseReview();
+            }, folder);
+        // The recorder needs longer than the eight seconds after which a worker that should have exited is stopped.
+        RunRecording("recording.discard-removes-the-work-folder", root, video, "slow", async (tray, bar) =>
         {
-            tray.CaptureRegion(); // Takes a still while a recording is running.
-            await Until(() => Texts(bar).Contains("Bild 1 tagen"), "snapshot notice; bar shows: " + Texts(bar));
+            var session = await TakeStill(tray, bar);
+            await Discard(bar);
+            await Until(() => !bar.Visible, "closed recording bar");
+            Require(File.Exists(Path.Combine(AppPaths.Root, "cancelled")), "The recorder was stopped before it had finished");
+            await Task.Delay(300);
+            Require(!Directory.Exists(session), "A discarded recording is still on disk");
+            Require(FindDialog() == 0, "A complete discard needs no message");
+        });
+        RunRecording("recording.discard-reports-files-that-remain", root, video, "leftover", async (tray, bar) =>
+        {
+            var session = await TakeStill(tray, bar);
+            using (File.Open(Directory.GetFiles(session, "selected-*.png").Single(), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                await Discard(bar);
+                var message = await MessageShown("Syntetiskt besked om kvarlämnade filer.");
+                Require(DialogText(message).Contains(session), "The message lacks the folder");
+                await Answer(message, DialogResult.OK);
+            }
+            Require(Directory.GetFiles(session, "*.png").Length == 1, "One locked file kept the others");
+        });
+        RunRecording("recording.late-warning-is-shown-once", root, video, "slow warning", async (tray, bar) =>
+        {
             tray.ToggleRecording();
+            var inBar = false;
+            using var watch = new System.Windows.Forms.Timer { Interval = 20, Enabled = true }; watch.Tick += (_, _) => inBar |= Texts(bar).Contains("Syntetisk varning.");
+            await Shown<VideoReviewForm>();
+            var message = await MessageShown("Syntetisk varning.");
+            Equal(1, DialogText(message).Split("Syntetisk varning.").Length - 1, "Times in the message");
+            await Answer(message, DialogResult.OK);
+            await Task.Delay(300);
+            Require(FindDialog() == 0 && !inBar, "The warning was shown more than once");
             await CloseReview();
         });
         RunRecording("recording.failed-snapshot-is-explained", root, video, "no-snapshot", async (tray, bar) =>
@@ -286,15 +355,42 @@ internal static partial class Program
                 var result = await client.StopAsync();
                 Require(File.Exists(result.VideoPath), "Finished video missing");
             });
+        RunUi("client.cloud-folder-is-not-a-link", async () =>
+        {
+            var directory = Path.Combine(root, "cloud"); Directory.CreateDirectory(directory);
+            using var visible = CloudFolder.ShowTags(); using var registration = CloudFolder.Register(directory);
+            Require((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0, "Fixture folder has no cloud tag");
+            using var mode = Variable(FakeMode, "cloud"); using var source = Variable(FakeVideo, video);
+            await using var client = await CaptureClient.StartAsync(new CaptureRequest { OutputDirectory = directory, Target = FakeCatalog().Displays[0] });
+            var result = await client.StopAsync();
+            Require((File.GetAttributes(result.VideoPath) & FileAttributes.ReparsePoint) != 0, "Fixture video has no cloud tag");
+        });
+        RunUi("client.links-are-still-rejected", async () =>
+        {
+            var target = Path.Combine(root, "link-target"); Directory.CreateDirectory(target);
+            var directory = Path.Combine(root, "linked"); Directory.CreateDirectory(directory);
+            var folder = Path.Combine(root, "linked-folder"); var file = Path.Combine(directory, "recording.mp4");
+            await Junction(folder, target); await Junction(file, target);
+            try
+            {
+                Throws<ArgumentException>(() => CaptureValidation.ValidateOutputDirectory(Path.Combine(folder, "work")));
+                using var mode = Variable(FakeMode, "linked"); using var source = Variable(FakeVideo, video);
+                await using var client = await CaptureClient.StartAsync(new CaptureRequest { OutputDirectory = directory, Target = FakeCatalog().Displays[0] });
+                try { await client.StopAsync(); }
+                catch (IOException e) when (e.Message.Contains("ogiltig filreferens")) { return; }
+                throw new InvalidOperationException("A linked video was accepted");
+            }
+            finally { Directory.Delete(folder); Directory.Delete(file); }
+        });
     }
 
     // ---- Recording helpers -------------------------------------------------------------------------------------
 
-    private static void RunRecording(string name, string root, string video, string mode, Func<TrayContext, RecordingBarForm, Task> action) => RunUi(name, async () =>
+    private static void RunRecording(string name, string root, string video, string mode, Func<TrayContext, RecordingBarForm, Task> action, string folder = "Åsa Öberg") => RunUi(name, async () =>
     {
-        // Swedish letters in the data root, and a code page of its own like the console-less app: the recorder has another one.
+        // Letters outside a-z in the data root, and a code page of its own like the console-less app: the recorder has another one.
         var codePage = GetConsoleCP(); SetConsoleCP(1252); using var console = new Restore(() => SetConsoleCP(codePage));
-        using var data = DataRoot(Path.Combine(root, "Åsa Öberg", name));
+        using var data = DataRoot(Path.Combine(root, folder, name));
         using var worker = Variable(FakeMode, mode); using var source = Variable(FakeVideo, video);
         using var tray = new TrayContext(false, false, null);
         await action(tray, await StartRecording(tray, 2));
@@ -312,6 +408,27 @@ internal static partial class Program
         await Task.Delay(150);
         if (dismissNotice && FindDialog() is var dialog && dialog != 0 && DialogText(dialog).Contains("kortkommando")) await Answer(dialog, DialogResult.OK);
         return bar;
+    }
+
+    /// <summary>Returns the session folder with the recorder's still and the app's copy with the drawings.</summary>
+    private static async Task<string> TakeStill(TrayContext tray, RecordingBarForm bar)
+    {
+        tray.CaptureRegion();
+        await Until(() => Texts(bar).Contains("Bild 1 tagen"), "snapshot notice");
+        var session = Directory.GetDirectories(Path.Combine(AppPaths.Root, "work"), "session-*").Single();
+        Require(Directory.GetFiles(session, "snapshot-*.png").Length == 1 && Directory.GetFiles(session, "selected-*.png").Length == 1, "Still fixture missing");
+        return session;
+    }
+    private static async Task Discard(RecordingBarForm bar)
+    {
+        bar.BeginInvoke(() => Labelled<Button>(bar, "Kasta inspelning").PerformClick());
+        await Answer(await MessageShown("Kasta den här inspelningen?"), DialogResult.Yes);
+    }
+    private static async Task Junction(string link, string target)
+    {
+        using var command = Process.Start(new ProcessStartInfo("cmd.exe", ["/c", "mklink", "/J", link, target]) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+        await command.WaitForExitAsync();
+        Require(Directory.Exists(link), "Junction fixture missing");
     }
 
     private static async Task CloseReview()
@@ -350,14 +467,19 @@ internal static partial class Program
     {
         if (args[0] == "--catalog") { File.WriteAllText(args[1], JsonSerializer.Serialize(FakeCatalog(), CaptureJson.Options)); return 0; }
         var request = JsonSerializer.Deserialize<CaptureRequest>(File.ReadAllText(args[1]), CaptureJson.Options)!;
-        var mode = Environment.GetEnvironmentVariable(FakeMode);
+        var mode = Environment.GetEnvironmentVariable(FakeMode) ?? "";
+        if (mode == "cloud") CloudFolder.ShowTags();
+        CaptureValidation.Validate(request);
         static void Emit(string kind, string? message = null, string? path = null) => Console.WriteLine(JsonSerializer.Serialize(new WorkerEvent { Kind = kind, Message = message, Path = path }, CaptureJson.Options));
         void Complete()
         {
             var recording = Path.Combine(request.OutputDirectory, "recording.mp4");
-            File.Copy(Environment.GetEnvironmentVariable(FakeVideo)!, recording);
+            if (mode != "linked") File.Copy(Environment.GetEnvironmentVariable(FakeVideo)!, recording);
+            if (mode == "cloud") CloudFolder.ConvertFile(recording);
+            var warning = mode.Contains("warning") ? "Syntetisk varning." : null;
+            if (warning is not null) Emit("warning", warning);
             var result = Path.Combine(request.OutputDirectory, "capture-result.json");
-            File.WriteAllText(result, JsonSerializer.Serialize(new CaptureResult { VideoPath = recording }, CaptureJson.Options));
+            File.WriteAllText(result, JsonSerializer.Serialize(new CaptureResult { VideoPath = recording, Warning = warning }, CaptureJson.Options));
             Emit("completed", path: result);
         }
         Emit("ready");
@@ -369,8 +491,13 @@ internal static partial class Program
         }
         while (Console.In.ReadLine() is { } command)
         {
+            if (mode.Contains("slow") && command is ("stop" or "cancel")) Thread.Sleep(9000);
             if (command == "stop") { Complete(); return 0; }
-            if (command == "cancel") { Emit("cancelled"); return 0; }
+            if (command == "cancel")
+            {
+                File.WriteAllText(Path.Combine(AppPaths.Root, "cancelled"), "");
+                Emit("cancelled", mode == "leftover" ? "Syntetiskt besked om kvarlämnade filer." : null); return 0;
+            }
             if (!command.StartsWith("snapshot ", StringComparison.Ordinal)) continue;
             if (mode == "no-snapshot") { Emit("warning", "Bilden kunde inte tas just nu."); continue; }
             try

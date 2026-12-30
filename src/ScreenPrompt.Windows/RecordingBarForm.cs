@@ -79,7 +79,7 @@ public sealed class RecordingBarForm : Form
     }
     public void Finalizing()
     {
-        finalizing = true; timer.Stop(); draw.Checked = false; stop.Enabled = snapshot.Enabled = false;
+        finalizing = true; timer.Stop(); draw.Checked = false; stop.Enabled = snapshot.Enabled = notice.Visible = false;
         status.Text = "Färdigställer inspelningen…";
     }
     public void ShowNotice(string text) { notice.Text = text; notice.Visible = true; }

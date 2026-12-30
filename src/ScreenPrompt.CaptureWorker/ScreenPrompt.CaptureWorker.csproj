@@ -16,6 +16,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../ScreenPrompt.CaptureContract/ScreenPrompt.CaptureContract.csproj" />
+    <!-- The same link check as the app, without the rest of the media library. -->
+    <Compile Include="../ScreenPrompt.Media/LinkGuard.cs" Link="LinkGuard.cs" />
     <PackageReference Include="ScreenRecorderLib" Version="[7.0.1]" />
     <None Include="LICENSE.ScreenRecorderLib.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

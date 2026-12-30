@@ -1,7 +1,7 @@
 using System.Diagnostics;
-using System.Text;
 using System.Text.Json;
 using ScreenPrompt.Capture;
+using ScreenPrompt.Media;
 
 namespace ScreenPrompt;
 
@@ -16,6 +16,9 @@ public sealed class CaptureClient : IAsyncDisposable
     private readonly Task pump;
     private readonly Task errors;
     private readonly SemaphoreSlim commands = new(1);
+    // The worker has its own stop deadline of two minutes and reports it. This limit is only for a worker that no longer answers at all.
+    private static readonly TimeSpan EndLimit = TimeSpan.FromSeconds(150);
+    private string? cancelNotice;
     public double ElapsedSeconds => clock.Elapsed.TotalSeconds;
     public Task<CaptureResult> Completion => completed.Task;
     public event Action<string>? SnapshotSaved;
@@ -34,16 +37,7 @@ public sealed class CaptureClient : IAsyncDisposable
     {
         UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
         RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-        StandardInputEncoding = CommandEncoding(),
     };
-
-    // The worker reads commands with its new console's code page (850 on Swedish Windows). Without a console of its own,
-    // this process would write them with the ANSI code page, and a snapshot path with å, ä or ö would not match the work folder.
-    private static Encoding CommandEncoding()
-    {
-        var codePage = Native.GetOEMCP();
-        return codePage == 65001 ? new UTF8Encoding(false) : CodePagesEncodingProvider.Instance.GetEncoding((int)codePage) ?? Encoding.Default;
-    }
 
     public static async Task<CatalogResult> CatalogAsync(string directory, CancellationToken ct = default)
     {
@@ -81,7 +75,7 @@ public sealed class CaptureClient : IAsyncDisposable
     }
 
     private bool IsOwnedPath(string path) => Path.GetFullPath(path).StartsWith(directory, StringComparison.OrdinalIgnoreCase)
-        && !File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint);
+        && !LinkGuard.IsLink(path, File.GetAttributes(path));
 
     private async Task PumpAsync()
     {
@@ -111,6 +105,10 @@ public sealed class CaptureClient : IAsyncDisposable
                         if (!IsOwnedPath(result.VideoPath) || result.AudioTracks.Any(a => !IsOwnedPath(a.Path))) throw new IOException("Inspelningen har en ogiltig filreferens.");
                         completed.TrySetResult(result);
                         break;
+                    case "cancelled":
+                        clock.Stop(); cancelNotice = message.Message;
+                        completed.TrySetCanceled();
+                        break;
                     case "failed": throw new IOException(message.Message ?? "Inspelningen misslyckades.");
                 }
             }
@@ -131,15 +129,22 @@ public sealed class CaptureClient : IAsyncDisposable
         try { if (!process.HasExited) { await process.StandardInput.WriteLineAsync(command); await process.StandardInput.FlushAsync(); } }
         finally { commands.Release(); }
     }
-    public Task SnapshotAsync(string path) => CommandAsync("snapshot " + Path.GetFullPath(path));
+    // The worker adds its own folder. The two processes use different code pages, so a folder name with other letters than a-z would not arrive intact.
+    public Task SnapshotAsync(string fileName) => CommandAsync("snapshot " + fileName);
 
     public async Task<CaptureResult> StopAsync()
     {
         await EndAsync("stop");
-        // The worker has its own stop deadline and reports it. This limit is only for a worker that no longer answers at all.
-        return await completed.Task.WaitAsync(TimeSpan.FromSeconds(150));
+        return await completed.Task.WaitAsync(EndLimit);
     }
-    public Task CancelAsync() => EndAsync("cancel");
+    /// <summary>Waits until the worker has let go of its files. Returns its message when it could not remove them all.</summary>
+    public async Task<string?> CancelAsync()
+    {
+        await EndAsync("cancel");
+        try { await completed.Task.WaitAsync(EndLimit); }
+        catch (Exception e) when (ExpectedFailure.Is(e)) { /* The recording is discarded, so how it ended does not matter. */ }
+        return cancelNotice;
+    }
     private async Task EndAsync(string command)
     {
         if (completed.Task.IsCompleted) return;

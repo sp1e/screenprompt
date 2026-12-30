@@ -64,7 +64,7 @@ public sealed class RecordingInkOverlay : Form
         if (Tool == AnnotationTool.Text)
         {
             using var excluded = RecordingWindows.ExcludeDialogs();
-            var text = TextDialog.Ask(this, "Text i inspelningen", "Skriv texten som ska synas i inspelningen.", "Visa text");
+            var text = TextDialog.Ask(this, "Text i inspelningen", "Skriv texten som ska synas i inspelningen.", "Visa text", maximumLength: 24000);
             if (!string.IsNullOrWhiteSpace(text)) { document.Add(new(Tool, [e.Location], StrokeColor, StrokeWidth, text)); SaveState(); }
             return;
         }
