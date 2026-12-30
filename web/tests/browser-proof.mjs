@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { makeFixture } from './make-fixture.mjs';
 import { installSyntheticMedia } from './synthetic-media.mjs';
 import { audioTones,frame,probe,verifyEditedFile } from './probe-media.mjs';
+import { reviewChecks } from './review-proof.mjs';
 
 const ROOT=process.env.SCREENPROMPT_REPO || resolve(fileURLToPath(new URL('../../',import.meta.url)));
 const option=flag=>{const index=process.argv.indexOf(flag);return index>=0?process.argv[index+1]:undefined;};
@@ -672,6 +673,7 @@ try {
       }
       return cycles;
     });
+    await reviewChecks({check,context,Workspace,ROOT,OUT,baseURL,errors:report.errors});
     await check('real OPFS and Web Locks protect another tabs active file',async()=>{
       const name=await page.evaluate(async()=>{const {TemporaryStore}=await import('/lib/storage.mjs');const store=window.__cacheTest=await new TemporaryStore().init();if(store.mode!=='OPFS')throw Error('Actual OPFS unavailable in test browser');const sink=await store.createSink();await sink.append(new Blob(['active-owned-by-first-tab']));window.__cacheResult=await sink.close();const stale=await store.dir.getFileHandle('sp-v1-test-stale.media',{create:true});const writer=await stale.createWritable();await writer.write('stale');await writer.close();const foreign=await store.dir.getFileHandle('foreign-test.keep',{create:true});const other=await foreign.createWritable();await other.write('foreign');await other.close();return __cacheResult.name;});
       const second=await context.newPage();await second.goto(baseURL);await second.locator('#start-recording').waitFor();const result=await second.evaluate(async name=>{const {TemporaryStore}=await import('/lib/storage.mjs');const store=await new TemporaryStore().init();await store.cleanup({maxAge:-1,softBytes:0});const active=await(await store.dir.getFileHandle(name)).getFile();const foreign=await(await store.dir.getFileHandle('foreign-test.keep')).getFile();const activeText=await active.text(),foreignText=await foreign.text();let stale=false;try{await store.dir.getFileHandle('sp-v1-test-stale.media');stale=true;}catch{}await store.dir.removeEntry('foreign-test.keep');await store.dispose();return {active:activeText,foreign:foreignText,stale};},name);assert.deepEqual(result,{active:'active-owned-by-first-tab',foreign:'foreign',stale:false});await page.evaluate(async()=>{await __cacheResult.dispose();await __cacheTest.dispose();});await second.close();return result;

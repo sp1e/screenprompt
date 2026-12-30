@@ -1,5 +1,5 @@
 import { LIMITS, fitSize } from './domain.mjs';
-import { chooseMime, loadVideo, releaseVideo, stopTracks } from './media.mjs';
+import { chooseMime, releaseVideo, steadyInterval, stopTracks } from './media.mjs';
 export class CaptureSession {
   constructor(store) { this.store = store; this.cancelled = false; this.stopping = false; this.streams = []; this.state = 'idle'; this.markers = []; this.cancellation = new Promise(resolve => { this.resolveCancellation = resolve; }); }
   cancel() { this.cancelled = true; this.resolveCancellation(); this.stop(); this.streams.forEach(stopTracks); }
@@ -7,7 +7,7 @@ export class CaptureSession {
   mark() { if (this.state !== 'recording' || this.markers.length >= LIMITS.markers) return null; const time = (performance.now() - this.startedAt) / 1000; this.markers.push(time); return time; }
   stop() { this.stopping = true; if (this.recorder?.state !== 'inactive') { try { this.recorder?.stop(); } catch {} } }
   async start({ displayPromise, microphone = true, computerAudio = true, onState = () => {}, onTick = () => {} }) {
-    let sink, video, canvas, canvasStream, audioContext, timer, frameTimer, failure, result, displayTrack;
+    let sink, video, canvas, canvasStream, audioContext, stopTimer, failure, result, displayTrack;
     const displayEnded = () => { if (this.state === 'recording' || this.state === 'processing') this.stop(); else this.cancel(); };
     const check = () => { if (this.cancelled || this.stopping) throw new DOMException('Inspelningen avbröts.', 'AbortError'); };
     const startup = (promise, releaseLate) => Promise.race([
@@ -51,18 +51,19 @@ export class CaptureSession {
       sink = await startup(this.store.createSink({ type: mimeType, onError: error => { failure = error; this.stop(); } }), lateSink => lateSink.abort()); check();
       const recorder = this.recorder = new MediaRecorder(canvasStream, { mimeType, videoBitsPerSecond: 2_000_000, audioBitsPerSecond: 96_000 });
       const ended = new Promise((resolve, reject) => { recorder.addEventListener('stop', resolve, { once: true }); recorder.addEventListener('error', event => { failure = event.error ?? new Error('Inspelaren misslyckades.'); reject(failure); }, { once: true }); }); ended.catch(() => {});
-      recorder.addEventListener('dataavailable', event => { if (event.data.size && !this.cancelled) sink.append(event.data).catch(error => { failure = error; this.stop(); }); });
-      recorder.start(250); const started = this.startedAt = performance.now();
+      // Leave room for the recorder's final audio/video packets below the import
+      // ceiling. The recorder's own chunks check it too, whatever the page timers do.
+      const limit = seconds => { if (seconds >= LIMITS.seconds - 2) this.stop(); }, elapsed = () => (performance.now() - this.startedAt) / 1000;
+      recorder.addEventListener('dataavailable', event => { limit(elapsed()); if (event.data.size && !this.cancelled) sink.append(event.data).catch(error => { failure = error; this.stop(); }); });
+      recorder.start(250); this.startedAt = performance.now();
       state('recording', { microphone: mic?.getAudioTracks().length ?? 0, computerAudio: computerAudio ? display.getAudioTracks().length : 0, requestedMicrophone: microphone, requestedComputerAudio: computerAudio, width: size.width, height: size.height, type: recorder.mimeType });
-      const draw = () => { if (ctx && recorder.state === 'recording' && !this.cancelled) { ctx.drawImage(video, 0, 0, size.width, size.height); frameTimer = setTimeout(draw, 50); } }; draw();
-      // Leave room for the recorder's final audio/video packets below the
-      // import ceiling; stopping at exactly 300s can produce a >300s file.
-      timer = setInterval(() => { const seconds = (performance.now() - started) / 1000; onTick(Math.min(LIMITS.seconds, seconds)); if (seconds >= LIMITS.seconds - .5) this.stop(); }, 100);
-      await ended; clearInterval(timer); clearTimeout(frameTimer); if (this.cancelled) throw new DOMException('Inspelningen avbröts.', 'AbortError'); if (failure) throw failure;
+      // The tab is hidden during most recordings, so the picture and the limit need a timer that keeps its pace there.
+      stopTimer = steadyInterval(() => { if (recorder.state !== 'recording' || this.cancelled) return; ctx?.drawImage(video, 0, 0, size.width, size.height); const seconds = elapsed(); onTick(Math.min(LIMITS.seconds, seconds)); limit(seconds); }, ctx ? 50 : 100);
+      await ended; stopTimer(); if (this.cancelled) throw new DOMException('Inspelningen avbröts.', 'AbortError'); if (failure) throw failure;
       state('processing'); result = await sink.close(); if (!result.size) { await result.dispose(); throw new Error('Inspelningen blev tom. Prova en annan källa.'); }
       state('complete'); return result;
     } catch (error) { if (sink) await sink.abort(); throw error; }
-    finally { clearInterval(timer); clearTimeout(frameTimer); displayTrack?.removeEventListener('ended', displayEnded); this.streams.forEach(stopTracks); if (video) releaseVideo(video); if (canvas) canvas.width = canvas.height = 1; if (audioContext) await audioContext.close().catch(() => {}); this.recorder = null; this.state = 'idle'; }
+    finally { stopTimer?.(); displayTrack?.removeEventListener('ended', displayEnded); this.streams.forEach(stopTracks); if (video) releaseVideo(video); if (canvas) canvas.width = canvas.height = 1; if (audioContext) await audioContext.close().catch(() => {}); this.recorder = null; this.state = 'idle'; }
   }
 }
 export { validateMediaBlob } from './media.mjs';

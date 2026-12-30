@@ -42,15 +42,18 @@ export function isFullFrame(crop = FULL_FRAME) { return crop.x <= 0 && crop.y <=
 export function cropSize(source, crop = FULL_FRAME) { return fitSize(Math.max(2, Math.round(source.width * crop.width)), Math.max(2, Math.round(source.height * crop.height))); }
 // A cover ends before its end time, and no end time can pass the duration: the last frame is drawn just inside it.
 export function frameTime(time, duration) { return Math.max(0, Math.min(time, duration - 0.001)); }
-// Covers stay in source coordinates; a crop maps them into the cropped output.
-export function renderFrame(ctx, video, time, covers = [], crop = FULL_FRAME) {
-  const { width, height } = ctx.canvas;
+// During playback the picture on hand can be older or newer than the clock, so a cover hides every picture that belongs to it:
+// from its start on either scale, until both have left it. release is the timestamp of the picture that is due at the end time.
+export function coverShows(cover, time, shown = time) { return (time >= cover.start || shown >= cover.start) && (time < cover.end || shown < (cover.release ?? cover.start)); }
+// Covers stay in source coordinates; a crop maps them into the cropped output. video is the element or one of its VideoFrames.
+export function renderFrame(ctx, video, time, covers = [], crop = FULL_FRAME, shown = time) {
+  const { width, height } = ctx.canvas, sourceWidth = video.videoWidth ?? video.displayWidth, sourceHeight = video.videoHeight ?? video.displayHeight;
   if (isFullFrame(crop)) ctx.drawImage(video, 0, 0, width, height);
-  else ctx.drawImage(video, crop.x * video.videoWidth, crop.y * video.videoHeight, crop.width * video.videoWidth, crop.height * video.videoHeight, 0, 0, width, height);
+  else ctx.drawImage(video, crop.x * sourceWidth, crop.y * sourceHeight, crop.width * sourceWidth, crop.height * sourceHeight, 0, 0, width, height);
   ctx.save(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   const mapX = v => (v - crop.x) / crop.width * width, mapY = v => (v - crop.y) / crop.height * height, line = Math.max(3, Math.round(Math.min(width, height) / 120));
   const box = c => { const x = Math.floor(mapX(c.x)), y = Math.floor(mapY(c.y)); return [x, y, Math.ceil(mapX(c.x + c.width) - 1e-9) - x, Math.ceil(mapY(c.y + c.height) - 1e-9) - y]; };
-  const active = covers.filter(c => time >= c.start && time < c.end);
+  const active = covers.filter(c => coverShows(c, time, shown));
   ctx.lineWidth = line; ctx.setLineDash?.([]);
   for (const c of active) if (c.kind === 'frame') { const [x, y, w, h] = box(c); ctx.strokeStyle = c.color; ctx.strokeRect(x + line / 2, y + line / 2, Math.max(0, w - line), Math.max(0, h - line)); }
   ctx.fillStyle = '#000';
@@ -77,8 +80,10 @@ export function readEditsDocument(text, source) {
   const list = (value, max, name) => { if (value === undefined) return []; if (!Array.isArray(value) || value.length > max) throw new Error(`Filen får innehålla högst ${max} ${name}.`); return value; };
   // JSON values must already be numbers: Number() would accept "1", null, true and [1], and a deeply nested array overflows the stack.
   const number = value => typeof value === 'number' ? value : NaN, rect = r => ({ x: number(r?.x), y: number(r?.y), width: number(r?.width), height: number(r?.height) });
-  const cuts = list(doc.edits.cuts, 64, 'mittklipp').map(c => interval(number(c?.start), number(c?.end), source.duration)), trim = interval(doc.edits.start === undefined ? 0 : number(doc.edits.start), doc.edits.end === undefined ? source.duration : number(doc.edits.end), source.duration);
-  const covers = list(doc.edits.covers, 64, 'övertäckningar').map(c => ({ start: number(c?.start), end: number(c?.end), ...rect(c), kind: c?.kind, color: c?.color }));
+  // Another browser can read the same file as up to 0,1 s shorter: a saved time inside the saved length then means the end of this video.
+  const time = value => { const saved = number(value); return saved > source.duration && saved <= duration ? source.duration : saved; }, past = item => number(item?.start) < number(item?.end) && time(item?.start) === source.duration && time(item?.end) === source.duration;
+  const cuts = list(doc.edits.cuts, 64, 'mittklipp').filter(c => !past(c)).map(c => interval(time(c?.start), time(c?.end), source.duration)), trim = interval(doc.edits.start === undefined ? 0 : time(doc.edits.start), doc.edits.end === undefined ? source.duration : time(doc.edits.end), source.duration);
+  const covers = list(doc.edits.covers, 64, 'övertäckningar').filter(c => !past(c)).map(c => ({ start: time(c?.start), end: time(c?.end), ...rect(c), kind: c?.kind, color: c?.color }));
   const checked = validateEdits(source.duration, { ...trim, cuts, covers, crop: doc.edits.crop === undefined ? FULL_FRAME : rect(doc.edits.crop) });
   return { edits: { start: checked.start, end: checked.end, cuts: checked.cuts, covers: checked.covers, crop: checked.crop }, markers: markerTimes(list(doc.markers, LIMITS.markers, 'tidpunkter').map(time => finite(number(time), 'Tidpunkt')), source.duration) };
 }
@@ -88,7 +93,8 @@ export function boundedText(text) { text = String(text); if (text.length > LIMIT
 // What a new video would throw away: edits, marked times and a finished export. Images and text stay.
 // The end field shows the length rounded down to milliseconds, so an end saved from it unchanged is no edit.
 export function hasSourceWork(edits, duration, markers, exported) { return Boolean(exported) || markers.length > 0 || edits.cuts.length > 0 || edits.covers.length > 0 || !isFullFrame(edits.crop) || edits.start > 0 || edits.end < floorDecimals(duration); }
-export function replaceQuestion(unsavedRecording, pendingUndo) { return `${unsavedRecording ? 'Inspelningen är inte nedladdad och försvinner. ' : ''}Ersätt den öppna videon? Redigeringarna, de markerade tidpunkterna och den exporterade videon försvinner. Bilderna och texten finns kvar.${pendingUndo ? ' Den senaste borttagningen går inte längre att ångra.' : ''}`; }
+// The page cannot see whether a started download was saved or cancelled, so a downloaded recording is asked about too.
+export function replaceQuestion(unsavedRecording, pendingUndo, downloadStarted = false) { return `${unsavedRecording ? 'Inspelningen är inte nedladdad och försvinner. ' : downloadStarted ? 'Kontrollera att originalet är sparat på datorn. Inspelningen försvinner här. ' : ''}Ersätt den öppna videon? Redigeringarna, de markerade tidpunkterna och den exporterade videon försvinner. Bilderna och texten finns kvar.${pendingUndo ? ' Den senaste borttagningen går inte längre att ångra.' : ''}`; }
 export function imageFilename(position, time) { return `ScreenPrompt-bild-${String(position).padStart(2, '0')}-${finite(time, 'Bildtid').toFixed(2).replace('.', ',')}s.png`; }
 // Closing an image loses only what is visible; an image without visible marks closes without a question.
 export function discardQuestion(marks) { return marks > 0 ? `Stäng bilden utan att behålla den? ${marks} ${marks === 1 ? 'markering' : 'markeringar'} försvinner.` : null; }

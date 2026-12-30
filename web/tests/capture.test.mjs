@@ -115,3 +115,15 @@ for (const stage of ['constraints', 'play', 'resume', 'sink']) {
   }
 }
 test('markers only record while recording, use the recorder clock and stop at the limit', () => { const session = new CaptureSession({}); assert.equal(session.mark(), null); session.state = 'recording'; session.startedAt = performance.now() - 2500; const first = session.mark(); assert.ok(first >= 2.5 && first < 3.5, String(first)); for (let i = 1; i < 24; i++) assert.notEqual(session.mark(), null); assert.equal(session.markers.length, 24); assert.equal(session.mark(), null); assert.equal(session.markers.length, 24); session.state = 'processing'; assert.equal(session.mark(), null); });
+for (const path of ['timer', 'recorder']) test(`the ${path} stops a recording two seconds before the five-minute limit`, async () => {
+  const fixture = startupFixture('none'), { session } = fixture, interval = Object.getOwnPropertyDescriptor(globalThis, 'setInterval'), recorders = []; let fire;
+  class Recorder extends EventTarget { static isTypeSupported() { return true; } state = 'inactive'; mimeType = 'video/webm'; constructor() { super(); recorders.push(this); } start() { this.state = 'recording'; } stop() { this.state = 'inactive'; queueMicrotask(() => this.dispatchEvent(new Event('stop'))); } }
+  globalThis.MediaRecorder = Recorder; Object.assign(fixture.sink, { append: async () => {}, close: async () => ({ size: 1 }), abort: async () => {} });
+  Object.defineProperty(globalThis, 'setInterval', { configurable: true, writable: true, value: action => { fire = action; return 1; } });
+  try {
+    const run = session.start({ displayPromise: Promise.resolve(fixture.display), microphone: false }); while (session.state !== 'recording' || !fire) await tick();
+    const chunk = () => { if (path === 'timer') return fire(); const event = new Event('dataavailable'); event.data = new Blob(['x']); recorders[0].dispatchEvent(event); };
+    session.startedAt = performance.now() - 297500; chunk(); assert.equal(recorders[0].state, 'recording');
+    session.startedAt = performance.now() - 298100; chunk(); assert.equal(recorders[0].state, 'inactive'); await within(run, 'The recording did not finish.');
+  } finally { session.cancel(); Object.defineProperty(globalThis, 'setInterval', interval); fixture.restore(); }
+});
