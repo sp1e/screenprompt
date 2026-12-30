@@ -112,6 +112,20 @@ internal static partial class Program
             var message = await MessageShown("Projektet är skadat.");
             await Answer(message, DialogResult.OK);
         });
+        RunUi("messages.own-window-asks-and-returns-the-named-answer", async () =>
+        {
+            MessageChoice keep = new("Behåll", DialogResult.No), discard = new("Kasta", DialogResult.Yes, ButtonRole.Danger);
+            foreach (var expected in new[] { DialogResult.No, DialogResult.Yes })
+            {
+                var answer = DialogResult.None;
+                SynchronizationContext.Current!.Post(_ => answer = MessageForm.Ask(null, new MessageText("Kasta den syntetiska inspelningen?", "Filerna tas bort.") { ExcludeFromCapture = true }, keep, discard), null);
+                var message = await MessageShown("Kasta den syntetiska inspelningen?");
+                Require(DialogText(message).Contains("Filerna tas bort.") && DialogText(message).Contains("Behåll"), "The message lacks its text");
+                Require(IsExcluded(message), "The message is visible to the capture");
+                await Answer(message, expected); await Until(() => answer != DialogResult.None, "answer");
+                Equal(expected, answer, "Answer");
+            }
+        });
         RunUi("tray.starts-when-the-data-folder-is-behind-a-junction", async () =>
         {
             var target = Path.Combine(root, "junction-target"); Directory.CreateDirectory(Path.Combine(target, "work"));
@@ -603,8 +617,10 @@ internal static partial class Program
             if (name.ToString() != "#32770" || !IsWindowVisible(window)) return true;
             found = window; return false;
         }, 0);
-        return found;
+        return found != 0 ? found : OwnMessage()?.Handle ?? 0;
     }
+    /// <summary>The app's own message window, which the same checks can read and answer as a Windows box.</summary>
+    private static MessageForm? OwnMessage(nint window = 0) => Application.OpenForms.OfType<MessageForm>().LastOrDefault(form => form.Visible && (window == 0 || form.Handle == window));
     private static string DialogText(nint dialog)
     {
         var parts = new List<string>();
@@ -613,6 +629,13 @@ internal static partial class Program
     }
     private static async Task Answer(nint dialog, DialogResult answer)
     {
+        if (OwnMessage(dialog) is { } own)
+        {
+            var button = own.Buttons.Single(b => b.DialogResult == answer);
+            own.BeginInvoke(button.PerformClick);
+            await Until(() => own.IsDisposed || !own.Visible, "closed message");
+            return;
+        }
         // The only button of an OK box has the cancel command, so that Esc also closes it.
         PostMessage(dialog, 0x0111, (nint)(answer == DialogResult.OK ? DialogResult.Cancel : answer), 0);
         await Until(() => !IsWindowVisible(dialog), "closed dialog");

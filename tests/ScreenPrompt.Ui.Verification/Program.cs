@@ -14,6 +14,13 @@ internal static partial class Program
     private static int Main(string[] args)
     {
         var root = Path.GetFullPath(Argument(args, "--data-root") ?? "artifacts/verification/ui-close");
+        if (Argument(args, "--components") is { } components)
+        {
+            Environment.SetEnvironmentVariable("SCREENPROMPT_DATA_ROOT", Path.Combine(root, "components"));
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2); Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
+            ComponentProof.Write(Path.GetFullPath(components));
+            return 0;
+        }
         var source = Path.GetFullPath(Argument(args, "--source") ?? "artifacts/verification/samples/video-probe.mp4");
         var report = Path.GetFullPath(Argument(args, "--report") ?? "artifacts/verification/ui-close-tests.json");
         Directory.CreateDirectory(root);
@@ -74,6 +81,7 @@ internal static partial class Program
             Record("Accepted exit does not activate a verification window", !OwnForeground());
             Record("No review windows remain in the verification process", !Application.OpenForms.OfType<VideoReviewForm>().Any());
             CheckReviewSafety(source, testRoot);
+            CheckComponents();
         }
         catch (Exception error)
         {
@@ -258,6 +266,11 @@ internal static partial class Program
             return false;
         }
         [DllImport("user32.dll")] internal static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] internal static extern bool GetKeyboardState(byte[] keys);
+        [DllImport("user32.dll")] internal static extern bool SetKeyboardState(byte[] keys);
+        [DllImport("user32.dll")] internal static extern bool ReleaseCapture();
+        [DllImport("user32.dll")] internal static extern int GetGuiResources(IntPtr process, uint flags);
+        [DllImport("kernel32.dll")] internal static extern IntPtr GetCurrentProcess();
         [DllImport("user32.dll")] internal static extern uint GetWindowThreadProcessId(IntPtr window, out int processId);
         [DllImport("user32.dll")] internal static extern bool GetWindowDisplayAffinity(IntPtr window, out uint affinity);
         [DllImport("user32.dll", EntryPoint = "SendMessageW")] internal static extern IntPtr SendMessage(IntPtr window, int message, nint wParam, nint lParam);
