@@ -61,7 +61,7 @@ public sealed class EditorForm : Form
         colorButton.DisplayStyle = ToolStripItemDisplayStyle.ImageAndText;
         UpdateSwatch();
         toolbar.Items.Add(colorButton);
-        var widths = new UiComboBox { Width = 72, AccessibleName = "Linjebredd i pixlar" };
+        var widths = new UiComboBox { Width = 96, AccessibleName = "Linjebredd i pixlar" };
         widths.Items.AddRange(["2 px", "4 px", "8 px", "12 px"]);
         widths.SelectedIndex = 1;
         widths.SelectedIndexChanged += (_, _) => canvas.StrokeWidth = new[] { 2, 4, 8, 12 }[widths.SelectedIndex];

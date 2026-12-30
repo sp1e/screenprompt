@@ -60,6 +60,7 @@ internal static class UiFonts
     {
         var bytes = new byte[stream.Length];
         stream.ReadExactly(bytes);
+        HideGlyphClasses(bytes);
         // The collection reads from this memory for as long as the app runs, so it is not freed after success.
         var memory = Marshal.AllocCoTaskMem(bytes.Length);
         Marshal.Copy(bytes, 0, memory, bytes.Length);
@@ -67,6 +68,16 @@ internal static class UiFonts
         var handle = AddFontMemResourceEx(memory, (uint)bytes.Length, IntPtr.Zero, out var count);
         if (handle == IntPtr.Zero || count == 0) throw new InvalidDataException("Windows kunde inte läsa typsnittet.");
         registered.Add(handle);
+    }
+
+    /// <summary>Overpass classes the middle dot as a combining mark in its GDEF table. GDI then gives it no width, and "1.24.0 · Stänger" loses a space.
+    /// Under another name the table is ignored. The name still sorts in the same place, and only the copy in memory changes.</summary>
+    private static void HideGlyphClasses(Span<byte> font)
+    {
+        if (font.Length < 12) return;
+        var tables = font[12..Math.Min(font.Length, 12 + 16 * (font[4] << 8 | font[5]))];
+        for (var at = 0; at + 16 <= tables.Length; at += 16)
+            if (tables.Slice(at, 4).SequenceEqual("GDEF"u8)) tables[at + 3] = (byte)'Z';
     }
 
     internal sealed record FontSet(PrivateFontCollection? Collection, FontFamily? Regular, FontFamily? SemiBold)
