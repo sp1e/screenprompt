@@ -26,9 +26,23 @@ function magnitude(samples,hz,rate=48000) {
   for(let i=0;i<samples.length;i++){const angle=2*Math.PI*hz*i/rate;real+=samples[i]*Math.cos(angle);imag-=samples[i]*Math.sin(angle);}
   return 2*Math.hypot(real,imag)/samples.length;
 }
-export function audioTones(path,frequencies=[440,660,880]){
+// The loudest 50 ms of a tone, in steps of 10 ms. A whole-file average hides a short burst of removed sound.
+export function loudestTone(samples,hz,rate=48000) {
+  const size=Math.round(rate*.05),hop=Math.round(rate*.01);let loudest=0;
+  for(let offset=0;offset+size<=samples.length;offset+=hop){const window=new Float32Array(size);for(let i=0;i<size;i++)window[i]=samples[offset+i]*(.5-.5*Math.cos(2*Math.PI*i/size))*2;loudest=Math.max(loudest,magnitude(window,hz,rate));}
+  return loudest;
+}
+export function audioSamples(path){
   const pcm=run('ffmpeg',['-v','error','-i',path,'-vn','-ac','1','-ar','48000','-f','f32le','pipe:1']);
-  const floats=new Float32Array(pcm.buffer.slice(pcm.byteOffset,pcm.byteOffset+pcm.byteLength));return Object.fromEntries(frequencies.map(hz=>[hz,magnitude(floats,hz)]));
+  return new Float32Array(pcm.buffer.slice(pcm.byteOffset,pcm.byteOffset+pcm.byteLength));
+}
+export function audioTones(path,frequencies=[440,660,880]){
+  const floats=audioSamples(path);return Object.fromEntries(frequencies.map(hz=>[hz,magnitude(floats,hz)]));
+}
+// Limits come from the kept tones: the encoder leaves about 5 % at a cut, and 10 ms of removed sound gives about 25 %.
+export function assertRemovedTone(samples,kept=[440,880],removed=660){
+  const loudest=Object.fromEntries([...kept,removed].map(hz=>[hz,loudestTone(samples,hz)]));
+  assert.ok(loudest[removed]<Math.min(...kept.map(hz=>loudest[hz]))*0.15,`Removed sound leaked in a short burst: ${JSON.stringify(loudest)}`);return loudest;
 }
 export async function verifyEditedFile(path) {
   const metadata=probe(path); const duration=Number(metadata.format.duration);
@@ -58,6 +72,7 @@ export async function verifyEditedFile(path) {
   const tones=audioTones(path);
   assert.ok(tones[440]>0.005&&tones[880]>0.005,`Kept tones absent: ${JSON.stringify(tones)}`);
   assert.ok(tones[660]<Math.min(tones[440],tones[880])*0.15,`Removed tone leaked: ${JSON.stringify(tones)}`);
+  const loudest=assertRemovedTone(audioSamples(path));
   const bytes=await readFile(path);
-  return {duration,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),samples,sequence,tones,codecs:metadata.streams.map(s=>s.codec_name),tolerance:{seconds:0.45,blackChannelMax:23,removedToneRatioMax:0.15,removedGreenFramesMax:0}};
+  return {duration,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),samples,sequence,tones,loudest,codecs:metadata.streams.map(s=>s.codec_name),tolerance:{seconds:0.45,blackChannelMax:23,removedToneRatioMax:0.15,removedBurstRatioMax:0.15,removedGreenFramesMax:0}};
 }

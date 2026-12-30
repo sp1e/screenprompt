@@ -1,5 +1,6 @@
 using System.Collections.Specialized;
 using System.Drawing.Imaging;
+using ScreenPrompt.Media;
 
 namespace ScreenPrompt;
 
@@ -133,7 +134,7 @@ public static class ClipboardService
         {
             var info = new FileInfo(path);
             if (!Path.GetFullPath(path).StartsWith(cache, StringComparison.OrdinalIgnoreCase)
-                || info.Attributes.HasFlag(FileAttributes.ReparsePoint)
+                || LinkGuard.IsLink(info.FullName, info.Attributes)
                 || referenced.Contains(Path.GetFullPath(path))
                 || info.LastWriteTimeUtc >= DateTime.UtcNow.AddDays(-7)) continue;
             try { info.Delete(); }
