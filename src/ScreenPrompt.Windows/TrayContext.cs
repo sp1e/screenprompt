@@ -14,8 +14,7 @@ public sealed class TrayContext : ApplicationContext
     private readonly GlobalHotkey recordHotkey;
     private readonly Control dispatcher = new();
     private readonly CancellationTokenSource lifetime = new();
-    private readonly ToolStripMenuItem startupItem;
-    private readonly ContextMenuStrip menu;
+    private readonly TrayMenu menu;
     private HomeForm? home;
     private QuickPanelForm? quickPanel;
     private long quickPanelClosedAt;
@@ -49,39 +48,7 @@ public sealed class TrayContext : ApplicationContext
         recordHotkey = new(Keys.R);
         recordHotkey.Pressed += ToggleRecording;
         appIcon = AppIcon.Load(SystemInformation.SmallIconSize);
-        menu = new ContextMenuStrip();
-        menu.Items.Add("Öppna ScreenPrompt", null, (_, _) => ShowHome());
-        menu.Items.Add("Ny skärmbild  Ctrl+Alt+Shift+S", null, (_, _) => CaptureRegion());
-        menu.Items.Add("Spela in / stoppa  Ctrl+Alt+Shift+R", null, (_, _) => ToggleRecording());
-        menu.Items.Add("Öppna video…", null, (_, _) => OpenVideo());
-        menu.Items.Add("Öppna projekt…", null, (_, _) => OpenProject());
-        startupItem = new("Starta med Windows") { CheckOnClick = false };
-        startupItem.Click += (_, _) =>
-        {
-            try
-            {
-                var enable = !StartupRegistration.IsEnabled(Environment.ProcessPath!);
-                StartupRegistration.SetEnabled(Environment.ProcessPath!, enable);
-                if (enable && StartupRegistration.IsDisabledInWindows(Environment.ProcessPath!))
-                    MessageBox.Show(StartupRegistration.DisabledInWindowsMessage, "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }
-            catch (InvalidOperationException e) { MessageBox.Show(e.Message, "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Information); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-            { MessageBox.Show("Autostart kunde inte ändras.", "ScreenPrompt"); }
-        };
-        menu.Items.Add(startupItem);
-        var startupBlocked = StartupRegistration.BlockReason(Environment.ProcessPath!);
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Avsluta", null, (_, _) => ExitThread());
-        menu.Opening += (_, _) =>
-        {
-            startupItem.Checked = StartupRegistration.IsEnabled(Environment.ProcessPath!);
-            // An existing registration can still be turned off.
-            startupItem.Enabled = startupBlocked is null || startupItem.Checked;
-            startupItem.Text = startupItem.Enabled ? "Starta med Windows" : "Starta med Windows (spärrad i OneDrive)";
-            startupItem.ToolTipText = startupBlocked;
-            Palette.Apply(menu, AppSettings.Load().Theme);
-        };
+        menu = BuildMenu();
         tray = new NotifyIcon { Text = "ScreenPrompt · Ctrl+Alt+Shift+S", Icon = appIcon, ContextMenuStrip = menu, Visible = true };
         // Pressing the icon deactivates an open panel, so decide on mouse down what the click means.
         tray.MouseDown += (_, _) => trayClickClosesPanel = quickPanel is not null || Environment.TickCount64 - quickPanelClosedAt < 400;
@@ -139,6 +106,58 @@ public sealed class TrayContext : ApplicationContext
         }
     }
 
+    private TrayMenu BuildMenu()
+    {
+        var built = new TrayMenu(StartupRegistration.BlockReason(Environment.ProcessPath!), ToggleStartup);
+        built.Add("Öppna ScreenPrompt", UiIcon.Window, ShowHome);
+        built.Add("Ny skärmbild", UiIcon.Region, CaptureRegion, hotkey.Registered ? "Ctrl+Alt+Shift+S" : null);
+        built.Add("Spela in / stoppa", UiIcon.Record, ToggleRecording, recordHotkey.Registered ? "Ctrl+Alt+Shift+R" : null);
+        built.Add("Öppna video…", UiIcon.Film, OpenVideo);
+        built.Add("Öppna projekt…", UiIcon.File, OpenProject);
+        built.Items.Add(built.Startup);
+        built.Items.Add(new ToolStripSeparator());
+        built.Add("Avsluta", UiIcon.Close, ExitThread);
+        // Drawn above whatever is recorded, so the menu follows the same rule as the quick panel.
+        built.Opening += (_, _) => { built.Refresh(StartupRegistration.IsEnabled(Environment.ProcessPath!), AppSettings.Load().Theme); RecordingWindows.SetExcluded(built.Handle, HiddenFromCapture); };
+        return built;
+    }
+
+    private static void ToggleStartup()
+    {
+        try
+        {
+            var enable = !StartupRegistration.IsEnabled(Environment.ProcessPath!);
+            StartupRegistration.SetEnabled(Environment.ProcessPath!, enable);
+            if (enable && StartupRegistration.IsDisabledInWindows(Environment.ProcessPath!)) TrayMessages.StartupDisabled();
+        }
+        catch (InvalidOperationException e) { TrayMessages.StartupBlocked(e.Message); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { TrayMessages.StartupFailed(); }
+    }
+
+    /// <summary>A recording runs or is about to start or end, so that a window that opens now could end up in it.</summary>
+    private bool HiddenFromCapture => recording is not null || startingRecording || stoppingRecording;
+
+    /// <summary>Leads to the window of a stop on the band. The review windows use it for the way back to Spela in.</summary>
+    internal void GoTo(WayStop stop)
+    {
+        if (exiting || disposed) return;
+        if (stop == WayStop.Record)
+        {
+            if (recordingBar is { IsDisposed: false }) recordingBar.Activate(); else if (recording is null) ToggleRecording();
+            return;
+        }
+        if (recording is not null) { if (stop == WayStop.Review) _ = StopRecordingAsync(false); return; }
+        if (LatestReview() is not { } review) return;
+        BringForward(review);
+        if (stop == WayStop.HandOver) review.OpenPrompt();
+    }
+    private static VideoReviewForm? LatestReview() => Application.OpenForms.OfType<VideoReviewForm>().LastOrDefault(form => form.Visible && !form.IsDisposed);
+    private static void BringForward(Form form)
+    {
+        if (form.WindowState == FormWindowState.Minimized) form.WindowState = FormWindowState.Normal;
+        form.Activate();
+    }
+
     private async Task ListenAsync()
     {
         try
@@ -179,8 +198,10 @@ public sealed class TrayContext : ApplicationContext
     private void ShowQuickPanel()
     {
         if (exiting || disposed || capturing || quickPanel is not null) return;
-        var state = new QuickPanelState(recording is not null, startingRecording || stoppingRecording, hotkey.Registered, recordHotkey.Registered);
-        quickPanel = new QuickPanelForm(state, Cursor.Position, CaptureRegion, ToggleRecording, OpenVideo, ShowHome);
+        var state = new QuickPanelState(recording is not null, startingRecording || stoppingRecording, hotkey.Registered, recordHotkey.Registered,
+            startingRecording ? "Startar" : stoppingRecording ? "Färdigställer…" : recording is { } active ? TimeSpan.FromSeconds(active.ElapsedSeconds).ToString("mm\\:ss") : null,
+            LatestReview() is not null);
+        quickPanel = new QuickPanelForm(state, Cursor.Position, CaptureRegion, ToggleRecording, OpenVideo, ShowHome, GoTo);
         quickPanel.FormClosed += (_, _) => { quickPanel = null; quickPanelClosedAt = Environment.TickCount64; };
         quickPanel.Show();
         quickPanel.Activate();
@@ -209,7 +230,7 @@ public sealed class TrayContext : ApplicationContext
         }
         catch (OperationCanceledException) { }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or ArgumentException or System.Runtime.InteropServices.ExternalException or OutOfMemoryException)
-        { MessageBox.Show("Skärmbilden kunde inte tas. Kontrollera skärmen och försök igen.", "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        { concealed?.Dispose(); TrayMessages.CaptureFailed(); }
         finally
         {
             concealed?.Dispose();
@@ -253,6 +274,8 @@ public sealed class TrayContext : ApplicationContext
             bookmarks.Clear(); selectedImages = []; stopNotices.Clear();
             await Task.Delay(180, startLifetime.Token);
             preparation.Show();
+            // A message that was already open stays open, but outside the recording.
+            foreach (var message in Application.OpenForms.OfType<MessageForm>()) RecordingWindows.ExcludeFromCapture(message.Handle);
             recording = await CaptureClient.StartAsync(request, startLifetime.Token);
             startLifetime.Token.ThrowIfCancellationRequested();
             preparation.Hide();
@@ -278,9 +301,7 @@ public sealed class TrayContext : ApplicationContext
             recordingBar.StopRequested += () => _ = StopRecordingAsync(false);
             recordingBar.CancelRequested += () =>
             {
-                using var excluded = RecordingWindows.ExcludeDialogs();
-                if (MessageBox.Show(recordingBar, "Kasta den här inspelningen?", "ScreenPrompt", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
-                    _ = StopRecordingAsync(true);
+                if (TrayMessages.Discard(recordingBar)) _ = StopRecordingAsync(true);
             };
             recordingBar.SnapshotRequested += () => _ = TakeRecordingSnapshotAsync();
             recordingBar.Show();
@@ -316,7 +337,7 @@ public sealed class TrayContext : ApplicationContext
         if (recording is null || work is null || stoppingRecording) return;
         try
         {
-            if (bookmarks.Count >= 100) { recordingBar?.ShowNotice("100 bilder är markerade. Fler bildrutor kan hämtas efter stopp."); return; }
+            if (bookmarks.Count >= 100) { recordingBar?.ShowNotice("100 bilder är markerade. Fler bildrutor kan hämtas efter stopp.", StatusKind.Info); return; }
             bookmarks.Add(recording.ElapsedSeconds);
             await recording.SnapshotAsync($"snapshot-{Guid.NewGuid():N}.png");
         }
@@ -333,7 +354,7 @@ public sealed class TrayContext : ApplicationContext
             using (var layer = ink.CurrentInk()) graphics.DrawImage(layer, new Rectangle(Point.Empty, flattened.Size));
             var selected = Path.Combine(work.DirectoryPath, $"selected-{Guid.NewGuid():N}.png");
             flattened.Save(selected, System.Drawing.Imaging.ImageFormat.Png); selectedImages.Add(selected);
-            recordingBar?.ShowNotice($"Bild {selectedImages.Count} tagen. Du kan markera och kopiera bildrutor efter stopp.");
+            recordingBar?.ShowNotice($"Bild {selectedImages.Count} tagen. Du kan markera och kopiera bildrutor efter stopp.", StatusKind.Plain, UiIcon.Camera);
         }
         catch (Exception e) when (ExpectedFailure.Is(e)) { ShowCaptureError(e); }
     }
@@ -390,10 +411,12 @@ public sealed class TrayContext : ApplicationContext
             // The worker reports the same thing both as an event and in its result.
             string?[] notices = result is null ? [] : exitAfterStop ? [result.Warning] : [stopReason, result.Warning, .. stopNotices];
             if (!disposed && notices.OfType<string>().Distinct().ToArray() is { Length: > 0 } shown)
-                MessageBox.Show(string.Join("\n\n", shown), "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            if (!disposed && discard && !discarded)
-                MessageBox.Show($"{discardNotice ?? "Alla filer från den kastade inspelningen kunde inte tas bort."}\n\nFilerna finns här:\n{folder}\n\nMappen rensas automatiskt senare.",
-                    "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            {
+                var toReview = !exitAfterStop && LatestReview() is not null && project is not null;
+                TrayMessages.Tell(TrayMessages.Finished(exitAfterStop ? null : stopReason, shown), toReview);
+                if (toReview && !exiting && !disposed && LatestReview() is { } opened) BringForward(opened);
+            }
+            if (!disposed && discard && !discarded) TrayMessages.FilesRemain(discardNotice, folder);
             if (exitAfterStop) ExitThread();
         }
     }
@@ -442,21 +465,14 @@ public sealed class TrayContext : ApplicationContext
     // The work folder is hidden and cleaned automatically, so a finished recording is never left without its path.
     private async Task OfferRecordingAsync(string video, Exception error)
     {
-        var text = $"Inspelningen är klar, men den kunde inte öppnas för granskning. {Explain(error)}\n\nVideon finns här:\n{video}\n\nMappen rensas automatiskt. Vill du spara en kopia på en annan plats?";
-        while (MessageBox.Show(text, "ScreenPrompt", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+        while (TrayMessages.OfferCopy(video, error))
         {
             if (ChooseRecordingCopy() is not { } destination) continue;
             try { await Task.Run(() => File.Copy(video, destination, true)); return; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { ShowCaptureError(e); }
         }
     }
-    private static string Explain(Exception e) => e is OperationCanceledException ? "Åtgärden avbröts."
-        : ExpectedFailure.Is(e) ? e.Message : "Ett oväntat fel inträffade. En teknisk felrapport har sparats i appens datamapp.";
-    private void ShowCaptureError(Exception e)
-    {
-        using var excluded = recording is null ? null : RecordingWindows.ExcludeDialogs();
-        MessageBox.Show(Explain(e), "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-    }
+    private void ShowCaptureError(Exception e) => TrayMessages.Failure(e, HiddenFromCapture);
     private void OpenVideo() { if (!exiting && !disposed && !importing) { importing = true; TrackImport(OpenVideoAsync()); } }
     private void OpenProject() { if (!exiting && !disposed && !importing) { importing = true; TrackImport(OpenProjectAsync()); } }
     internal async void TrackImport(Task task)
