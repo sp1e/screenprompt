@@ -26,8 +26,7 @@ public static class ClipboardService
             throw new ArgumentException("Välj en PNG-bild eller en videofil (MP4, WebM, MOV, MKV).");
         Directory.CreateDirectory(AppPaths.ClipboardCache);
         CleanStaleFiles();
-        var target = Path.Combine(AppPaths.ClipboardCache, $"clip-{Guid.NewGuid():N}{extension}");
-        File.Copy(sourceFile, target, false);
+        var target = LeaseCopy(sourceFile, extension);
         try
         {
             var files = new StringCollection { target };
@@ -37,6 +36,15 @@ public static class ClipboardService
             return target;
         }
         catch { File.Delete(target); throw; }
+    }
+
+    private static string LeaseCopy(string sourceFile, string extension)
+    {
+        var target = Path.Combine(AppPaths.ClipboardCache, $"clip-{Guid.NewGuid():N}{extension}");
+        File.Copy(sourceFile, target, false);
+        // File.Copy keeps the source's time, but CleanStaleFiles counts seven days from the copy.
+        File.SetLastWriteTimeUtc(target, DateTime.UtcNow);
+        return target;
     }
 
     public static string CopyImageFile(Bitmap rendered)

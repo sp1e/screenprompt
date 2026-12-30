@@ -68,6 +68,9 @@ public sealed class VideoReviewForm : Form
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal bool DiagnosticMode { get; set; }
+    /// <summary>Verification answers the close question here; otherwise a dialog asks.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal Func<string, DialogResult>? Ask { get; set; }
     protected override bool ShowWithoutActivation => DiagnosticMode;
 
     public VideoReviewForm(VideoProject project, WorkSession session)
@@ -315,7 +318,12 @@ public sealed class VideoReviewForm : Form
     }
     private static decimal Clamp(decimal value, NumericUpDown control) => Math.Clamp(value, control.Minimum, control.Maximum);
     // Comma before milliseconds, as in the time fields (SwedishNumericUpDown), whatever the Windows region.
-    private static string FormatTime(double value) => TimeSpan.FromSeconds(Math.Max(0, value)).ToString(@"mm\:ss\,fff");
+    private static string FormatTime(double value)
+    {
+        var time = TimeSpan.FromSeconds(Math.Max(0, value));
+        var minutes = time.ToString(@"mm\:ss\,fff");
+        return time.TotalHours >= 1 ? $"{(int)time.TotalHours}:{minutes}" : minutes;
+    }
     private void UpdateListActions()
     {
         restoreCut.Enabled = cuts.SelectedIndex >= 0;
@@ -374,7 +382,7 @@ public sealed class VideoReviewForm : Form
         try
         {
             // Chaining cancelled seeks keeps at most one decoder process active.
-            await previous;
+            await Settled(previous);
             cancellation.Token.ThrowIfCancellationRequested();
             if (Timeline.SourceToOutput(project, seconds) is null)
             {
@@ -392,7 +400,7 @@ public sealed class VideoReviewForm : Form
             SetMessage($"Bildruta vid {FormatTime(seconds)}. Dra en rektangel för en ny övertäckning.");
         }
         catch (OperationCanceledException) { }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or ExternalException or Win32Exception)
+        catch (Exception e) when (ExpectedFailure.IsImage(e))
         {
             if (!disposed && !closing && !cancellation.IsCancellationRequested)
             {
@@ -407,6 +415,9 @@ public sealed class VideoReviewForm : Form
             cancellation.Dispose();
         }
     }
+    // A failed job has already been reported. It must not fail the next job or stop the window from closing.
+    private static async Task Settled(Task task) =>
+        await task.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
     private void ApplyEdit(Action edit)
     {
         if (busy || syncing || closing) return;
@@ -432,6 +443,7 @@ public sealed class VideoReviewForm : Form
         redo.Clear();
         MarkDirty();
         SyncControls();
+        promptReview?.RefreshSources();
         QueuePreview();
     }
     private void Undo()
@@ -442,7 +454,7 @@ public sealed class VideoReviewForm : Form
         var workspace = project.Prompt;
         project = JsonSerializer.Deserialize<VideoProject>(undo.Pop()) ?? throw new InvalidOperationException("Projektet kunde inte återställas.");
         project.SelectedImagePaths = selectedImages; project.Prompt = workspace;
-        MarkDirty(); SyncControls(); QueuePreview();
+        MarkDirty(); SyncControls(); promptReview?.RefreshSources(); QueuePreview();
     }
     private void Redo()
     {
@@ -452,7 +464,7 @@ public sealed class VideoReviewForm : Form
         var workspace = project.Prompt;
         project = JsonSerializer.Deserialize<VideoProject>(redo.Pop()) ?? throw new InvalidOperationException("Projektet kunde inte återställas.");
         project.SelectedImagePaths = selectedImages; project.Prompt = workspace;
-        MarkDirty(); SyncControls(); QueuePreview();
+        MarkDirty(); SyncControls(); promptReview?.RefreshSources(); QueuePreview();
     }
     private bool ValidRange(out double start, out double end)
     {
@@ -498,9 +510,9 @@ public sealed class VideoReviewForm : Form
     }
     private async Task RunOperationAsync(Func<CancellationToken, Task> operation, CancellationTokenSource cancellation)
     {
-        try { await previewTask; cancellation.Token.ThrowIfCancellationRequested(); await operation(cancellation.Token); }
+        try { await Settled(previewTask); cancellation.Token.ThrowIfCancellationRequested(); await operation(cancellation.Token); }
         catch (OperationCanceledException) { if (!disposed) SetMessage("Jobbet avbröts. Dina redigeringar finns kvar."); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or ExternalException or Win32Exception or JsonException)
+        catch (Exception e) when (ExpectedFailure.IsImage(e))
         {
             if (!disposed && !closing) ShowError("Jobbet kunde inte slutföras. Kontrollera ledigt utrymme, filerna och medieverktyget. Dina redigeringar finns kvar.");
         }
@@ -566,19 +578,26 @@ public sealed class VideoReviewForm : Form
             using var stream = File.OpenRead(path);
             using var file = new Bitmap(stream);
             var document = new AnnotationDocument(new Bitmap(file));
-            var editor = new EditorForm(document);
+            var editor = new EditorForm(document, ownerSaves: true) { DiagnosticMode = DiagnosticMode };
             var frame = new FrameEditorSession(editor, document, path);
             frameEditors.Add(frame);
             project.SelectedImagePaths.Add(path); MarkDirty(); retained = true;
             promptReview?.RefreshImages();
+            editor.Edited += () =>
+            {
+                var firstChange = !dirty;
+                MarkDirty();
+                if (firstChange) SyncControls();
+            };
             editor.FormClosing += (_, e) =>
             {
-                if (e.Cancel) return;
+                // When the review closes, OnFormClosing saves the markings and asks before it is approved.
+                if (e.Cancel || allowClose || (e.CloseReason == CloseReason.FormOwnerClosing && !DiagnosticMode)) return;
                 try
                 {
                     PersistFrameEditor(frame);
                 }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException or ExternalException)
+                catch (Exception error) when (ExpectedFailure.IsImage(error))
                 {
                     e.Cancel = true;
                     ShowError("Bildens markeringar kunde inte sparas i arbetsprojektet. Försök igen eller kopiera bilden innan du stänger.");
@@ -594,23 +613,38 @@ public sealed class VideoReviewForm : Form
     {
         if (busy || closing) return;
         using var dialog = new SaveFileDialog { Filter = "MP4-video|*.mp4", FileName = $"ScreenPrompt-{DateTime.Now:yyyyMMdd-HHmmss}.mp4", InitialDirectory = AppPaths.Root };
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (dialog.ShowDialog(this) == DialogResult.OK) await SaveVideoToAsync(dialog.FileName);
+    }
+    private async Task SaveVideoToAsync(string destinationPath)
+    {
+        if (IsProjectMedia(destinationPath))
+        {
+            ShowError("Filen ingår i projektet och kan inte ersättas. Välj ett annat namn för den redigerade videon.");
+            return;
+        }
         await StartOperationAsync("Renderar och sparar redigerad video…", async token =>
         {
             var export = await EnsureExportAsync(token);
             token.ThrowIfCancellationRequested();
-            var temporary = dialog.FileName + $".{Guid.NewGuid():N}.tmp";
+            var temporary = destinationPath + $".{Guid.NewGuid():N}.tmp";
             try
             {
                 await using (var source = new FileStream(export, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true))
                 await using (var destination = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true))
                     await source.CopyToAsync(destination, token);
                 token.ThrowIfCancellationRequested();
-                File.Move(temporary, dialog.FileName, true);
+                File.Move(temporary, destinationPath, true);
             }
             finally { TryDeletePreview(temporary); }
             SetMessage("Den redigerade videon är sparad.");
         });
+    }
+    private bool IsProjectMedia(string path)
+    {
+        var target = Path.GetFullPath(path);
+        return new[] { project.SourcePath }.Concat(project.AudioTracks.Select(track => track.Path))
+            .Concat(project.Overlays.Select(overlay => overlay.ImagePath)).Concat(project.SelectedImagePaths)
+            .Any(source => string.Equals(Path.GetFullPath(source), target, StringComparison.OrdinalIgnoreCase));
     }
     private async Task SaveProjectAsync()
     {
@@ -626,16 +660,22 @@ public sealed class VideoReviewForm : Form
     }
     private async Task SaveProjectToAsync(string path, CancellationToken token)
     {
-        foreach (var frame in frameEditors.ToArray())
-            if (!frame.Editor.IsDisposed) PersistFrameEditor(frame);
+        SaveOpenImages();
         var savedVersion = changeVersion;
         await ProjectStore.SaveAsync(project, path, token);
         token.ThrowIfCancellationRequested();
         savedProjectPath = path; dirty = changeVersion != savedVersion; SyncControls();
         SetMessage("Projektet är sparat med originalmaterial och redigeringar. Exportera video när du vill dela enbart slutresultatet.");
     }
+    // The prompt, the project and the close question read image files, so markings in open editors go to disk first.
+    private void SaveOpenImages()
+    {
+        foreach (var frame in frameEditors.ToArray())
+            if (!frame.Editor.IsDisposed) PersistFrameEditor(frame);
+    }
     private void PersistFrameEditor(FrameEditorSession frame)
     {
+        if (frame.SavedVersion == frame.Editor.Version) return;
         using var rendered = frame.Document.Render();
         var flattenedPath = Path.Combine(session.DirectoryPath, $"annotated-{Guid.NewGuid():N}.png");
         rendered.Save(flattenedPath, System.Drawing.Imaging.ImageFormat.Png);
@@ -643,7 +683,7 @@ public sealed class VideoReviewForm : Form
         if (index >= 0) project.SelectedImagePaths[index] = flattenedPath;
         var promptIndex = project.Prompt.SelectedImagePaths.IndexOf(frame.Path);
         if (promptIndex >= 0) project.Prompt.SelectedImagePaths[promptIndex] = flattenedPath;
-        frame.Path = flattenedPath;
+        frame.Path = flattenedPath; frame.SavedVersion = frame.Editor.Version;
         MarkDirty(); SyncControls(); promptReview?.RefreshImages();
     }
 
@@ -652,11 +692,15 @@ public sealed class VideoReviewForm : Form
     public void OpenPrompt(bool transcribeAfterStop = false)
     {
         if (closing || disposed || busy) return;
-        foreach (var frame in frameEditors.ToArray())
-            if (!frame.Editor.IsDisposed) PersistFrameEditor(frame);
+        try { SaveOpenImages(); }
+        catch (Exception e) when (ExpectedFailure.IsImage(e))
+        {
+            ShowError("Bildens markeringar kunde inte sparas i arbetsprojektet. Kontrollera ledigt utrymme och försök igen.");
+            return;
+        }
         if (promptReview is null || promptReview.IsDisposed)
         {
-            promptReview = new PromptReviewForm(() => project, session.DirectoryPath) { DiagnosticMode = DiagnosticMode };
+            promptReview = new PromptReviewForm(() => project, session.DirectoryPath, saveOpenImages: SaveOpenImages) { DiagnosticMode = DiagnosticMode };
             promptReview.Changed += (_, _) => { MarkDirty(); SyncControls(); };
             promptReview.FormClosed += (_, _) => promptReview = null;
             promptReview.Show(this);
@@ -687,8 +731,17 @@ public sealed class VideoReviewForm : Form
         applicationExit?.TrySetResult(false);
         applicationExit = null;
     }
+    private void CancelClosing()
+    {
+        allowClose = false; closing = false; RejectApplicationExit();
+        if (!disposed) { SetBusy(false); QueuePreview(); }
+    }
     private void SetMessage(string text) { if (!disposed) message.Text = encoderNotice.Length == 0 ? text : $"{text}  ·  {encoderNotice}"; }
-    private void ShowError(string text) => MessageBox.Show(this, text, "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    private void ShowError(string text)
+    {
+        if (DiagnosticMode) SetMessage(text);
+        else MessageBox.Show(this, text, "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
     private void ApplyTheme()
     {
         var theme = AppSettings.Load().Theme;
@@ -724,38 +777,45 @@ public sealed class VideoReviewForm : Form
         if (allowClose || (DiagnosticMode && promptReview is null))
         {
             base.OnFormClosing(e);
-            if (e.Cancel) { allowClose = false; closing = false; RejectApplicationExit(); }
+            if (e.Cancel) CancelClosing();
             else lifetime.Cancel();
             return;
         }
         e.Cancel = true;
         if (closing) return;
         closing = true;
-        seekDelay.Stop(); previewCancellation?.Cancel(); operationCancellation?.Cancel();
+        string? failure = null;
         try
         {
+            seekDelay.Stop(); previewCancellation?.Cancel(); operationCancellation?.Cancel();
             if (promptReview is not null) await promptReview.CloseForParentAsync();
-            await operationTask; await previewTask;
-            if (dirty && !DiagnosticMode)
+            await Settled(operationTask); await Settled(previewTask);
+            if (disposed) return;
+            try { SaveOpenImages(); }
+            catch (Exception error) when (ExpectedFailure.IsImage(error)) { MarkDirty(); /* The question below remains: Yes tries again and reports, No discards. */ }
+            // Image editors stay open while the project is written, so new markings bring the question back.
+            while (dirty && !DiagnosticMode)
             {
-                var answer = MessageBox.Show(this, "Vill du spara ett redigerbart projekt innan du stänger? Projektet innehåller originalvideo och källjud. En redan kopierad videofil påverkas inte.", "Osparade redigeringar", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
-                if (answer == DialogResult.Cancel) { closing = false; RejectApplicationExit(); QueuePreview(); return; }
-                if (answer == DialogResult.Yes)
-                {
-                    var destination = ChooseProjectPath();
-                    if (destination is null) { closing = false; RejectApplicationExit(); QueuePreview(); return; }
-                    SetBusy(true); SetMessage("Sparar projekt innan stängning…");
-                    await SaveProjectToAsync(destination, lifetime.Token);
-                }
+                const string question = "Vill du spara ett redigerbart projekt innan du stänger? Projektet innehåller originalvideo och källjud. En redan kopierad videofil påverkas inte.";
+                var answer = Ask?.Invoke(question) ?? MessageBox.Show(this, question, "Osparade redigeringar", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                if (answer == DialogResult.Cancel) return;
+                if (answer == DialogResult.No) break;
+                var destination = ChooseProjectPath();
+                if (destination is null) return;
+                SetBusy(true); SetMessage("Sparar projekt innan stängning…");
+                await SaveProjectToAsync(destination, lifetime.Token);
+                if (disposed) return;
             }
             allowClose = true;
             BeginInvoke((Action)Close);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or OperationCanceledException or JsonException or ExternalException or Win32Exception)
+        catch (Exception error) when (ExpectedFailure.IsImage(error))
         {
-            closing = false; RejectApplicationExit(); SetBusy(false);
-            ShowError("Projektet kunde inte sparas. Granskningen är kvar så att du kan välja en annan plats eller kasta ändringarna.");
+            failure = "Projektet kunde inte sparas. Granskningen är kvar så att du kan välja en annan plats eller kasta ändringarna.";
         }
+        // Every way out without an approved close unlocks the window again, also an unexpected error.
+        finally { if (!allowClose) CancelClosing(); }
+        if (failure is not null && !disposed) ShowError(failure);
     }
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
@@ -843,5 +903,6 @@ public sealed class VideoReviewForm : Form
         public EditorForm Editor { get; } = editor;
         public AnnotationDocument Document { get; } = document;
         public string Path { get; set; } = path;
+        public int SavedVersion { get; set; } = editor.Version;
     }
 }
