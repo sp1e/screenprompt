@@ -9,6 +9,7 @@ public sealed class MediaEngine
 {
     private readonly string ffmpeg;
     private readonly string ffprobe;
+    private const string SizeMismatch = "Videobildens storlek stämmer inte med projektet. Inget sparades, eftersom övertäckningar kunde hamna fel.";
     public string? LastEncoder { get; private set; }
     public bool PreferHardwareEncoder { get; set; } = true;
     public TimeSpan JobTimeout { get; set; } = TimeSpan.FromMinutes(20);
@@ -20,16 +21,49 @@ public sealed class MediaEngine
     public async Task<MediaInfo> ProbeAsync(string path, CancellationToken cancellationToken = default)
     {
         RequireFile(path);
-        var json = await RunAsync(ffprobe, ["-v", "error", "-protocol_whitelist", "file,pipe", "-show_entries", "format=duration:stream=codec_type,width,height,duration", "-of", "json", path], TimeSpan.FromSeconds(30), cancellationToken);
+        var json = await RunAsync(ffprobe, ["-v", "error", "-protocol_whitelist", "file,pipe", "-show_entries", "format=duration,start_time:stream=codec_type,width,height,duration:stream_side_data=rotation:stream_tags=rotate", "-of", "json", path], TimeSpan.FromSeconds(30), cancellationToken);
         using var data = JsonDocument.Parse(json);
         var root = data.RootElement;
         var streams = root.GetProperty("streams").EnumerateArray().ToArray();
         var video = streams.FirstOrDefault(s => s.TryGetProperty("codec_type", out var kind) && kind.GetString() == "video");
-        var duration = root.TryGetProperty("format", out var format) && format.TryGetProperty("duration", out var seconds) && double.TryParse(seconds.GetString(), CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;
+        var hasFormat = root.TryGetProperty("format", out var format);
+        var duration = hasFormat ? Seconds(format, "duration") ?? await DurationFromPacketsAsync(path, Seconds(format, "start_time") ?? 0, cancellationToken) : 0;
         var width = video.ValueKind == JsonValueKind.Object && video.TryGetProperty("width", out var w) ? w.GetInt32() : 0;
         var height = video.ValueKind == JsonValueKind.Object && video.TryGetProperty("height", out var h) ? h.GetInt32() : 0;
         if (!double.IsFinite(duration) || duration <= 0) throw new InvalidDataException("Mediafilen saknar giltig längd.");
-        return new(duration, width, height, streams.Count(s => s.TryGetProperty("codec_type", out var kind) && kind.GetString() == "audio"));
+        // ffmpeg turns the picture before the filter graph, so projects and covers use the turned size.
+        if (IsQuarterTurned(video)) (width, height) = (height, width);
+        var audio = streams.Where(s => s.TryGetProperty("codec_type", out var kind) && kind.GetString() == "audio").ToArray();
+        return new(duration, width, height, audio.Length) { AudioDurationSeconds = audio.Length > 0 ? Seconds(audio[0], "duration") : null };
+    }
+
+    private static double? Seconds(JsonElement item, string name) => item.TryGetProperty(name, out var value)
+        && double.TryParse(value.GetString(), CultureInfo.InvariantCulture, out var seconds) ? seconds : null;
+
+    private static bool IsQuarterTurned(JsonElement video)
+    {
+        if (video.ValueKind != JsonValueKind.Object) return false;
+        double degrees = 0;
+        if (video.TryGetProperty("side_data_list", out var list))
+            foreach (var item in list.EnumerateArray()) if (item.TryGetProperty("rotation", out var turned)) degrees = turned.GetDouble();
+        if (degrees == 0 && video.TryGetProperty("tags", out var tags)) degrees = Seconds(tags, "rotate") ?? 0;
+        return Math.Abs(Math.Abs(degrees) % 180 - 90) < 1;
+    }
+
+    /// <summary>Browser recordings are written as a live stream and never get a length in the header.</summary>
+    private async Task<double> DurationFromPacketsAsync(string path, double start, CancellationToken cancellationToken)
+    {
+        var text = await RunAsync(ffprobe, ["-v", "error", "-protocol_whitelist", "file,pipe", "-show_entries", "packet=pts_time,duration_time", "-of", "csv=p=0", path], JobTimeout, cancellationToken, keepEnd: true);
+        double first = double.PositiveInfinity, last = double.NegativeInfinity, end = 0;
+        foreach (var line in text.Split('\n'))
+        {
+            var fields = line.Trim().Split(',');
+            if (!double.TryParse(fields[0], CultureInfo.InvariantCulture, out var time)) continue;
+            var length = fields.Length > 1 && double.TryParse(fields[1], CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;
+            first = Math.Min(first, time); last = Math.Max(last, time); end = Math.Max(end, time + length);
+        }
+        // A single instant is a still picture, not a video with a length.
+        return last > first ? end - start : 0;
     }
 
     public async Task ExtractFrameAsync(VideoProject project, double sourceSeconds, string outputPng, CancellationToken cancellationToken = default)
@@ -54,6 +88,7 @@ public sealed class MediaEngine
             args.AddRange(["-/filter_complex", script, "-map", "[vout]", "-frames:v", "1", "-an", "-map_metadata", "-1", "-threads", "2", temporary]);
             await RunAsync(ffmpeg, args, JobTimeout, cancellationToken);
             if (!File.Exists(temporary) || new FileInfo(temporary).Length == 0) throw new InvalidDataException("Ingen bildruta kunde hämtas.");
+            if (!OverlaySequence.IsFullFramePng(temporary, p.Width, p.Height)) throw new InvalidDataException(SizeMismatch);
             cancellationToken.ThrowIfCancellationRequested(); File.Move(temporary, outputPng, true);
         }
         finally { DeleteTemporary(temporary); DeleteTemporary(script); }
@@ -105,6 +140,9 @@ public sealed class MediaEngine
             var result = await ProbeAsync(temporary, cancellationToken);
             if (Math.Abs(result.DurationSeconds - keep.Sum(r => r.End - r.Start)) > .12 || result.AudioStreamCount != (audio is null ? 0 : 1))
                 throw new InvalidDataException("Exportens längd eller ljudspår stämmer inte med redigeringen.");
+            if (result.AudioDurationSeconds is { } heard && Math.Abs(heard - keep.Sum(r => r.End - r.Start)) > .12)
+                throw new InvalidDataException("Exportens ljud är inte lika långt som bilden.");
+            if (result.Width != p.Width + p.Width % 2 || result.Height != p.Height + p.Height % 2) throw new InvalidDataException(SizeMismatch);
             await RunAsync(ffmpeg, ["-nostdin", "-v", "error", "-threads", "2", "-protocol_whitelist", "file,pipe", "-i", temporary, "-map", "0:v:0", "-map", "0:a?", "-f", "null", "-"], JobTimeout, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested(); File.Move(temporary, outputMp4, true);
         }
@@ -178,7 +216,8 @@ public sealed class MediaEngine
             {
                 var track = selected[i];
                 args.AddRange(["-threads", "2", "-protocol_whitelist", "file,pipe", "-i", track.Path]);
-                graph.Append($"[{i}:a:0]aresample=16000,aformat=sample_fmts=fltp:channel_layouts=mono,");
+                // Imported audio may start after the picture. Fill the gap before the clock is reset.
+                graph.Append($"[{i}:a:0]aresample=16000{(track.Name == "mixed" ? ":async=1:first_pts=0" : "")},aformat=sample_fmts=fltp:channel_layouts=mono,");
                 if (track.OffsetSeconds < 0) graph.Append($"atrim=start={N(-track.OffsetSeconds)},");
                 graph.Append("asetpts=PTS-STARTPTS,");
                 if (track.OffsetSeconds > 0) graph.Append($"adelay={N(track.OffsetSeconds * 1000)}:all=1,");
@@ -264,7 +303,7 @@ public sealed class MediaEngine
         if (nativeAudioCount > 0 && (p.AudioTracks.Count > 0 && selected.Length == p.AudioTracks.Count
             || p.AudioTracks.Count == 0 && p.IncludeMicrophone && p.IncludeSystemAudio))
         {
-            graph.Append($"[0:a:0]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=duration={N(p.DurationSeconds)}[abase];"); return "abase";
+            graph.Append($"[0:a:0]aresample=48000:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=duration={N(p.DurationSeconds)}[abase];"); return "abase";
         }
         if (p.AudioTracks.Count == 0)
         {
@@ -287,7 +326,7 @@ public sealed class MediaEngine
         return "abase";
     }
 
-    internal static async Task<string> RunAsync(string executable, IEnumerable<string> arguments, TimeSpan timeout, CancellationToken cancellationToken)
+    internal static async Task<string> RunAsync(string executable, IEnumerable<string> arguments, TimeSpan timeout, CancellationToken cancellationToken, bool keepEnd = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (timeout <= TimeSpan.Zero || timeout > TimeSpan.FromHours(24)) throw new ArgumentOutOfRangeException(nameof(timeout));
@@ -295,7 +334,7 @@ public sealed class MediaEngine
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         using var process = Process.Start(start) ?? throw new IOException("Medieverktyget kunde inte startas.");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken); deadline.CancelAfter(timeout);
-        var stdout = ReadBoundedAsync(process.StandardOutput, 2 * 1024 * 1024);
+        var stdout = ReadBoundedAsync(process.StandardOutput, 2 * 1024 * 1024, keepEnd);
         var stderr = ReadBoundedAsync(process.StandardError, 64 * 1024);
         try { await process.WaitForExitAsync(deadline.Token); }
         catch (OperationCanceledException)
@@ -308,15 +347,19 @@ public sealed class MediaEngine
         if (process.ExitCode != 0) throw new MediaProcessException(process.ExitCode, error);
         return output;
     }
-    private static async Task<string> ReadBoundedAsync(StreamReader stream, int maximum)
+    private static async Task<string> ReadBoundedAsync(StreamReader stream, int maximum, bool keepEnd = false)
     {
         var text = new StringBuilder(); var buffer = new char[4096]; int read;
-        while ((read = await stream.ReadAsync(buffer)) > 0) { var remaining = maximum - text.Length; if (remaining > 0) text.Append(buffer, 0, Math.Min(read, remaining)); }
+        while ((read = await stream.ReadAsync(buffer)) > 0)
+        {
+            if (keepEnd) { text.Append(buffer, 0, read); if (text.Length > 2 * maximum) text.Remove(0, text.Length - maximum); continue; }
+            var remaining = maximum - text.Length; if (remaining > 0) text.Append(buffer, 0, Math.Min(read, remaining));
+        }
         return text.ToString();
     }
     internal static void RequireFile(string path)
     {
-        if (!Path.IsPathFullyQualified(path) || !File.Exists(path) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+        if (!Path.IsPathFullyQualified(path) || !File.Exists(path) || LinkGuard.IsLink(path, File.GetAttributes(path)))
             throw new InvalidDataException("En nödvändig lokal mediafil saknas eller är en länk.");
     }
     private static void RequireDistinctOutput(VideoProject p, string output)
@@ -338,7 +381,9 @@ public sealed class MediaEngine
     }
 }
 
-public sealed class MediaProcessException(int exitCode, string diagnostic) : IOException("Medieverktyget misslyckades. Kontrollera källfiler och tillgängliga kodare.")
+public sealed class MediaProcessException(int exitCode, string diagnostic) : IOException(
+    diagnostic.Contains("Unrecognized option", StringComparison.Ordinal) ? "Den installerade versionen av FFmpeg är för gammal. Installera version 7 eller senare."
+        : "Medieverktyget misslyckades. Kontrollera källfiler och tillgängliga kodare.")
 {
     public int ExitCode { get; } = exitCode;
     public string Diagnostic { get; } = diagnostic;

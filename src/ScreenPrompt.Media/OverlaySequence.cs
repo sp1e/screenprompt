@@ -45,7 +45,7 @@ internal sealed class OverlaySequence : IDisposable
         catch { sequence.Dispose(); throw; }
     }
 
-    private static bool IsFullFramePng(string path, int width, int height)
+    internal static bool IsFullFramePng(string path, int width, int height)
     {
         MediaEngine.RequireFile(path);
         using var file = File.OpenRead(path); Span<byte> header = stackalloc byte[24];

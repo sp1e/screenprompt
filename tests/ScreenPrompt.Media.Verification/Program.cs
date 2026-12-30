@@ -235,6 +235,7 @@ internal static partial class Program
             return Task.CompletedTask;
         });
         await RunTranscriptionProofs();
+        await RunImportProofs();
         await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new { timestampUtc = DateTimeOffset.UtcNow, source = "Generated color segments, PNG layers and PCM sine waves only; no user audio or screen capture", mediaAssemblySha256 = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(typeof(MediaEngine).Assembly.Location))), checks = Checks, fixtureDirectory = root }, new JsonSerializerOptions { WriteIndented = true }));
         foreach (var result in Checks) Console.WriteLine($"{result.Status}: {result.Name} {result.Detail}");
         return Checks.Any(c => c.Status != "passed") ? 1 : 0;

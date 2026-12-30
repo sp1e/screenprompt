@@ -11,6 +11,7 @@ public sealed class TimelinePcmWriter : IDisposable
     public const int SampleRate = 48_000;
     public const int Channels = 2;
     public const int BytesPerFrame = Channels * sizeof(short);
+    internal const int HeaderBytes = 44;
     private static readonly byte[] Silence = new byte[8192];
     private readonly object gate = new();
     private readonly FileStream stream;
@@ -90,7 +91,14 @@ public sealed class TimelinePcmWriter : IDisposable
 
     private void WriteHeader(long dataBytes)
     {
-        Span<byte> header = stackalloc byte[44];
+        long savedPosition = stream.Position;
+        WriteHeader(stream, dataBytes);
+        stream.Position = Math.Max(HeaderBytes, savedPosition);
+    }
+
+    internal static void WriteHeader(FileStream target, long dataBytes)
+    {
+        Span<byte> header = stackalloc byte[HeaderBytes];
         "RIFF"u8.CopyTo(header);
         BinaryPrimitives.WriteUInt32LittleEndian(header[4..], checked((uint)(36 + dataBytes)));
         "WAVEfmt "u8.CopyTo(header[8..]);
@@ -103,10 +111,8 @@ public sealed class TimelinePcmWriter : IDisposable
         BinaryPrimitives.WriteUInt16LittleEndian(header[34..], 16);
         "data"u8.CopyTo(header[36..]);
         BinaryPrimitives.WriteUInt32LittleEndian(header[40..], checked((uint)dataBytes));
-        long savedPosition = stream.Position;
-        stream.Position = 0;
-        stream.Write(header);
-        stream.Position = Math.Max(44, savedPosition);
+        target.Position = 0;
+        target.Write(header);
     }
 
     public void Dispose()

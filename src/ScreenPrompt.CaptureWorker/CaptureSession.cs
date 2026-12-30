@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -16,6 +17,7 @@ internal sealed class CaptureSession : IDisposable
     private readonly TaskCompletionSource<bool> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Dictionary<string, TimelinePcmWriter> writers = new(StringComparer.Ordinal);
     private readonly List<CapturedAudioTrack> tracks = [];
+    private readonly ConcurrentQueue<string> snapshots = new();
     private readonly object audioGate = new();
     private System.Threading.Timer? maximumTimer;
     private System.Threading.Timer? stopDeadline;
@@ -64,7 +66,8 @@ internal sealed class CaptureSession : IDisposable
         options.VideoEncoderOptions.IsFixedFramerate = false;
         options.VideoEncoderOptions.IsThrottlingDisabled = false;
         options.VideoEncoderOptions.IsLowLatencyEnabled = request.LowLatencyEncoder;
-        options.VideoEncoderOptions.IsMp4FastStartEnabled = true;
+        // Moving the index to the front rewrites the whole file at stop. The export does it for the shared copy.
+        options.VideoEncoderOptions.IsMp4FastStartEnabled = false;
         options.LogOptions.IsLogEnabled = false;
         options.MouseOptions.IsMousePointerEnabled = true;
         options.SnapshotOptions.SnapshotsWithVideo = false;
@@ -135,17 +138,19 @@ internal sealed class CaptureSession : IDisposable
             {
                 try { writer.Complete(duration); }
                 catch (Exception error) { callbackFailure ??= error; }
-                finally { writer.Dispose(); }
+                // A full disk can fail again when the last buffer is written.
+                try { writer.Dispose(); }
+                catch (Exception error) { callbackFailure ??= error; }
             }
         }
         if (cancelled)
         {
-            DeleteOwnedFile(videoPath);
-            foreach (CapturedAudioTrack track in tracks) DeleteOwnedFile(track.Path);
-            emit(new WorkerEvent { Kind = "cancelled", ElapsedSeconds = duration });
+            bool deleted = CaptureFiles.TryDelete([videoPath, .. tracks.Select(track => track.Path), .. snapshots]);
+            emit(new WorkerEvent { Kind = "cancelled", ElapsedSeconds = duration, Message = deleted ? null : "Alla filer från den kastade inspelningen kunde inte tas bort." });
             return 0;
         }
-        if (!success || callbackFailure is not null || !File.Exists(videoPath) || new FileInfo(videoPath).Length < 512)
+        bool audioDamaged = callbackFailure is not null;
+        if (!success || audioDamaged && !(CaptureFiles.IsFinishedMp4(videoPath) && RepairTracks()) || !File.Exists(videoPath) || new FileInfo(videoPath).Length < 512)
         {
             emit(new WorkerEvent { Kind = "failed", Message = failureMessage ?? "Inspelningen kunde inte slutföras. Kontrollera valt mål, ljudenheter och ledigt diskutrymme." });
             return 3;
@@ -159,7 +164,9 @@ internal sealed class CaptureSession : IDisposable
             HardwareVerified = false,
             TranscribeMicrophone = request.TranscribeMicrophone && request.Microphone,
             TranscribeSystemAudio = request.TranscribeSystemAudio && request.SystemAudio,
+            Warning = audioDamaged ? "Videon är sparad, men ljudet kan sluta tidigare än bilden. Kontrollera ledigt diskutrymme." : null,
         };
+        if (result.Warning is not null) emit(new WorkerEvent { Kind = "warning", Message = result.Warning });
         string resultPath = Path.Combine(directory, "capture-result.json");
         File.WriteAllText(resultPath, JsonSerializer.Serialize(result, CaptureJson.Options));
         emit(new WorkerEvent { Kind = "completed", Path = resultPath, ElapsedSeconds = duration });
@@ -177,6 +184,7 @@ internal sealed class CaptureSession : IDisposable
             {
                 string path = CaptureValidation.SnapshotPath(directory, command[9..].Trim().Trim('"'));
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                snapshots.Enqueue(path);
                 if (!recorder.TakeSnapshot(path)) emit(new WorkerEvent { Kind = "warning", Message = "Bilden kunde inte tas just nu." });
             }
             catch (ArgumentException) { emit(new WorkerEvent { Kind = "warning", Message = "Bildens filplats är ogiltig." }); }
@@ -193,11 +201,14 @@ internal sealed class CaptureSession : IDisposable
             clock.Stop();
             stopElapsed = clock.Elapsed.TotalSeconds;
         }
+        StopDeadline deadline = new(directory, TimeSpan.FromSeconds(20), TimeSpan.FromMinutes(2));
+        Stopwatch stopClock = Stopwatch.StartNew();
         stopDeadline = new System.Threading.Timer(_ =>
         {
+            if (!deadline.HasExpired(stopClock.Elapsed)) return;
             emit(new WorkerEvent { Kind = "failed", Message = "Inspelningsmotorn svarade inte vid stopp och har avslutats." });
             Environment.Exit(4);
-        }, null, TimeSpan.FromSeconds(20), Timeout.InfiniteTimeSpan);
+        }, null, 1000, 1000);
         _ = Task.Run(() =>
         {
             try { recorder.Stop(); }
@@ -307,11 +318,11 @@ internal sealed class CaptureSession : IDisposable
         return display;
     }
 
-    private static void DeleteOwnedFile(string path)
+    private bool RepairTracks()
     {
-        try { File.Delete(path); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        bool usable = true;
+        foreach (CapturedAudioTrack track in tracks) usable &= CaptureFiles.TryRepairWave(track.Path);
+        return usable;
     }
 
     private static void SafeDiagnostic(Exception error) => Console.Error.WriteLine("capture: " + error.GetType().Name);
