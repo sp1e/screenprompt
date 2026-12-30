@@ -1,0 +1,123 @@
+using System.ComponentModel;
+
+namespace ScreenPrompt;
+
+/// <summary>Row in a UiList or UiCheckList. The list draws the thumbnail but never disposes it.</summary>
+public sealed record UiListRow(string Title, string? Detail = null, Image? Thumbnail = null, object? Tag = null)
+{
+    public override string ToString() => Detail is null ? Title : $"{Title}, {Detail}";
+}
+
+/// <summary>List with 40 pixel rows, or 70 pixels when Thumbnails is set. Other objects than UiListRow show their text.</summary>
+public sealed class UiList : ListBox, IThemed
+{
+    private bool thumbnails;
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal Palette Colors { get; set; } = Palette.For(ThemeChoice.Light);
+    Palette IThemed.Colors { get => Colors; set => Colors = value; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool Thumbnails { get => thumbnails; set { thumbnails = value; SetHeight(); } }
+
+    public UiList()
+    {
+        DrawMode = DrawMode.OwnerDrawFixed; BorderStyle = BorderStyle.None; IntegralHeight = false; Font = Ui.Body;
+        SetHeight();
+    }
+    private void SetHeight() => ItemHeight = Ui.Scale(this, thumbnails ? 70 : 40);
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); SetHeight(); }
+    protected override void OnDpiChangedAfterParent(EventArgs e) { base.OnDpiChangedAfterParent(e); SetHeight(); }
+    protected override void OnDrawItem(DrawItemEventArgs e)
+    {
+        if (e.Index >= 0) ListRowPainter.Paint(e, this, Colors, Items[e.Index], thumbnails, null);
+    }
+}
+
+/// <summary>The same rows with a check box first. Space or a click on the row toggles it, as in CheckedListBox.</summary>
+public sealed class UiCheckList : CheckedListBox, IThemed
+{
+    private bool thumbnails;
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal Palette Colors { get; set; } = Palette.For(ThemeChoice.Light);
+    Palette IThemed.Colors { get => Colors; set => Colors = value; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool Thumbnails { get => thumbnails; set { thumbnails = value; if (IsHandleCreated) RecreateHandle(); } }
+
+    public UiCheckList() { BorderStyle = BorderStyle.None; IntegralHeight = false; CheckOnClick = true; Font = Ui.Body; }
+
+    // CheckedListBox derives the height from its font and ignores the setter.
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public override int ItemHeight { get => Ui.Scale(this, thumbnails ? 70 : 40); set { } }
+    protected override void OnDpiChangedAfterParent(EventArgs e) { base.OnDpiChangedAfterParent(e); if (IsHandleCreated) RecreateHandle(); }
+    protected override void OnDrawItem(DrawItemEventArgs e)
+    {
+        if (e.Index >= 0 && e.Index < Items.Count) ListRowPainter.Paint(e, this, Colors, Items[e.Index], thumbnails, GetItemChecked(e.Index));
+    }
+}
+
+internal static class ListRowPainter
+{
+    public static void Paint(DrawItemEventArgs e, ListControl list, Palette p, object item, bool thumbnails, bool? isChecked)
+    {
+        var bounds = e.Bounds;
+        if (bounds.Width <= 0 || bounds.Height <= 0) return;
+        using var buffer = BufferedGraphicsManager.Current.Allocate(e.Graphics, bounds);
+        var g = buffer.Graphics;
+        var selected = (e.State & DrawItemState.Selected) != 0;
+        var fill = !list.Enabled ? p.Sunken : selected ? p.Accent : p.Surface;
+        using (var brush = new SolidBrush(fill)) g.FillRectangle(brush, bounds);
+        using (var line = new Pen(p.Border)) g.DrawLine(line, bounds.Left, bounds.Bottom - 1, bounds.Right, bounds.Bottom - 1);
+        var ink = !list.Enabled ? p.Disabled : selected ? p.AccentText : p.Foreground;
+        var x = bounds.Left + Ui.Scale(list, 12); var right = bounds.Right - Ui.Scale(list, 12);
+        if (isChecked is { } on)
+        {
+            var size = Ui.Scale(list, 22);
+            UiCheckBox.PaintMark(g, list, p, new(x, bounds.Top + (bounds.Height - size) / 2, size, size), on, list.Enabled);
+            x += size + Ui.Scale(list, 12);
+        }
+        var row = item as UiListRow ?? new UiListRow(list.GetItemText(item) ?? "");
+        if (thumbnails)
+        {
+            // Beside a check box the picture stands last, otherwise first.
+            int width = Ui.Scale(list, 96), height = bounds.Height - Ui.Scale(list, 14);
+            var box = new Rectangle(isChecked is null ? x : right - width, bounds.Top + Ui.Scale(list, 7), width, height);
+            PaintThumbnail(g, row.Thumbnail, box, p);
+            if (isChecked is null) x = box.Right + Ui.Scale(list, 12); else right = box.Left - Ui.Scale(list, 12);
+        }
+        PaintText(g, list, row, new(x, bounds.Top, Math.Max(1, right - x), bounds.Height), ink, selected ? ink : list.Enabled ? p.Muted : p.Disabled, selected || isChecked is not null, thumbnails && isChecked is not null);
+        if ((e.State & DrawItemState.Focus) != 0 && (e.State & DrawItemState.NoFocusRect) == 0)
+            using (var ring = new Pen(selected ? p.AccentText : p.FocusOuter, Ui.Scale(list, 2)))
+                g.DrawRectangle(ring, bounds.Left + 2, bounds.Top + 2, bounds.Width - 5, bounds.Height - 6);
+        buffer.Render(e.Graphics);
+    }
+
+    private static void PaintText(Graphics g, Control list, UiListRow row, Rectangle area, Color ink, Color second, bool strong, bool stacked)
+    {
+        var title = Ui.FontFor(list, strong ? TextStep.Strong16 : TextStep.Body16);
+        if (row.Detail is null) { Ui.DrawText(g, row.Title, title, area, ink); return; }
+        if (stacked)
+        {
+            var middle = area.Top + area.Height / 2;
+            Ui.DrawText(g, row.Title, title, new(area.Left, middle - Ui.Scale(list, 23), area.Width, Ui.Scale(list, 24)), ink);
+            Ui.DrawText(g, row.Detail, Ui.FontFor(list, TextStep.Small14), new(area.Left, middle, area.Width, Ui.Scale(list, 20)), second);
+            return;
+        }
+        title = Ui.FontFor(list, TextStep.Strong16);
+        var width = Math.Min(Ui.Measure(row.Title, title).Width, area.Width);
+        Ui.DrawText(g, row.Title, title, area with { Width = width }, ink);
+        var gap = Ui.Scale(list, 12);
+        if (area.Width - width - gap > 0) Ui.DrawText(g, row.Detail, Ui.FontFor(list, TextStep.Body16), new(area.Left + width + gap, area.Top, area.Width - width - gap, area.Height), second);
+    }
+
+    private static void PaintThumbnail(Graphics g, Image? image, Rectangle box, Palette p)
+    {
+        using (var back = new SolidBrush(p.Stage)) g.FillRectangle(back, box);
+        if (image is not null)
+        {
+            var scale = Math.Min((double)box.Width / image.Width, (double)box.Height / image.Height);
+            int width = Math.Max(1, (int)(image.Width * scale)), height = Math.Max(1, (int)(image.Height * scale));
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            g.DrawImage(image, box.Left + (box.Width - width) / 2, box.Top + (box.Height - height) / 2, width, height);
+        }
+        using var edge = new Pen(p.Border); g.DrawRectangle(edge, box.Left, box.Top, box.Width - 1, box.Height - 1);
+    }
+}

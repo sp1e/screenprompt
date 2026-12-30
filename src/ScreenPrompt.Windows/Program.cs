@@ -27,6 +27,7 @@ internal static class Program
                     modelSha256 = WhisperPins.ModelSha256, installed = TranscriptionServices.Runtime.IsInstalled });
                 return 0;
             }
+            if (args.Length == 2 && args[0] == "--app-icon") { AppIcon.Write(args[1]); return 0; }
             if (args.Length == 2 && args[0] == "--ui-proof") { Diagnostics.WriteUiProof(args[1]); return 0; }
             if (args.Length == 3 && args[0] == "--transcription-proof") { Diagnostics.RunTranscriptionProof(args[1], args[2]); return 0; }
             if (args.Length == 3 && args[0] == "--video-ui-proof") { Diagnostics.WriteVideoUiProof(args[1], args[2]); return 0; }
