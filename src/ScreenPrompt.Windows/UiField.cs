@@ -100,6 +100,8 @@ public sealed class UiField : Panel, IThemed
         var native = Inner is UpDownBase { Controls.Count: > 0 } upDown ? upDown.Controls[0].Width + 2 : 0;
         var height = Math.Min(Inner.PreferredSize.Height, Height - edge * 2);
         Inner.Bounds = new(pad, (Height - height) / 2 + Ui.Drop(Inner.Font), Math.Max(1, right - pad + native), height);
+        // Without the field's own arrows nothing covers the native ones, so the control ends at the divider.
+        if (!Arrows) { var old = Inner.Region; Inner.Region = new(new Rectangle(0, 0, Math.Max(1, right - pad), height)); old?.Dispose(); }
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -151,6 +153,7 @@ public sealed class UiField : Panel, IThemed
             var g = e.Graphics; var field = (UiField)Parent!;
             Ui.Fill(g, ClientRectangle, field.FillColor);
             var half = Height / 2;
+            using (var divider = new Pen(owner.Enabled ? Colors.ControlBorder : Colors.Border)) g.DrawLine(divider, 0, 0, 0, Height);
             using (var hot = new SolidBrush(Colors.SunkenDeep)) if (held != 0) g.FillRectangle(hot, 1, held > 0 ? 0 : half, Width - 1, half);
             var size = Ui.Scale(this, 14); var ink = owner.Enabled ? Colors.Muted : Colors.Disabled;
             UiIcons.Draw(g, UiIcon.ChevronUp, new((Width - size) / 2f, (half - size) / 2f, size, size), ink);
