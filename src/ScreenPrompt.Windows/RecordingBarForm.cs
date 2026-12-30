@@ -12,6 +12,8 @@ public sealed class RecordingBarForm : Form
     private readonly UiButton stop;
     private readonly UiButton snapshot;
     private readonly CheckBox draw;
+    private readonly CaptureRequest request;
+    private readonly RecordingInkOverlay ink;
     private bool finalizing;
     public event Action? StopRequested;
     public event Action? CancelRequested;
@@ -20,6 +22,7 @@ public sealed class RecordingBarForm : Form
 
     public RecordingBarForm(CaptureClient capture, CaptureRequest request, RecordingInkOverlay ink)
     {
+        this.request = request; this.ink = ink;
         Text = "ScreenPrompt · Inspelning"; AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
         FormBorderStyle = FormBorderStyle.FixedToolWindow; TopMost = true; ShowInTaskbar = true;
         StartPosition = FormStartPosition.Manual; Location = new(Screen.PrimaryScreen!.WorkingArea.Left + 20, Screen.PrimaryScreen.WorkingArea.Top + 20);
@@ -43,7 +46,7 @@ public sealed class RecordingBarForm : Form
         var tool = new UiComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 120, AccessibleName = "Ritverktyg", Margin = new(0, 8, 6, 0) };
         tool.Items.AddRange(["Penna", "Ringa in", "Ruta", "Pil", "Text", "Täck över"]); tool.SelectedIndex = 0;
         tool.SelectedIndexChanged += (_, _) => ink.Tool = (AnnotationTool)tool.SelectedIndex;
-        var color = Ui.Button("Färg…", () => { using var picker = new ColorDialog { Color = ink.StrokeColor }; if (picker.ShowDialog(this) == DialogResult.OK) ink.StrokeColor = picker.Color; });
+        var color = Ui.Button("Färg…", () => { using var excluded = RecordingWindows.ExcludeDialogs(); using var picker = new ColorDialog { Color = ink.StrokeColor }; if (picker.ShowDialog(this) == DialogResult.OK) ink.StrokeColor = picker.Color; });
         var width = new UiComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 70, AccessibleName = "Linjebredd", Margin = new(0, 8, 6, 0) };
         width.Items.AddRange(["2 px", "4 px", "8 px", "12 px"]); width.SelectedIndex = 1;
         width.SelectedIndexChanged += (_, _) => ink.StrokeWidth = new[] { 2, 4, 8, 12 }[width.SelectedIndex];
@@ -55,20 +58,24 @@ public sealed class RecordingBarForm : Form
         {
             var text = $"● Spelar in {TimeSpan.FromSeconds(capture.ElapsedSeconds):mm\\:ss} / 05:00";
             if (status.Text != text) status.Text = text;
-            if (request.Target.Kind == "window")
-            {
-                try
-                {
-                    var bounds = RecordingWindows.Bounds(request.Target.WindowHandle);
-                    if (bounds.Size != ink.Size) { StopRequested?.Invoke(); return; }
-                    ink.Location = bounds.Location;
-                }
-                catch (IOException) { StopRequested?.Invoke(); }
-            }
+            if (FollowTarget() is not null) StopRequested?.Invoke();
         };
         timer.Start();
         FormClosing += (_, e) => { if (!finalizing) { e.Cancel = true; StopRequested?.Invoke(); } };
         Shown += (_, _) => { RecordingWindows.ExcludeFromCapture(Handle); };
+    }
+    /// <summary>Moves the ink with the recorded window. Returns why the recording cannot go on, or null.</summary>
+    public string? FollowTarget()
+    {
+        if (request.Target.Kind != "window") return null;
+        try
+        {
+            var bounds = RecordingWindows.Bounds(request.Target.WindowHandle);
+            if (bounds.Size != ink.Size) return "Fönstret som spelades in bytte storlek eller minimerades. Inspelningen har stoppats.";
+            ink.Location = bounds.Location;
+            return null;
+        }
+        catch (IOException) { return "Fönstret som spelades in har stängts. Inspelningen har stoppats."; }
     }
     public void Finalizing()
     {

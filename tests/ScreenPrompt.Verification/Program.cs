@@ -20,6 +20,7 @@ internal static partial class Program
     private static int Main(string[] args)
     {
         if (args.Length > 0 && args[0] == "--producer") return Producer(args);
+        if (args.Length == 2 && args[0] is "--catalog" or "--record") return FakeWorker(args);
         if (args.Contains("--clipboard-readiness"))
         {
             using var readinessSnapshot = ClipboardSnapshot.Capture(out var reason);
@@ -120,8 +121,10 @@ internal static partial class Program
             using var conflicting = new GlobalHotkey();
             Require(!conflicting.Registered && conflicting.ErrorCode != 0, "Conflicting registration was not reported");
         });
+        VerifyTray(args, testRoot);
         var phase3 = args.Contains("--phase3", StringComparer.Ordinal) ? PreparePhase3(args, testRoot) : null;
-        using var snapshot = ClipboardSnapshot.Capture(out var snapshotReason);
+        var snapshotReason = "Clipboard tests turned off with --no-clipboard.";
+        using var snapshot = args.Contains("--no-clipboard") ? null : ClipboardSnapshot.Capture(out snapshotReason);
         clipboardUsable = snapshot is not null;
         expectedSequence = snapshot?.Sequence ?? GetClipboardSequenceNumber();
         try

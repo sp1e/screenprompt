@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using ScreenPrompt.Capture;
 
@@ -18,6 +19,7 @@ public sealed class CaptureClient : IAsyncDisposable
     public double ElapsedSeconds => clock.Elapsed.TotalSeconds;
     public Task<CaptureResult> Completion => completed.Task;
     public event Action<string>? SnapshotSaved;
+    public event Action<string>? Warning;
     public static string WorkerPath => Path.Combine(AppContext.BaseDirectory, "capture", "ScreenPrompt.CaptureWorker.exe");
 
     private CaptureClient(Process process, string directory)
@@ -32,7 +34,16 @@ public sealed class CaptureClient : IAsyncDisposable
     {
         UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
         RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+        StandardInputEncoding = CommandEncoding(),
     };
+
+    // The worker reads commands with its new console's code page (850 on Swedish Windows). Without a console of its own,
+    // this process would write them with the ANSI code page, and a snapshot path with å, ä or ö would not match the work folder.
+    private static Encoding CommandEncoding()
+    {
+        var codePage = Native.GetOEMCP();
+        return codePage == 65001 ? new UTF8Encoding(false) : CodePagesEncodingProvider.Instance.GetEncoding((int)codePage) ?? Encoding.Default;
+    }
 
     public static async Task<CatalogResult> CatalogAsync(string directory, CancellationToken ct = default)
     {
@@ -89,6 +100,9 @@ public sealed class CaptureClient : IAsyncDisposable
                     case "snapshot":
                         if (message.Path is { } image && IsOwnedPath(image)) SnapshotSaved?.Invoke(image);
                         break;
+                    case "warning":
+                        if (message.Message is { Length: > 0 } warning) Warning?.Invoke(warning);
+                        break;
                     case "completed":
                         clock.Stop();
                         if (message.Path is not { } resultPath || !IsOwnedPath(resultPath)) throw new IOException("Inspelningens resultat saknas.");
@@ -121,8 +135,16 @@ public sealed class CaptureClient : IAsyncDisposable
 
     public async Task<CaptureResult> StopAsync()
     {
-        await CommandAsync("stop");
-        return await completed.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await EndAsync("stop");
+        // The worker has its own stop deadline and reports it. This limit is only for a worker that no longer answers at all.
+        return await completed.Task.WaitAsync(TimeSpan.FromSeconds(150));
+    }
+    public Task CancelAsync() => EndAsync("cancel");
+    private async Task EndAsync(string command)
+    {
+        if (completed.Task.IsCompleted) return;
+        try { await CommandAsync(command); }
+        catch (IOException) { /* The worker is already finishing by itself and has closed its pipe. Its own answer decides the outcome. */ }
     }
 
     public async ValueTask DisposeAsync()
@@ -131,7 +153,8 @@ public sealed class CaptureClient : IAsyncDisposable
         {
             if (!process.HasExited)
             {
-                process.StandardInput.Close();
+                try { process.StandardInput.Close(); }
+                catch (IOException) { /* An unsent command remains for a worker that has closed its pipe. */ }
                 try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(8)); }
                 catch (TimeoutException) { process.Kill(true); await process.WaitForExitAsync(); }
             }
