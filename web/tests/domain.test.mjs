@@ -135,3 +135,18 @@ test('an edits file refuses values of the wrong JSON type with a Swedish message
   const deep = JSON.stringify(doc).replace('"start":0', `"start":${'['.repeat(100000)}${']'.repeat(100000)}`);
   assert.ok(deep.length < 256 * 1024); assert.throws(() => readEditsDocument(deep, source), error => error.constructor === Error && /ändligt tal/.test(error.message));
 });
+test('an edits file from a browser that reads the same video as slightly longer opens to the end of this one', () => {
+  const longer = { duration: 6.0437, width: 1280, height: 720 }, edits = validateEdits(6.0437, { start: 1, end: 6.0437, cuts: [{ start: 2, end: 3 }, { start: 5, end: 6.0437 }], covers: [{ start: 4, end: 6.0437, x: 0, y: 0, width: .5, height: .5 }] }), text = editsDocument(longer, edits, []), doc = JSON.parse(text);
+  for (const duration of [6.0436, 6.04, 5.96]) {
+    const opened = readEditsDocument(text, { ...longer, duration }).edits;
+    assert.equal(opened.end, duration); assert.deepEqual(opened.cuts.at(-1), { start: 5, end: duration }); assert.equal(opened.covers[0].end, duration); assert.deepEqual(opened.cuts[0], { start: 2, end: 3 });
+  }
+  const late = JSON.stringify({ ...doc, edits: { ...doc.edits, cuts: [{ start: 6.01, end: 6.04 }], covers: [{ ...doc.edits.covers[0], start: 6.01, end: 6.04 }] } }), opened = readEditsDocument(late, { ...longer, duration: 6 }).edits; assert.deepEqual([opened.cuts, opened.covers], [[], []], 'An item past the end of this video has nothing to hide');
+  for (const [start, end] of [[1, 6.5], [6.02, 6.01], [3, 2]]) assert.throws(() => readEditsDocument(JSON.stringify({ ...doc, edits: { ...doc.edits, cuts: [{ start, end }] } }), { ...longer, duration: 6 }), `${start}-${end}`);
+});
+test('a cover follows the picture that is drawn, from its first picture until the picture due at its end', () => {
+  const covered = (time, shown, release) => { let filled = false; renderFrame({ canvas: { width: 10, height: 10 }, drawImage() {}, save() {}, restore() {}, fillRect() { filled = true; } }, {}, time, [{ start: 2, end: 4, release, x: 0, y: 0, width: 1, height: 1 }], undefined, shown); return filled; };
+  assert.deepEqual([covered(1.9, 1.9), covered(1.9, 2), covered(2, 1.9), covered(3, 3), covered(4, 4)], [false, true, true, true, false]);
+  assert.deepEqual([covered(4.05, 3.97, 4), covered(4.05, 4, 4), covered(3.95, 4, 4)], [true, false, true]);
+});
+test('a downloaded recording is asked about too, since the page cannot see a cancelled save', () => { assert.equal(replaceQuestion(false, false, true), 'Kontrollera att originalet är sparat på datorn. Inspelningen försvinner här. Ersätt den öppna videon? Redigeringarna, de markerade tidpunkterna och den exporterade videon försvinner. Bilderna och texten finns kvar.'); });
