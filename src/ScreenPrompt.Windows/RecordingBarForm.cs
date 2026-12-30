@@ -2,16 +2,16 @@ using ScreenPrompt.Capture;
 
 namespace ScreenPrompt;
 
-public sealed class RecordingBarForm : Form
+public sealed class RecordingBarForm : UiFittedForm
 {
+    private const string Preliminary = "Preliminär";
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 250 };
-    private readonly Label status = Ui.Role(new Label { AutoSize = true, Font = Ui.Heading, Margin = new(0, 0, 0, 2), UseMnemonic = false }, UiRole.Danger);
-    private readonly Label sources = Ui.Text("", UiRole.Muted, margin: new(0, 0, 0, 8));
-    private readonly Label notice = Ui.Text("", maxWidth: 600, margin: new(0, 0, 0, 8));
-    private readonly Label liveText = Ui.Role(new Label { AutoSize = true, MaximumSize = new(600, 90), Margin = new(0, 0, 0, 8), Visible = false, UseMnemonic = false, AccessibleName = "Preliminär lokal livetext" }, UiRole.Sunken);
-    private readonly UiButton stop;
-    private readonly UiButton snapshot;
-    private readonly CheckBox draw;
+    private readonly WayBand band = new() { Compact = true, Recording = true };
+    private readonly UiStack body = new(gap: 14) { Edges = new(16, 16, 16, 14) };
+    private readonly UiStatus notice = new() { Margin = Padding.Empty };
+    private readonly UiStatus liveStatus = new() { Margin = Padding.Empty };
+    private readonly Label liveText = Ui.Role(new Label { AutoSize = true, Font = Ui.Body, Margin = Padding.Empty, Padding = new(10, 8, 10, 8), UseMnemonic = false, AccessibleName = "Preliminär lokal livetext" }, UiRole.Sunken);
+    private readonly UiButton stop, snapshot, cancel, draw;
     private readonly CaptureRequest request;
     private readonly RecordingInkOverlay ink;
     private bool finalizing;
@@ -20,50 +20,81 @@ public sealed class RecordingBarForm : Form
     public event Action? SnapshotRequested;
     protected override bool ShowWithoutActivation => true;
 
-    public RecordingBarForm(CaptureClient capture, CaptureRequest request, RecordingInkOverlay ink)
+    public RecordingBarForm(CaptureClient capture, CaptureRequest request, RecordingInkOverlay ink) : this(() => capture.ElapsedSeconds, request, ink) { }
+
+    internal RecordingBarForm(Func<double> elapsed, CaptureRequest request, RecordingInkOverlay ink) : base(640)
     {
         this.request = request; this.ink = ink;
-        Text = "ScreenPrompt · Inspelning"; AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        Text = "ScreenPrompt · Inspelning";
         FormBorderStyle = FormBorderStyle.FixedToolWindow; TopMost = true; ShowInTaskbar = true;
         StartPosition = FormStartPosition.Manual; Location = new(Screen.PrimaryScreen!.WorkingArea.Left + 20, Screen.PrimaryScreen.WorkingArea.Top + 20);
-        var body = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new(16, 12, 16, 10) };
-        sources.Text = $"Mikrofon {(request.Microphone ? "på" : "av")} · Datorljud {(request.SystemAudio ? "på" : "av")}";
-        notice.Visible = false;
-        liveText.Padding = new(8, 6, 8, 6);
-        body.Controls.Add(status);
-        body.Controls.Add(sources);
-        body.Controls.Add(notice);
-        body.Controls.Add(liveText);
-        var actions = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new(0, 0, 0, 4) };
-        stop = Ui.Button("Stoppa och granska", () => StopRequested?.Invoke(), ButtonRole.Primary);
-        snapshot = Ui.Button("Ta bild", () => SnapshotRequested?.Invoke());
-        var cancel = Ui.Button("Kasta inspelning", () => CancelRequested?.Invoke(), ButtonRole.Quiet);
-        actions.Controls.AddRange([stop, snapshot, cancel]); body.Controls.Add(actions);
-        body.Controls.Add(Ui.Text("Rita i inspelningen", UiRole.Muted, margin: new(0, 6, 0, 4)));
-        var tools = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new(0, 0, 0, 6) };
-        draw = new CheckBox { Text = "Ritläge", AutoSize = true, Appearance = Appearance.Button, MinimumSize = new(0, 34), TextAlign = ContentAlignment.MiddleCenter, Padding = new(8, 0, 8, 0), Margin = new(0, 3, 6, 0) };
-        draw.CheckedChanged += (_, _) => ink.SetDrawing(draw.Checked);
-        var tool = new UiComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 120, AccessibleName = "Ritverktyg", Margin = new(0, 8, 6, 0) };
-        tool.Items.AddRange(["Penna", "Ringa in", "Ruta", "Pil", "Text", "Täck över"]); tool.SelectedIndex = 0;
-        tool.SelectedIndexChanged += (_, _) => ink.Tool = (AnnotationTool)tool.SelectedIndex;
-        var color = Ui.Button("Färg…", () => { using var excluded = RecordingWindows.ExcludeDialogs(); using var picker = new ColorDialog { Color = ink.StrokeColor }; if (picker.ShowDialog(this) == DialogResult.OK) ink.StrokeColor = picker.Color; });
-        var width = new UiComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 70, AccessibleName = "Linjebredd", Margin = new(0, 8, 6, 0) };
-        width.Items.AddRange(["2 px", "4 px", "8 px", "12 px"]); width.SelectedIndex = 1;
-        width.SelectedIndexChanged += (_, _) => ink.StrokeWidth = new[] { 2, 4, 8, 12 }[width.SelectedIndex];
-        var clear = Ui.Button("Rensa ritning", ink.ClearInk, ButtonRole.Quiet);
-        tools.Controls.AddRange([draw, tool, color, width, clear]); body.Controls.Add(tools);
-        body.Controls.Add(Ui.Text("Ctrl+Alt+Shift+R stoppar · Ctrl+Alt+Shift+S tar bild · Högst 48 ritändringar per inspelning", UiRole.Muted, margin: Padding.Empty));
-        Controls.Add(body); Palette.Apply(this, AppSettings.Load().Theme);
-        timer.Tick += (_, _) =>
-        {
-            var text = $"● Spelar in {TimeSpan.FromSeconds(capture.ElapsedSeconds):mm\\:ss} / 05:00";
-            if (status.Text != text) status.Text = text;
-            if (FollowTarget() is not null) StopRequested?.Invoke();
-        };
+        stop = WithIcon(Ui.Button("Stoppa och granska", () => StopRequested?.Invoke(), ButtonRole.Primary), UiIcon.Stop);
+        snapshot = WithIcon(Ui.Button("Ta bild", () => SnapshotRequested?.Invoke()), UiIcon.Camera);
+        cancel = WithIcon(Ui.Button("Kasta inspelning", () => CancelRequested?.Invoke(), ButtonRole.QuietDanger), UiIcon.Trash);
+        draw = WithIcon(Ui.Button("Ritläge", () => SetDrawing(draw!.Toggled != true)), UiIcon.Pen);
+        draw.Toggled = false;
+        var sources = Ui.Text($"Mikrofon {(request.Microphone ? "på" : "av")} · Datorljud {(request.SystemAudio ? "på" : "av")}"); sources.Font = Ui.Small;
+        body.Add(UiStack.Row(8, new UiGlyph(UiIcon.Mic, 18), sources));
+        body.Add(notice).Add(liveStatus).Add(liveText);
+        foreach (Control row in new Control[] { notice, liveStatus, liveText }) body.Reveal(row, false);
+        body.Add(new UiStack(StackFlow.Row, 8).Add(stop).Add(snapshot).Add(cancel, push: true));
+        body.Add(UiStack.Line());
+        var heading = Ui.Text("Rita i inspelningen"); heading.Font = Ui.SmallStrong;
+        var keys = Ui.Text("Ctrl+Alt+Shift+R stoppar · Ctrl+Alt+Shift+S tar bild · Högst 48 ritändringar per inspelning", UiRole.Muted); keys.Font = Ui.Smallest;
+        body.Add(heading).Add(Tools(), above: -4).Add(keys, above: -2);
+        PrepareBand();
+        Fill(body, band);
+        Palette.Apply(this, AppSettings.Load().Theme);
+        timer.Tick += (_, _) => { ShowTime(elapsed()); if (FollowTarget() is not null) StopRequested?.Invoke(); };
+        ShowTime(elapsed());
         timer.Start();
         FormClosing += (_, e) => { if (!finalizing) { e.Cancel = true; StopRequested?.Invoke(); } };
-        Shown += (_, _) => { RecordingWindows.ExcludeFromCapture(Handle); };
     }
+
+    // Set as soon as there is a window, so that not even its first frame is recorded.
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); RecordingWindows.ExcludeFromCapture(Handle); }
+
+    private static UiButton WithIcon(UiButton button, UiIcon icon) { button.Icon = icon; return button; }
+
+    private void PrepareBand()
+    {
+        // The way to the review goes through a finished recording.
+        band.SetStopEnabled(WayStop.HandOver, false);
+        band.StopSelected += (_, e) => { if (e.Stop == WayStop.Review) StopRequested?.Invoke(); };
+    }
+
+    private UiStack Tools()
+    {
+        var tool = new UiComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 118, AccessibleName = "Ritverktyg" };
+        tool.Items.AddRange(["Penna", "Ringa in", "Ruta", "Pil", "Text", "Täck över"]); tool.SelectedIndex = 0;
+        tool.SelectedIndexChanged += (_, _) => ink.Tool = (AnnotationTool)tool.SelectedIndex;
+        var width = new UiComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 94, AccessibleName = "Linjebredd" };
+        width.Items.AddRange(["2 px", "4 px", "8 px", "12 px"]); width.SelectedIndex = 1;
+        width.SelectedIndexChanged += (_, _) => ink.StrokeWidth = new[] { 2, 4, 8, 12 }[width.SelectedIndex];
+        UiButton color = null!;
+        color = Ui.Button("Färg…", () => PickColor(color));
+        color.Swatch = ink.StrokeColor;
+        var clear = Ui.Button("Rensa ritning", ink.ClearInk, ButtonRole.Quiet);
+        foreach (var button in new[] { draw, color, clear }) button.Padding = new(12, 4, 12, 4);
+        // An opened list is a window of its own and does not inherit the exclusion.
+        foreach (var list in new[] { tool, width }) list.DropDown += (_, _) => RecordingWindows.ExcludeList(list);
+        return new UiStack(StackFlow.Row, 8).Add(draw).Add(tool, width: 118).Add(color).Add(width, width: 94).Add(clear);
+    }
+
+    private void PickColor(UiButton button)
+    {
+        using var excluded = RecordingWindows.ExcludeDialogs();
+        using var picker = new ColorDialog { Color = ink.StrokeColor };
+        if (picker.ShowDialog(this) == DialogResult.OK) button.Swatch = ink.StrokeColor = picker.Color;
+    }
+
+    private void SetDrawing(bool enabled) { draw.Toggled = enabled; ink.SetDrawing(enabled); }
+
+    private void ShowTime(double seconds)
+    {
+        if (!finalizing) band.SetStatus(WayStop.Record, $"Spelar in {TimeSpan.FromSeconds(seconds):mm\\:ss} / 05:00");
+    }
+
     /// <summary>Moves the ink with the recorded window. Returns why the recording cannot go on, or null.</summary>
     public string? FollowTarget()
     {
@@ -77,12 +108,32 @@ public sealed class RecordingBarForm : Form
         }
         catch (IOException) { return "Fönstret som spelades in har stängts. Inspelningen har stoppats."; }
     }
+
     public void Finalizing()
     {
-        finalizing = true; timer.Stop(); draw.Checked = false; stop.Enabled = snapshot.Enabled = notice.Visible = false;
-        status.Text = "Färdigställer inspelningen…";
+        if (finalizing) return;
+        finalizing = true; timer.Stop(); SetDrawing(false);
+        stop.Enabled = snapshot.Enabled = cancel.Enabled = draw.Enabled = false;
+        band.Recording = false; band.SetStatus(WayStop.Record, "Färdigställer…"); band.SetStopEnabled(WayStop.Review, false);
+        body.Reveal(liveStatus, false);
+        ShowNotice("Färdigställer inspelningen…", StatusKind.Busy);
     }
-    public void ShowNotice(string text) { notice.Text = text; notice.Visible = true; }
-    public void ShowLiveText(string text) { liveText.Visible = true; liveText.Text = text; }
+
+    public void ShowNotice(string text, StatusKind kind = StatusKind.Error, UiIcon icon = UiIcon.None) { notice.Show(text, kind, icon); body.Reveal(notice, true); }
+
+    /// <summary>Recognized speech gets a box of its own. What the recognition is doing is shown on a line above it.</summary>
+    public void ShowLiveText(string text)
+    {
+        if (finalizing) return;
+        if (text.StartsWith(Preliminary, StringComparison.Ordinal))
+        {
+            liveText.Text = text;
+            body.Reveal(liveStatus, false); body.Reveal(liveText, true);
+            return;
+        }
+        liveStatus.Show(text, text.StartsWith("Livetexten stannade", StringComparison.Ordinal) ? StatusKind.Error
+            : text.Contains('…') ? StatusKind.Busy : StatusKind.Info);
+        body.Reveal(liveStatus, true);
+    }
     protected override void Dispose(bool disposing) { if (disposing) timer.Dispose(); base.Dispose(disposing); }
 }

@@ -170,6 +170,7 @@ public sealed partial class VideoReviewForm
             project.SelectedImagePaths.Add(path); MarkDirty(); retained = true;
             promptReview?.RefreshImages();
             FollowEditor(frame);
+            if (recordRequested is not null) editor.RecordRequested += (_, _) => recordRequested?.Invoke();
             editor.Show(this);
             SetMessage("Bildrutan är öppen i bildeditorn. Ctrl+C där kopierar bilden med dina markeringar.", StatusKind.Done);
         }
@@ -235,6 +236,8 @@ public sealed partial class VideoReviewForm
             promptReview = new PromptReviewForm(() => project, session.DirectoryPath, saveOpenImages: SaveOpenImages) { DiagnosticMode = DiagnosticMode };
             promptReview.Changed += (_, _) => { MarkDirty(); SyncControls(); };
             promptReview.FormClosed += (_, _) => promptReview = null;
+            promptReview.ReviewRequested += (_, _) => { if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); };
+            if (recordRequested is not null) promptReview.RecordRequested += (_, _) => recordRequested?.Invoke();
             promptReview.Show(this);
         }
         else { promptReview.RefreshImages(); promptReview.Show(); promptReview.Activate(); }

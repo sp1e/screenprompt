@@ -42,7 +42,7 @@ internal static partial class Program
             {
                 using var setup = new RecordingSetupForm(FakeCatalog()) { DiagnosticMode = true };
                 setup.Show();
-                Named<ComboBox>(setup, "Vad vill du spela in?").SelectedIndex = 2;
+                Named<UiStrip>(setup, "Vad vill du spela in?").SelectedIndex = 2;
                 Named<ComboBox>(setup, "Bildkvalitet").SelectedIndex = quality;
                 Labelled<Button>(setup, "Starta inspelning").PerformClick();
                 Equal(DialogResult.OK, setup.DialogResult, "Setup was not accepted");
@@ -109,7 +109,7 @@ internal static partial class Program
             using var tray = new TrayContext(false, false, null);
             static async Task Damaged() { await Task.Yield(); throw new InvalidDataException("Projektet är skadat."); }
             tray.TrackImport(Damaged());
-            var message = await MessageShown("Projektet är skadat.");
+            var message = await MessageShown("Projektet är skadat");
             await Answer(message, DialogResult.OK);
         });
         RunUi("messages.own-window-asks-and-returns-the-named-answer", async () =>
@@ -239,8 +239,8 @@ internal static partial class Program
             var inBar = false;
             using var watch = new System.Windows.Forms.Timer { Interval = 20, Enabled = true }; watch.Tick += (_, _) => inBar |= Texts(bar).Contains("Syntetisk varning.");
             await Shown<VideoReviewForm>();
-            var message = await MessageShown("Syntetisk varning.");
-            Equal(1, DialogText(message).Split("Syntetisk varning.").Length - 1, "Times in the message");
+            var message = await MessageShown("Syntetisk varning");
+            Equal(1, DialogText(message).Split("Syntetisk varning").Length - 1, "Times in the message");
             await Answer(message, DialogResult.OK);
             await Task.Delay(300);
             Require(FindDialog() == 0 && !inBar, "The warning was shown more than once");
@@ -259,7 +259,7 @@ internal static partial class Program
         RunRecording("recording.dialogs-are-excluded-from-the-video", root, video, "", async (tray, bar) =>
         {
             var ink = Application.OpenForms.OfType<RecordingInkOverlay>().Single();
-            Labelled<CheckBox>(bar, "Ritläge").Checked = true;
+            Labelled<Button>(bar, "Ritläge").PerformClick();
             Named<ComboBox>(bar, "Ritverktyg").SelectedIndex = (int)AnnotationTool.Text;
             PostMessage(ink.Handle, 0x0201, 1, (40 << 16) | 40);
             var text = await Shown<TextDialog>();
@@ -310,6 +310,39 @@ internal static partial class Program
             Labelled<Button>(bar, "Stoppa och granska").PerformClick();
             await CloseReview();
         });
+        RunRecording("band.stops-lead-between-the-windows", root, video, "", async (tray, bar) =>
+        {
+            tray.ToggleRecording();
+            var review = await Shown<VideoReviewForm>();
+            var prompt = await Shown<PromptReviewForm>();
+            foreach (var form in new Form[] { review, prompt })
+            {
+                Require(BandOf(form).IsStopEnabled(WayStop.Record), form.GetType().Name + " has no way back to the recording");
+                await LeadsToRecording(form);
+            }
+            Require(review.Visible && prompt.Visible, "A new recording closed the windows that were open");
+            Require(BandOf(prompt).IsStopEnabled(WayStop.Review), "The prompt has no way back to the review");
+            var asked = false; prompt.ReviewRequested += (_, _) => asked = true;
+            BandOf(prompt).Activate((int)WayStop.Review);
+            Require(asked && review.Visible && review.WindowState == FormWindowState.Normal, "The prompt does not lead back to the review");
+            prompt.Close(); await Until(() => prompt.IsDisposed, "closed prompt");
+            BandOf(review).Activate((int)WayStop.HandOver);
+            await Shown<PromptReviewForm>();
+            await CloseReview();
+        });
+        RunUi("band.image-editor-leads-to-a-recording", async () =>
+        {
+            using var data = DataRoot(Path.Combine(root, "band-editor"));
+            using var mode = Variable(FakeMode, ""); using var source = Variable(FakeVideo, video);
+            using var tray = new TrayContext(false, false, null);
+            tray.PickRegion = () => Solid(Color.Red);
+            tray.CaptureRegion();
+            var editor = await Shown<EditorForm>();
+            Require(BandOf(editor).IsStopEnabled(WayStop.Record), "The image editor has no way back to the recording");
+            await LeadsToRecording(editor);
+            Require(editor.Visible, "A new recording closed the image editor");
+            editor.Close();
+        });
         var damaged = Path.Combine(root, "damaged.mp4"); File.WriteAllBytes(damaged, new byte[4096]);
         RunRecording("recording.unreadable-video-is-located-and-can-be-saved", root, damaged, "", async (tray, bar) =>
         {
@@ -346,6 +379,22 @@ internal static partial class Program
             Require(FindDialog() != 0 && DialogText(FindDialog()).Contains("Installera ffmpeg"), "Recording can start although it cannot be reviewed");
             await Answer(FindDialog(), DialogResult.OK);
             await started;
+        });
+        RunRecording("recording.band-leads-to-the-review-and-back", root, video, "", async (tray, bar) =>
+        {
+            // The question about discarding is open when the recording is stopped another way. It must not outlive its recording.
+            bar.BeginInvoke(() => Labelled<Button>(bar, "Kasta inspelning").PerformClick());
+            await MessageShown("Kasta den här inspelningen?");
+            tray.GoTo(WayStop.Review);
+            var review = await Shown<VideoReviewForm>();
+            Require(FindDialog() == 0 && bar.IsDisposed, "The question outlived the recording");
+            await Until(() => !IsStopping(tray), "finished stop");
+            tray.GoTo(WayStop.Record);
+            var setup = await Shown<RecordingSetupForm>();
+            Require(!review.IsDisposed, "The way back closed the review");
+            setup.Close();
+            await Until(() => setup.IsDisposed, "closed setup");
+            await CloseReview();
         });
         RunRecording("recording.live-text-failure-still-opens-the-review", root, video, "", async (tray, bar) =>
         {
@@ -400,11 +449,13 @@ internal static partial class Program
 
     // ---- Recording helpers -------------------------------------------------------------------------------------
 
+    private static int recordingRoots;
     private static void RunRecording(string name, string root, string video, string mode, Func<TrayContext, RecordingBarForm, Task> action, string folder = "Åsa Öberg") => RunUi(name, async () =>
     {
         // Letters outside a-z in the data root, and a code page of its own like the console-less app: the recorder has another one.
         var codePage = GetConsoleCP(); SetConsoleCP(1252); using var console = new Restore(() => SetConsoleCP(codePage));
-        using var data = DataRoot(Path.Combine(root, folder, name));
+        // Images cannot be opened past 260 characters, and the session and image names take 92 of them. The test's name does not fit as well.
+        using var data = DataRoot(Path.Combine(root, folder, "r" + ++recordingRoots));
         using var worker = Variable(FakeMode, mode); using var source = Variable(FakeVideo, video);
         using var tray = new TrayContext(false, false, null);
         await action(tray, await StartRecording(tray, 2));
@@ -414,7 +465,7 @@ internal static partial class Program
     {
         tray.ToggleRecording();
         var setup = await Shown<RecordingSetupForm>();
-        Named<ComboBox>(setup, "Vad vill du spela in?").SelectedIndex = kind;
+        Named<UiStrip>(setup, "Vad vill du spela in?").SelectedIndex = kind;
         Labelled<CheckBox>(setup, "Transkribera lokalt efter stopp").Checked = false;
         Labelled<Button>(setup, "Starta inspelning").PerformClick();
         var bar = await Shown<RecordingBarForm>();
@@ -433,6 +484,7 @@ internal static partial class Program
         Require(Directory.GetFiles(session, "snapshot-*.png").Length == 1 && Directory.GetFiles(session, "selected-*.png").Length == 1, "Still fixture missing");
         return session;
     }
+    private static bool IsStopping(TrayContext tray) => (bool)typeof(TrayContext).GetField("stoppingRecording", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(tray)!;
     private static async Task Discard(RecordingBarForm bar)
     {
         bar.BeginInvoke(() => Labelled<Button>(bar, "Kasta inspelning").PerformClick());
@@ -445,6 +497,15 @@ internal static partial class Program
         Require(Directory.Exists(link), "Junction fixture missing");
     }
 
+    private static WayBand BandOf(Form form) => Descendants(form).OfType<WayBand>().Single();
+    private static async Task LeadsToRecording(Form form)
+    {
+        BandOf(form).Activate((int)WayStop.Record);
+        var setup = await Shown<RecordingSetupForm>();
+        setup.DialogResult = DialogResult.Cancel;
+        await Until(() => !Application.OpenForms.OfType<RecordingSetupForm>().Any() && !Application.OpenForms.OfType<RecordingPreparationForm>().Any(), "closed recording setup");
+        await Task.Delay(50);
+    }
     private static async Task CloseReview()
     {
         var review = await Shown<VideoReviewForm>();
@@ -584,7 +645,7 @@ internal static partial class Program
     private static IEnumerable<Control> Descendants(Control parent) => parent.Controls.Cast<Control>().SelectMany(c => Descendants(c).Prepend(c));
     private static T Named<T>(Control parent, string name) where T : Control => Descendants(parent).OfType<T>().Single(c => c.AccessibleName == name);
     private static T Labelled<T>(Control parent, string text) where T : Control => Descendants(parent).OfType<T>().Single(c => c.Text == text);
-    private static string Texts(Control parent) => string.Join(" | ", Descendants(parent).OfType<Label>().Where(l => l.Visible).Select(l => l.Text));
+    private static string Texts(Control parent) => string.Join(" | ", Descendants(parent).Where(c => c is Label or UiStatus && c.Visible).Select(c => c.Text));
 
     private sealed class Restore(Action action) : IDisposable { public void Dispose() => action(); }
     private static IDisposable Variable(string name, string value)

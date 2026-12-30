@@ -3,21 +3,22 @@ using System.ComponentModel;
 namespace ScreenPrompt;
 
 /// <summary>What the panel shows when it opens. Captured once; the panel is rebuilt on every open.</summary>
-public readonly record struct QuickPanelState(bool Recording, bool Busy, bool CaptureHotkey, bool RecordHotkey);
+/// <param name="Progress">Word beside the current stop, such as the recorded time.</param>
+/// <param name="ReviewOpen">A review is open, so that the band can lead to it.</param>
+public readonly record struct QuickPanelState(bool Recording, bool Busy, bool CaptureHotkey, bool RecordHotkey, string? Progress = null, bool ReviewOpen = false);
 
 /// <summary>Small panel above the notification-area icon, opened with a left click.</summary>
-public sealed class QuickPanelForm : Form
+public sealed class QuickPanelForm : UiFittedForm
 {
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal bool DiagnosticMode { get; set; }
     protected override bool ShowWithoutActivation => DiagnosticMode;
-    private const int ContentWidth = 260;
     private readonly Point anchor;
     private readonly Palette colors;
     private readonly bool hideFromCapture;
     private bool closing;
 
-    public QuickPanelForm(QuickPanelState state, Point anchor, Action capture, Action record, Action openVideo, Action openHome)
+    public QuickPanelForm(QuickPanelState state, Point anchor, Action capture, Action record, Action openVideo, Action openHome, Action<WayStop>? goTo = null) : base(412)
     {
         this.anchor = anchor;
         var theme = AppSettings.Load().Theme;
@@ -25,26 +26,19 @@ public sealed class QuickPanelForm : Form
         hideFromCapture = state.Recording || state.Busy;
         Text = "ScreenPrompt"; AccessibleName = "ScreenPrompt snabbpanel";
         FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; KeyPreview = true;
-        StartPosition = FormStartPosition.Manual; AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink; Padding = new(1);
-        var body = Ui.Role(new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new(16, 14, 16, 10) }, UiRole.Surface);
-        body.Controls.Add(Ui.Text("ScreenPrompt", UiRole.Heading, margin: new(0, 0, 0, 2)));
-        var summary = state.Busy ? "Inspelningen startar eller färdigställs." : state.Recording ? "Inspelning pågår." : "Ta en skärmbild eller spela in skärmen.";
-        var summaryLabel = Ui.Text(summary, state.Recording ? UiRole.Danger : UiRole.Muted, ContentWidth, new(0, 0, 0, 10));
-        summaryLabel.Font = Ui.Body;
-        body.Controls.Add(summaryLabel);
-        var captureButton = Wide(Ui.Button(state.Recording ? "Ta bild" : "Ny skärmbild", () => Run(capture),
-            state.Recording ? ButtonRole.Secondary : ButtonRole.Primary, state.CaptureHotkey ? "Ctrl+Alt+Shift+S" : null));
-        var recordButton = Wide(Ui.Button(state.Recording ? "Stoppa och granska" : "Spela in…", () => Run(record),
-            state.Recording ? ButtonRole.Primary : ButtonRole.Secondary, state.RecordHotkey ? "Ctrl+Alt+Shift+R" : null));
+        StartPosition = FormStartPosition.Manual; Padding = new(1);
+        var body = Ui.Role(new UiStack(gap: 10) { Edges = new(17, 16, 17, 10) }, UiRole.Surface);
+        body.Add(Ui.Text("ScreenPrompt", UiRole.Heading)).Add(Summary(state), above: -8);
+        var captureButton = Wide(state.Recording ? "Ta bild" : "Ny skärmbild", state.Recording ? UiIcon.Camera : UiIcon.Region, capture,
+            state.Recording ? ButtonRole.Secondary : ButtonRole.Primary, state.CaptureHotkey ? "Ctrl+Alt+Shift+S" : null);
+        var recordButton = Wide(state.Recording ? "Stoppa och granska" : "Spela in…", state.Recording ? UiIcon.Stop : UiIcon.Record, record,
+            state.Recording ? ButtonRole.Primary : ButtonRole.Secondary, state.RecordHotkey ? "Ctrl+Alt+Shift+R" : null);
         captureButton.Enabled = recordButton.Enabled = !state.Busy;
-        var videoButton = Wide(Ui.Button("Öppna video…", () => Run(openVideo)));
+        var videoButton = Wide("Öppna video…", UiIcon.Film, openVideo, ButtonRole.Secondary);
         videoButton.Enabled = !state.Recording && !state.Busy;
-        UiButton[] buttons = [captureButton, recordButton, videoButton, Wide(Ui.Button("Öppna ScreenPrompt", () => Run(openHome), ButtonRole.Quiet))];
-        // Shortcut hints differ in length; give every button the widest one's width.
-        int widest = buttons.Max(b => b.GetPreferredSize(Size.Empty).Width);
-        foreach (var button in buttons) button.MinimumSize = new(widest, 0);
-        body.Controls.AddRange(buttons);
-        Controls.Add(body);
+        foreach (var button in new[] { captureButton, recordButton, videoButton, Wide("Öppna ScreenPrompt", UiIcon.Window, openHome, ButtonRole.Quiet) })
+            body.Add(button, fill: true);
+        Fill(body, Band(state, goTo));
         Palette.Apply(this, theme);
         // Windows 11 rounds the corners; older builds ignore the attribute.
         int round = 2;
@@ -54,15 +48,39 @@ public sealed class QuickPanelForm : Form
         if (!state.Busy) ActiveControl = state.Recording ? recordButton : captureButton;
     }
 
+    private static Control Summary(QuickPanelState state)
+    {
+        if (state.Busy)
+        {
+            var status = new UiStatus { Margin = Padding.Empty };
+            status.Show("Inspelningen startar eller färdigställs.", StatusKind.Busy);
+            return Ui.Role(status, UiRole.Muted);
+        }
+        var label = Ui.Text(state.Recording ? "Inspelning pågår." : "Ta en skärmbild eller spela in skärmen.", state.Recording ? UiRole.Danger : UiRole.Muted);
+        label.Font = state.Recording ? Ui.Strong : Ui.Body;
+        return label;
+    }
+
+    private WayBand Band(QuickPanelState state, Action<WayStop>? goTo)
+    {
+        var band = new WayBand { Compact = true, Recording = state.Recording && !state.Busy, TabIndex = 1 };
+        band.SetStatus(WayStop.Record, state.Progress);
+        // While a recording runs, the next stop is reached by stopping it.
+        band.SetStopEnabled(WayStop.Review, goTo is not null && !state.Busy && (state.Recording || state.ReviewOpen));
+        band.SetStopEnabled(WayStop.HandOver, goTo is not null && !state.Busy && !state.Recording && state.ReviewOpen);
+        band.StopSelected += (_, e) => Run(() => goTo?.Invoke(e.Stop));
+        return band;
+    }
+
     protected override CreateParams CreateParams
     {
         get { var p = base.CreateParams; p.ClassStyle |= 0x20000; return p; } // CS_DROPSHADOW
     }
 
-    private UiButton Wide(UiButton button)
+    private UiButton Wide(string text, UiIcon icon, Action action, ButtonRole role, string? hint = null)
     {
-        button.MinimumSize = new(Ui.Scale(this, ContentWidth), 0);
-        button.Margin = new(0, 0, 0, 6);
+        var button = Ui.Button(text, () => Run(action), role, hint);
+        button.Icon = icon; button.TextAlign = ContentAlignment.MiddleLeft; button.MinimumSize = new(0, Ui.Scale(this, 48));
         return button;
     }
 
@@ -124,7 +142,7 @@ public sealed class QuickPanelForm : Form
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        using var pen = new Pen(colors.Border);
+        using var pen = new Pen(colors.WindowBorder);
         e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
     }
 }

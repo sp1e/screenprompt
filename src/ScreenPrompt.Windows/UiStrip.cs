@@ -87,8 +87,12 @@ public sealed class UiStrip : UiItemControl
     {
         if (Style == StripStyle.Segments)
         {
-            int left = Width * index / items.Count, right = Width * (index + 1) / items.Count;
-            return new(left, 0, right - left, Height);
+            // Equal parts, except that a longer text gets the room it needs from the others.
+            var share = Width / items.Count;
+            var wide = items.Where(item => NaturalWidth(item) > share).ToArray();
+            var rest = wide.Length == 0 || wide.Length == items.Count || items.Sum(NaturalWidth) > Width ? -1 : (Width - wide.Sum(NaturalWidth)) / (items.Count - wide.Length);
+            int Edge(int count) => count == items.Count ? Width : rest < 0 ? Width * count / items.Count : items.Take(count).Sum(item => NaturalWidth(item) > share ? NaturalWidth(item) : rest);
+            return new(Edge(index), 0, Edge(index + 1) - Edge(index), Height);
         }
         var fit = Fit; var x = 0;
         for (var i = 0; i < index; i++) x += ItemWidth(items[i], fit);

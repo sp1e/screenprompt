@@ -93,22 +93,9 @@ public sealed class CaptureOverlay : Form
         e.Graphics.DrawImageUnscaled(desktop, 0, 0);
         var selected = CaptureGeometry.LocalSelectionToScreen(virtualScreen, start, end);
         selected.Offset(-virtualScreen.X, -virtualScreen.Y);
-        using var shade = new SolidBrush(Color.FromArgb(125, 0, 0, 0));
-        if (dragging && selected.Width > 0 && selected.Height > 0)
-        {
-            e.Graphics.FillRectangle(shade, 0, 0, Width, selected.Top);
-            e.Graphics.FillRectangle(shade, 0, selected.Bottom, Width, Height - selected.Bottom);
-            e.Graphics.FillRectangle(shade, 0, selected.Top, selected.Left, selected.Height);
-            e.Graphics.FillRectangle(shade, selected.Right, selected.Top, Width - selected.Right, selected.Height);
-            using var pen = new Pen(Color.White, 2);
-            e.Graphics.DrawRectangle(pen, selected);
-        }
-        else e.Graphics.FillRectangle(shade, ClientRectangle);
         var primary = Screen.PrimaryScreen?.Bounds ?? virtualScreen;
-        var hint = new Rectangle(primary.Left - virtualScreen.Left + 25, primary.Top - virtualScreen.Top + 25, 600, 42);
-        using var backdrop = new SolidBrush(Color.FromArgb(235, 25, 28, 32));
-        e.Graphics.FillRectangle(backdrop, hint);
-        TextRenderer.DrawText(e.Graphics, "Dra för att välja område  ·  Esc avbryter", Font, hint, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        primary.Offset(-virtualScreen.X, -virtualScreen.Y);
+        CaptureShade.Paint(e.Graphics, this, ClientRectangle, dragging ? selected : Rectangle.Empty, primary);
     }
     protected override void Dispose(bool disposing)
     {

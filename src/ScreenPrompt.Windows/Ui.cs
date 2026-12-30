@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 namespace ScreenPrompt;
 
 /// <summary>Steps of the type scale in pixels at 100 %, with their weight.</summary>
-public enum TextStep { Title28, Section22, Heading18, Heading16, Strong18, Strong16, Body18, Body16, Strong14, Bold14, Small14, Strong13, Small13, Strong12 }
+public enum TextStep { Title28, Section22, Heading20, Heading18, Heading16, Strong18, Strong16, Body18, Body16, Strong14, Bold14, Small14, Strong13, Small13, Strong12 }
 
 public static class Ui
 {
@@ -16,9 +16,11 @@ public static class Ui
     // Points, so that Windows rescales them between monitors: 16, 14, 16, 18, 22 and 28 pixels at 100 %.
     public static readonly Font Body = UiFonts.Create(TextWeight.Regular, 12f);
     public static readonly Font Small = UiFonts.Create(TextWeight.Regular, 10.5f);
+    public static readonly Font Smallest = UiFonts.Create(TextWeight.Regular, 9.75f);
     public static readonly Font Strong = UiFonts.Create(TextWeight.SemiBold, 12f);
     public static readonly Font SmallStrong = UiFonts.Create(TextWeight.SemiBold, 10.5f);
     public static readonly Font Heading = UiFonts.Create(TextWeight.Bold, 13.5f);
+    public static readonly Font CardTitle = UiFonts.Create(TextWeight.Bold, 15f);
     public static readonly Font Section = UiFonts.Create(TextWeight.Bold, 16.5f);
     public static readonly Font Title = UiFonts.Create(TextWeight.Bold, 21f);
 
@@ -62,7 +64,7 @@ public static class Ui
         var (weight, size) = step switch
         {
             TextStep.Title28 => (TextWeight.Bold, 28), TextStep.Section22 => (TextWeight.Bold, 22),
-            TextStep.Heading18 => (TextWeight.Bold, 18), TextStep.Heading16 => (TextWeight.Bold, 16),
+            TextStep.Heading20 => (TextWeight.Bold, 20), TextStep.Heading18 => (TextWeight.Bold, 18), TextStep.Heading16 => (TextWeight.Bold, 16),
             TextStep.Strong18 => (TextWeight.SemiBold, 18), TextStep.Strong16 => (TextWeight.SemiBold, 16),
             TextStep.Body18 => (TextWeight.Regular, 18), TextStep.Body16 => (TextWeight.Regular, 16),
             TextStep.Strong14 => (TextWeight.SemiBold, 14), TextStep.Bold14 => (TextWeight.Bold, 14), TextStep.Small14 => (TextWeight.Regular, 14),

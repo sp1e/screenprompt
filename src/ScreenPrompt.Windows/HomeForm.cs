@@ -7,62 +7,97 @@ public sealed class HomeForm : Form
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool DiagnosticMode { get; set; }
     protected override bool ShowWithoutActivation => DiagnosticMode;
-    private const int ContentWidth = 620;
+    private const int WindowWidth = 640;
     private readonly ComboBox theme = new UiComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 180, AccessibleName = "Utseende: följ systemet, ljust eller mörkt" };
     private bool syncingTheme;
-    private readonly CheckBox startup = new() { Text = "Starta med Windows i bakgrunden", AutoSize = true, Margin = new(0, 2, 0, 0), AccessibleName = "Starta med Windows" };
+    private readonly UiCheckBox startup = new() { Text = "Starta med Windows i bakgrunden", AccessibleName = "Starta med Windows", Margin = Padding.Empty };
+    private readonly string? startupBlocked;
     private bool syncingStartup;
-    private readonly Label feedback = Ui.Text("", margin: new(0, 10, 0, 0));
+    private readonly UiStatus feedback = new() { Margin = Padding.Empty };
+    private readonly UiStack statusRow;
+    private readonly UiScroll scroll;
+    private int fittedHeight;
+    private readonly Action<AnnotationDocument> openImage;
 
-    public HomeForm(Action capture, bool captureHotkey, bool recordHotkey, Action? record = null, Action? openVideo = null, Action? openProject = null)
+    public HomeForm(Action capture, bool captureHotkey, bool recordHotkey, Action? record = null, Action? openVideo = null, Action? openProject = null, string? startupBlocked = null, Action<AnnotationDocument>? openImage = null)
     {
-        Text = "ScreenPrompt";
-        ClientSize = new(720, 800);
-        MinimumSize = new(600, 560);
+        this.openImage = openImage ?? (document => new EditorForm(document).Show());
+        this.startupBlocked = startupBlocked ??= StartupRegistration.BlockReason(Environment.ProcessPath!);
+        Text = "ScreenPrompt"; AutoScaleMode = AutoScaleMode.None;
         StartPosition = FormStartPosition.CenterScreen;
-        feedback.AccessibleName = "Status";
-        var body = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new(32, 28, 32, 24) };
-        body.Controls.Add(Ui.Text("ScreenPrompt", UiRole.Title, margin: new(0, 0, 0, 4)));
-        body.Controls.Add(Ui.Text("Ta en skärmbild eller spela in skärmen, markera det viktiga och kopiera resultatet till din prompt.", UiRole.Muted, ContentWidth, new(0, 0, 0, 8)));
+        var body = new UiStack(gap: 14) { Edges = new(32, 28, 32, 24), MaximumContent = 760 };
+        body.Add(Ui.Text("Vad vill du göra?", UiRole.Title));
+        body.Add(new UiCardButton("Ny skärmbild", "Markera ett område, rita i bilden och kopiera den med Ctrl+C. PrintScreen lämnas till Lightshot.",
+            UiIcon.Region, capture, primary: true, captureHotkey ? "Ctrl+Alt+Shift+S" : null), above: 6);
+        if (!captureHotkey) body.Add(Taken(recordHotkey ? "Ctrl+Alt+Shift+S används av ett annat program. Använd knappen Ny skärmbild."
+            : "Ctrl+Alt+Shift+S och Ctrl+Alt+Shift+R används av ett annat program. Använd knapparna här eller ikonen vid klockan."));
+        body.Add(new UiCardButton("Spela in…", "Spela in upp till fem minuter. Efter stopp granskar du videon och en separat prompt med de bilder du väljer.",
+            UiIcon.Record, record ?? (() => { }), hint: recordHotkey ? "Ctrl+Alt+Shift+R" : null));
+        if (captureHotkey && !recordHotkey) body.Add(Taken("Ctrl+Alt+Shift+R används av ett annat program. Använd knappen Spela in."));
+        body.Add(OpenCard(openVideo ?? (() => { }), openProject ?? (() => { })));
+        body.Add(UiStack.Line(), above: 12);
+        body.Add(Ui.Text("Inställningar", UiRole.Heading), above: 4);
+        body.Add(UiStack.Row(14, Ui.Text("Utseende"), theme));
+        body.Add(startup);
+        if (startupBlocked is not null) body.Add(Ui.Text(startupBlocked, UiRole.Muted), above: -8, left: 32);
+        body.Add(Smallest($"Version {Version()} · Stänger du fönstret fortsätter ScreenPrompt i bakgrunden. Avsluta via ikonen vid klockan."), above: 8);
+        statusRow = Ui.Role(new UiStack { Dock = DockStyle.Bottom, LineAbove = true, Edges = new(32, 16, 32, 14), Visible = false }, UiRole.Surface);
+        statusRow.Add(feedback);
+        scroll = new UiScroll(body);
+        Controls.Add(scroll); Controls.Add(statusRow);
+        PrepareTheme(); PrepareStartup();
+        ClientSize = new(Ui.Scale(this, WindowWidth), 0);
+        FitHeight();
+        MinimumSize = new(Ui.Scale(this, 560), Ui.Scale(this, 480));
+        Palette.Apply(this, AppSettings.Load().Theme);
+    }
 
-        body.Controls.Add(Section("Skärmbild", "Markera ett område, rita i bilden och kopiera den med Ctrl+C. PrintScreen lämnas till Lightshot.",
-            Ui.Button("Ny skärmbild", capture, ButtonRole.Primary, captureHotkey ? "Ctrl+Alt+Shift+S" : null),
-            Ui.Button("Öppna bild…", ImportImage)));
-        body.Controls.Add(Section("Inspelning", "Spela in upp till fem minuter. Efter stopp granskar du videon och en separat prompt med de bilder du väljer.",
-            Ui.Button("Spela in…", record ?? (() => { }), hint: recordHotkey ? "Ctrl+Alt+Shift+R" : null),
-            Ui.Button("Öppna video…", openVideo ?? (() => { })),
-            Ui.Button("Öppna projekt…", openProject ?? (() => { }))));
-        body.Controls.Add(Section("Kopiera utan att spela in", "Granska en text eller lägg en befintlig videofil i urklipp.",
-            Ui.Button("Kopiera prompttext…", CopyPrompt),
-            Ui.Button("Kopiera videofil…", CopyVideo)));
-        var blocked = (captureHotkey, recordHotkey) switch
-        {
-            (false, false) => "Ctrl+Alt+Shift+S och Ctrl+Alt+Shift+R används av ett annat program. Använd knapparna här eller ikonen vid klockan.",
-            (false, true) => "Ctrl+Alt+Shift+S används av ett annat program. Använd knappen Ny skärmbild.",
-            (true, false) => "Ctrl+Alt+Shift+R används av ett annat program. Använd knappen Spela in.",
-            _ => null,
-        };
-        if (blocked is not null) body.Controls.Add(Ui.Text(blocked, UiRole.Danger, ContentWidth, new(0, 4, 0, 0)));
+    private static UiStatus Taken(string text)
+    {
+        var row = new UiStatus { Margin = Padding.Empty };
+        row.Show(text, StatusKind.Error);
+        return row;
+    }
 
-        body.Controls.Add(Ui.Text("Inställningar", UiRole.Heading, margin: new(0, 26, 0, 8)));
-        var themeRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new(0, 0, 0, 8) };
-        themeRow.Controls.Add(Ui.Text("Utseende", margin: new(0, 6, 14, 0)));
+    private static Label Smallest(string text) { var label = Ui.Text(text, UiRole.Muted); label.Font = Ui.Smallest; return label; }
+
+    private UiStack OpenCard(Action openVideo, Action openProject)
+    {
+        var name = Ui.Text("Öppna eller kopiera"); name.Font = Ui.CardTitle;
+        var texts = new UiStack(gap: 2).Add(name).Add(Ui.Text("Granska en text, eller använd en bild, en video eller ett projekt du redan har.", UiRole.Muted));
+        var card = Ui.Role(new UiStack(gap: 8) { Outline = StackOutline.Control, Edges = new(20, 18, 20, 18) }, UiRole.Surface);
+        card.Add(new UiStack(StackFlow.Row, 18).Add(new UiGlyph(UiIcon.Folder, 34)).Add(texts, left: 2, fill: true));
+        card.Add(Equal(Ui.Button("Öppna bild…", ImportImage), Ui.Button("Öppna video…", openVideo), Ui.Button("Öppna projekt…", openProject)), above: 8, left: 54);
+        card.Add(Equal(Ui.Button("Kopiera prompttext…", CopyPrompt), Ui.Button("Kopiera videofil…", CopyVideo)), left: 54);
+        return card;
+    }
+
+    private static UiStack Equal(params UiButton[] buttons)
+    {
+        var row = new UiStack(StackFlow.Equal, 8);
+        foreach (var button in buttons) { button.Padding = new(8, 4, 8, 4); row.Add(button); }
+        return row;
+    }
+
+    private void PrepareTheme()
+    {
         theme.Items.AddRange(["Följ systemet", "Ljust", "Mörkt"]);
         theme.SelectedIndex = (int)AppSettings.Load().Theme;
         theme.SelectedIndexChanged += (_, _) =>
         {
             if (syncingTheme) return;
             try { new AppSettings { Theme = (ThemeChoice)theme.SelectedIndex }.Save(); Palette.Apply(this, (ThemeChoice)theme.SelectedIndex); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { feedback.Text = "Temavalet kunde inte sparas."; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Tell("Temavalet kunde inte sparas.", StatusKind.Error); }
         };
-        themeRow.Controls.Add(theme);
-        body.Controls.Add(themeRow);
+    }
 
-        var startupBlocked = StartupRegistration.BlockReason(Environment.ProcessPath!);
+    private void PrepareStartup()
+    {
         startup.Checked = StartupRegistration.IsEnabled(Environment.ProcessPath!);
         // An existing registration can still be turned off.
         startup.Enabled = startupBlocked is null || startup.Checked;
-        if (StartupRegistration.IsDisabledInWindows(Environment.ProcessPath!)) feedback.Text = StartupRegistration.DisabledInWindowsMessage;
+        startup.AccessibleDescription = startupBlocked;
+        if (StartupRegistration.IsDisabledInWindows(Environment.ProcessPath!)) Tell(StartupRegistration.DisabledInWindowsMessage, StatusKind.Error);
         startup.CheckedChanged += (_, _) =>
         {
             if (syncingStartup) return;
@@ -70,54 +105,41 @@ public sealed class HomeForm : Form
             {
                 StartupRegistration.SetEnabled(Environment.ProcessPath!, startup.Checked);
                 var disabled = startup.Checked && StartupRegistration.IsDisabledInWindows(Environment.ProcessPath!);
-                feedback.Text = disabled ? StartupRegistration.DisabledInWindowsMessage : startup.Checked ? "Autostart är på för ditt Windows-konto." : "Autostart är av.";
+                if (disabled) Tell(StartupRegistration.DisabledInWindowsMessage, StatusKind.Error);
+                else Tell(startup.Checked ? "Autostart är på för ditt Windows-konto." : "Autostart är av.", StatusKind.Done);
                 if (disabled) SyncStartup();
                 if (startupBlocked is not null) startup.Enabled = false;
             }
-            catch (InvalidOperationException e) { startup.Checked = false; startup.Enabled = false; feedback.Text = e.Message; }
+            catch (InvalidOperationException e) { startup.Checked = false; startup.Enabled = false; Tell(e.Message, StatusKind.Error); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-            { feedback.Text = "Autostart kunde inte ändras. Försök igen eller kontrollera Windows-inställningarna."; }
+            { Tell("Autostart kunde inte ändras. Försök igen eller kontrollera Windows-inställningarna.", StatusKind.Error); }
         };
-        body.Controls.Add(startup);
-        if (startupBlocked is not null)
-        {
-            startup.AccessibleDescription = startupBlocked;
-            body.Controls.Add(Ui.Text(startupBlocked, UiRole.Muted, ContentWidth, new(20, 4, 0, 0)));
-        }
-        body.Controls.Add(feedback);
-        body.Controls.Add(Ui.Text($"Version {Version()} · Stänger du fönstret fortsätter ScreenPrompt i bakgrunden. Avsluta via ikonen vid klockan.",
-            UiRole.Muted, ContentWidth, new(0, 26, 0, 0)));
-        Controls.Add(body);
-        body.SizeChanged += (_, _) => Constrain(body, Math.Clamp(body.ClientSize.Width - body.Padding.Horizontal - 8, 320, Ui.Scale(this, ContentWidth)));
-        Palette.Apply(this, AppSettings.Load().Theme);
     }
+
+    /// <summary>The row at the bottom is there only when it has something to say.</summary>
+    internal void Tell(string text, StatusKind kind = StatusKind.Plain)
+    {
+        feedback.Show(text, kind); statusRow.Visible = told = text.Length > 0;
+        if (scroll is not null && WindowState == FormWindowState.Normal && ClientSize.Height == fittedHeight) FitHeight();
+    }
+    // Visible answers false until the window itself is shown, so the state is kept beside it.
+    private bool told;
+    /// <summary>Shows everything without scrolling, as far as the screen allows. A size that the user has chosen is left alone.</summary>
+    private void FitHeight()
+    {
+        var area = (IsHandleCreated ? Screen.FromControl(this) : Screen.PrimaryScreen)?.WorkingArea ?? new(0, 0, 1280, 900);
+        var wanted = scroll.HeightFor(ClientSize.Width) + (told ? statusRow.GetPreferredSize(new(ClientSize.Width, 0)).Height : 0);
+        fittedHeight = Math.Min(wanted, area.Height - Ui.Scale(this, 60));
+        ClientSize = new(ClientSize.Width, fittedHeight);
+        if (Visible && !DiagnosticMode && Bottom > area.Bottom) Top = Math.Max(area.Top, area.Bottom - Height);
+    }
+    internal string StatusText => feedback.Text;
 
     private static string Version()
     {
         var version = Application.ProductVersion;
         var build = version.IndexOf('+');
         return build < 0 ? version : version[..build];
-    }
-
-    private static FlowLayoutPanel Section(string title, string description, params UiButton[] buttons)
-    {
-        var section = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new(0, 18, 0, 0) };
-        section.Controls.Add(Ui.Text(title, UiRole.Heading, margin: new(0, 0, 0, 4)));
-        section.Controls.Add(Ui.Text(description, UiRole.Muted, ContentWidth, new(0, 0, 0, 10)));
-        var row = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = Padding.Empty };
-        foreach (var button in buttons) { button.MinimumSize = new(150, 0); row.Controls.Add(button); }
-        section.Controls.Add(row);
-        return section;
-    }
-
-    // Wrap text and button rows at the readable width instead of the window width.
-    private static void Constrain(Control parent, int width)
-    {
-        foreach (Control child in parent.Controls)
-        {
-            if (child is Label or FlowLayoutPanel) child.MaximumSize = new(width, 0);
-            if (child is FlowLayoutPanel) Constrain(child, width);
-        }
     }
 
     private void ImportImage()
@@ -127,24 +149,24 @@ public sealed class HomeForm : Form
         try
         {
             using var source = Image.FromFile(picker.FileName);
-            if ((long)source.Width * source.Height > 80_000_000) { feedback.Text = "Bilden är för stor. Välj ett mindre utsnitt."; return; }
-            new EditorForm(new AnnotationDocument(new Bitmap(source))).Show();
+            if ((long)source.Width * source.Height > 80_000_000) { Tell("Bilden är för stor. Välj ett mindre utsnitt.", StatusKind.Error); return; }
+            openImage(new AnnotationDocument(new Bitmap(source)));
         }
-        catch (Exception e) when (e is IOException or ArgumentException or OutOfMemoryException or ExternalException) { feedback.Text = "Bilden kunde inte öppnas. Prova en PNG- eller JPEG-bild."; }
+        catch (Exception e) when (e is IOException or ArgumentException or OutOfMemoryException or ExternalException) { Tell("Bilden kunde inte öppnas. Prova en PNG- eller JPEG-bild.", StatusKind.Error); }
     }
     private void CopyPrompt()
     {
         var text = TextDialog.Ask(this, "Kopiera prompttext", "Skriv eller klistra in texten. Du kan ändra den innan du kopierar.", "Kopiera");
         if (string.IsNullOrEmpty(text)) return;
-        try { ClipboardService.CopyText(text); feedback.Text = "Texten är kopierad. Klistra in med Ctrl+V."; }
-        catch (ExternalException) { feedback.Text = "Urklipp är upptaget. Försök kopiera igen."; }
+        try { ClipboardService.CopyText(text); Tell("Texten är kopierad. Klistra in med Ctrl+V.", StatusKind.Done); }
+        catch (ExternalException) { Tell("Urklipp är upptaget. Försök kopiera igen.", StatusKind.Error); }
     }
     private void CopyVideo()
     {
         using var picker = new OpenFileDialog { Filter = "Videofiler|*.mp4;*.webm;*.mov;*.mkv", Title = "Välj en befintlig videofil att kopiera" };
         if (picker.ShowDialog(this) != DialogResult.OK) return;
-        try { ClipboardService.CopyFile(picker.FileName); feedback.Text = "Videofilen är kopierad. Klistra in i ett program som tar emot videofiler. En tillfällig fil behålls för inklistringen."; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ExternalException or ArgumentException) { feedback.Text = "Videofilen kunde inte kopieras. Välj MP4, WebM, MOV eller MKV och försök igen."; }
+        try { ClipboardService.CopyFile(picker.FileName); Tell("Videofilen är kopierad. Klistra in i ett program som tar emot videofiler. En tillfällig fil behålls för inklistringen.", StatusKind.Done); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ExternalException or ArgumentException) { Tell("Videofilen kunde inte kopieras. Välj MP4, WebM, MOV eller MKV och försök igen.", StatusKind.Error); }
     }
     // Shows the current state without writing it back. Task Manager and the tray menu can change it while the window is open.
     private void SyncStartup()
@@ -152,7 +174,7 @@ public sealed class HomeForm : Form
         syncingStartup = true;
         try { startup.Checked = StartupRegistration.IsEnabled(Environment.ProcessPath!); }
         finally { syncingStartup = false; }
-        if (startup.Checked && feedback.Text == StartupRegistration.DisabledInWindowsMessage) feedback.Text = "";
+        if (startup.Checked && feedback.Text == StartupRegistration.DisabledInWindowsMessage) Tell("");
     }
     protected override void OnActivated(EventArgs e)
     {

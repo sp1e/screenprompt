@@ -71,8 +71,7 @@ internal static class Program
         var saved = WriteErrorReport(error);
         // Autostart uses --tray. Without a message the app would only be missing from the tray. The verification switches must not wait for an answer.
         if (args.Any(a => a != "--tray")) return;
-        MessageBox.Show("ScreenPrompt kunde inte starta. " + (saved ? "En teknisk felrapport har sparats i appens datamapp." : "Appens datamapp går inte att skriva till. Kontrollera att disken är ansluten."),
-            "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        TrayMessages.StartFailed(saved);
     }
 
     internal static bool WriteErrorReport(Exception error)

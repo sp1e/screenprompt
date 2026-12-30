@@ -6,8 +6,9 @@ namespace ScreenPrompt;
 /// <summary>Semantic role of a control. Colors follow the role, so both themes swap the whole pair.
 /// Heading, Section and Title are the 18, 22 and 28 pixel headings; Muted is 14 pixel secondary text.</summary>
 public enum UiRole { Default, Muted, Heading, Title, Surface, Sunken, Stage, Danger, Frame, Section, Band }
-/// <summary>Strong is the one action that belongs to the current step. Danger is filled, DangerText is a quieter destructive action.</summary>
-public enum ButtonRole { Secondary, Primary, Quiet, Strong, Danger, DangerText }
+/// <summary>Strong is the one action that belongs to the current step. Danger is filled, DangerText is a quieter destructive action
+/// and QuietDanger has no outline.</summary>
+public enum ButtonRole { Secondary, Primary, Quiet, Strong, Danger, DangerText, QuietDanger }
 
 /// <summary>Controls that paint themselves read their colors from here; Palette.Apply sets them.</summary>
 internal interface IThemed { Palette Colors { get; set; } }

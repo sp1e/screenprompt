@@ -98,7 +98,7 @@ public sealed class UiButton : Button, IThemed
     private (Color Fill, Color Border, Color Text, int Width) Look()
     {
         var p = Colors;
-        if (!Enabled) return Role == ButtonRole.Quiet ? (BackColor, BackColor, p.Disabled, 0) : (p.Sunken, p.Border, p.Disabled, Role == ButtonRole.Strong ? 2 : 1);
+        if (!Enabled) return Role is ButtonRole.Quiet or ButtonRole.QuietDanger ? (BackColor, BackColor, p.Disabled, 0) : (p.Sunken, p.Border, p.Disabled, Role == ButtonRole.Strong ? 2 : 1);
         var down = (pressed || Preview == PreviewState.Pressed) && !busy;
         var over = (hover || Preview == PreviewState.Hover) && !busy;
         if (toggled == true) return (down ? p.AccentPressed : over ? p.AccentHover : p.Accent, p.Foreground, p.AccentText, 1);
@@ -107,6 +107,7 @@ public sealed class UiButton : Button, IThemed
             case ButtonRole.Primary: return (down ? p.AccentPressed : over ? p.AccentHover : p.Accent, Color.Empty, p.AccentText, 0);
             case ButtonRole.Danger: return (down || over ? p.DangerHover : p.Danger, Color.Empty, p.DangerText, 0);
             case ButtonRole.Quiet: return (down ? p.SunkenDeep : over ? p.Sunken : BackColor, Color.Empty, p.Foreground, 0);
+            case ButtonRole.QuietDanger: return (down || over ? p.DangerSurface : BackColor, Color.Empty, p.Danger, 0);
             case ButtonRole.DangerText: return (down || over ? p.DangerSurface : p.Surface, down || over ? p.Danger : p.ControlBorder, p.Danger, 1);
             default:
                 var strong = Role == ButtonRole.Strong;

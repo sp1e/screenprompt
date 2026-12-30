@@ -136,6 +136,18 @@ internal static class RecordingWindows
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out RECT rectangle);
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr window, uint attribute, out RECT rectangle, int size);
     [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] private static extern bool GetComboBoxInfo(IntPtr window, ref COMBOBOXINFO info);
+    [StructLayout(LayoutKind.Sequential)] private struct COMBOBOXINFO { public int Size; public RECT Item, Button; public int State; public IntPtr Combo, Edit, List; }
+    /// <summary>Keeps the opened list of a combo box out of the video.</summary>
+    public static bool ExcludeList(ComboBox combo) => ListOf(combo) is var list && list != 0 && ExcludeFromCapture(list);
+    internal static IntPtr ListOf(ComboBox combo)
+    {
+        var info = new COMBOBOXINFO { Size = Marshal.SizeOf<COMBOBOXINFO>() };
+        return GetComboBoxInfo(combo.Handle, ref info) ? info.List : 0;
+    }
+    /// <summary>For a window that lives on between recordings.</summary>
+    public static void SetExcluded(IntPtr window, bool excluded) => SetWindowDisplayAffinity(window, excluded ? 0x11u : 0);
+    internal static bool IsExcluded(IntPtr window) => GetWindowDisplayAffinity(window, out var affinity) && affinity == 0x11;
     public static bool ExcludeFromCapture(IntPtr window) => SetWindowDisplayAffinity(window, 0x11);
     /// <summary>Keeps dialogs that open before Dispose out of the video. The exclusion applies per window and is not
     /// inherited from the owner, and Windows' own dialogs offer no other moment before they are drawn.</summary>
