@@ -1,27 +1,28 @@
 namespace ScreenPrompt;
 
-public sealed class RecordingPreparationForm : Form
+public sealed class RecordingPreparationForm : UiFittedForm
 {
     private bool mayClose;
     private readonly Action cancel;
-    private readonly Label text = Ui.Role(new Label { Text = "Förbereder inspelningen…", Dock = DockStyle.Top, AutoSize = true, Padding = new(0, 0, 0, 12) }, UiRole.Heading);
+    private readonly Label text = Ui.Text("Förbereder inspelningen…", UiRole.Heading);
+    private readonly UiButton cancelButton;
     protected override bool ShowWithoutActivation => true;
-    public RecordingPreparationForm(Action cancel)
+
+    public RecordingPreparationForm(Action cancel) : base(420)
     {
         this.cancel = cancel;
-        Text = "ScreenPrompt"; ClientSize = new(420, 150); FormBorderStyle = FormBorderStyle.FixedDialog;
+        Text = "ScreenPrompt"; FormBorderStyle = FormBorderStyle.FixedDialog;
         MinimizeBox = MaximizeBox = false; ShowInTaskbar = false; TopMost = true;
-        StartPosition = FormStartPosition.CenterScreen; Padding = new(22, 20, 22, 16);
-        var progress = new ProgressBar { Style = ProgressBarStyle.Marquee, Dock = DockStyle.Top, Height = 8, MarqueeAnimationSpeed = 40 };
-        var footer = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
-        var button = Ui.Button("Avbryt", RequestCancel);
-        button.Margin = Padding.Empty;
-        footer.Controls.Add(button);
-        Controls.Add(footer); Controls.Add(progress); Controls.Add(text);
+        StartPosition = FormStartPosition.CenterScreen;
+        cancelButton = Ui.Button("Avbryt", RequestCancel);
+        Fill(new UiStack(gap: 16) { Edges = new(22, 20, 22, 16) }.Add(text)
+            .Add(new UiProgress { Value = null, AccessibleName = "Förbereder inspelningen" })
+            .Add(new UiStack(StackFlow.Row).Add(cancelButton, push: true)));
         Palette.Apply(this, AppSettings.Load().Theme);
     }
+
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); RecordingWindows.ExcludeFromCapture(Handle); }
-    private void RequestCancel() { text.Text = "Avbryter…"; cancel(); }
+    internal void RequestCancel() { text.Text = "Avbryter…"; cancelButton.Enabled = false; cancel(); }
     protected override void OnFormClosing(FormClosingEventArgs e)
     { if (!mayClose) { e.Cancel = true; RequestCancel(); } base.OnFormClosing(e); }
     public void Complete() { mayClose = true; Close(); }
