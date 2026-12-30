@@ -51,7 +51,7 @@ public sealed class MediaEngine
             var graph = AddVideoEffects(p, args, out var video, out _, frameOffset: sourceSeconds - seek);
             graph.Append($"[{video}]null[vout]");
             await File.WriteAllTextAsync(script, graph.ToString(), cancellationToken);
-            args.AddRange(["-filter_complex_script", script, "-map", "[vout]", "-frames:v", "1", "-an", "-map_metadata", "-1", "-threads", "2", temporary]);
+            args.AddRange(["-/filter_complex", script, "-map", "[vout]", "-frames:v", "1", "-an", "-map_metadata", "-1", "-threads", "2", temporary]);
             await RunAsync(ffmpeg, args, JobTimeout, cancellationToken);
             if (!File.Exists(temporary) || new FileInfo(temporary).Length == 0) throw new InvalidDataException("Ingen bildruta kunde hämtas.");
             cancellationToken.ThrowIfCancellationRequested(); File.Move(temporary, outputPng, true);
@@ -92,7 +92,7 @@ public sealed class MediaEngine
                 else { for (int i = 0; i < keep.Count; i++) graph.Append($"[a{i}]"); graph.Append($"concat=n={keep.Count}:v=0:a=1[aout]"); }
             }
             await File.WriteAllTextAsync(script, graph.ToString(), cancellationToken);
-            args.AddRange(["-filter_complex_script", script, "-map", "[vout]"]);
+            args.AddRange(["-/filter_complex", script, "-map", "[vout]"]);
             if (audio is not null) args.AddRange(["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"]); else args.Add("-an");
             args.AddRange(["-map_metadata", "-1", "-map_chapters", "-1", "-sn", "-dn", "-threads", "2", "-fps_mode:v", "vfr", "-enc_time_base:v", "1:1000000", "-t", N(keep.Sum(r => r.End - r.Start)), "-movflags", "+faststart"]);
             var encoder = PreferHardwareEncoder ? "h264_amf" : "libx264";
@@ -200,7 +200,7 @@ public sealed class MediaEngine
             for (int i = 0; i < keep.Count; i++) graph.Append($"[part{i}]");
             graph.Append(keep.Count > 1 ? $"concat=n={keep.Count}:v=0:a=1[out]" : "anull[out]");
             await File.WriteAllTextAsync(script, graph.ToString(), cancellationToken);
-            args.AddRange(["-filter_complex_script", script, "-map", "[out]", "-vn", "-sn", "-dn", "-map_metadata", "-1",
+            args.AddRange(["-/filter_complex", script, "-map", "[out]", "-vn", "-sn", "-dn", "-map_metadata", "-1",
                 "-map_chapters", "-1", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "-threads", "2", "-t", N(duration), temporary]);
             await RunAsync(ffmpeg, args, JobTimeout, cancellationToken);
             var prepared = await ProbeAsync(temporary, cancellationToken);
