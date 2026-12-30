@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO.Pipes;
 using ScreenPrompt.Capture;
 using ScreenPrompt.Media;
@@ -28,6 +30,7 @@ public sealed class TrayContext : ApplicationContext
     private RecordingInkOverlay? ink;
     private readonly List<double> bookmarks = [];
     private List<string> selectedImages = [];
+    private readonly List<string> stopNotices = [];
     private bool startingRecording, stoppingRecording, exitAfterStop;
     private bool exiting, exitApproved;
     private CancellationTokenSource? startingLifetime;
@@ -55,7 +58,13 @@ public sealed class TrayContext : ApplicationContext
         startupItem = new("Starta med Windows") { CheckOnClick = false };
         startupItem.Click += (_, _) =>
         {
-            try { StartupRegistration.SetEnabled(Environment.ProcessPath!, !StartupRegistration.IsEnabled(Environment.ProcessPath!)); }
+            try
+            {
+                var enable = !StartupRegistration.IsEnabled(Environment.ProcessPath!);
+                StartupRegistration.SetEnabled(Environment.ProcessPath!, enable);
+                if (enable && StartupRegistration.IsDisabledInWindows(Environment.ProcessPath!))
+                    MessageBox.Show(StartupRegistration.DisabledInWindowsMessage, "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
             catch (InvalidOperationException e) { MessageBox.Show(e.Message, "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Information); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
             { MessageBox.Show("Autostart kunde inte ändras.", "ScreenPrompt"); }
@@ -84,9 +93,9 @@ public sealed class TrayContext : ApplicationContext
         tray.DoubleClick += (_, _) => { quickPanel?.Close(); ShowHome(); };
         _ = ListenAsync();
         try { ClipboardService.CleanStaleFiles(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* Clipboard cache is best effort; capture remains available. */ }
+        catch (Exception e) when (ExpectedFailure.Is(e)) { /* Clipboard cache is best effort; capture remains available. */ }
         try { WorkSession.Cleanup(Path.Combine(AppPaths.Root, "work"), TimeSpan.FromDays(7), 5L * 1024 * 1024 * 1024); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* An active job or unavailable cache must not prevent startup. */ }
+        catch (Exception e) when (ExpectedFailure.Is(e)) { /* An active job or unavailable cache must not prevent startup. A linked folder is explained when it is used. */ }
         if (showHome) ShowHome();
         if (exerciseTranscription && exerciseReport is not null && speechSource is not null)
         {
@@ -102,7 +111,7 @@ public sealed class TrayContext : ApplicationContext
             dispatcher.BeginInvoke(new Action(async () =>
             {
                 try { await Diagnostics.ExerciseWorkflowAsync(exerciseReport); }
-                catch (Exception e) when (IsCaptureFailure(e)) { Diagnostics.WriteJson(exerciseReport, new { failed = true, error = e.Message }); ExitThread(); }
+                catch (Exception e) when (ExpectedFailure.Is(e)) { Diagnostics.WriteJson(exerciseReport, new { failed = true, error = e.Message }); ExitThread(); }
                 if (exerciseOnce) ExitThread();
             }));
         }
@@ -154,7 +163,7 @@ public sealed class TrayContext : ApplicationContext
         catch (IOException) { /* OS pipe teardown during exit; no busy retry loop. */ }
     }
 
-    private void ShowHome()
+    internal void ShowHome()
     {
         if (exiting || disposed) return;
         if (home is null || home.IsDisposed)
@@ -177,40 +186,43 @@ public sealed class TrayContext : ApplicationContext
         quickPanel.Activate();
     }
 
-    private async void CaptureRegion()
+    internal Func<Bitmap?> PickRegion { get; set; } = () =>
+    {
+        using var overlay = new CaptureOverlay();
+        return overlay.ShowDialog() == DialogResult.OK ? overlay.Selection : null;
+    };
+    internal async void CaptureRegion()
     {
         if (exiting || disposed) return;
         quickPanel?.Close(); // The keyboard shortcut also works while the panel is open.
         if (recording is not null) { await TakeRecordingSnapshotAsync(); return; }
-        if (capturing) return;
+        if (capturing || Application.OpenForms.OfType<RecordingSetupForm>().Any(f => f.SelectingArea)) return;
         capturing = true;
-        var visible = Application.OpenForms.Cast<Form>().Where(f => f.Visible).ToArray();
+        ConcealedForms? concealed = null;
         try
         {
-            foreach (var form in visible) form.Hide();
+            concealed = new(Application.OpenForms.Cast<Form>());
             await Task.Delay(180, lifetime.Token);
-            using var overlay = new CaptureOverlay();
-            var result = overlay.ShowDialog();
-            foreach (var form in visible.Where(f => !f.IsDisposed)) form.Show();
-            if (result == DialogResult.OK && overlay.Selection is { } image)
-                new EditorForm(new AnnotationDocument(image)).Show();
+            var image = PickRegion();
+            concealed.Dispose();
+            if (image is not null) new EditorForm(new AnnotationDocument(image)).Show();
         }
         catch (OperationCanceledException) { }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or ArgumentException or System.Runtime.InteropServices.ExternalException or OutOfMemoryException)
         { MessageBox.Show("Skärmbilden kunde inte tas. Kontrollera skärmen och försök igen.", "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         finally
         {
-            foreach (var form in visible.Where(f => !f.IsDisposed)) form.Show();
+            concealed?.Dispose();
             capturing = false;
         }
     }
 
-    private void ToggleRecording()
+    internal void ToggleRecording()
     {
         if (exiting || disposed) return;
         quickPanel?.Close();
         if (recording is not null) { _ = StopRecordingAsync(false); return; }
-        if (!startingRecording && !stoppingRecording) _ = StartRecordingAsync();
+        if (!capturing && !startingRecording && !stoppingRecording) _ = StartRecordingAsync();
     }
     private async Task StartRecordingAsync()
     {
@@ -221,6 +233,7 @@ public sealed class TrayContext : ApplicationContext
         try
         {
             preparation.Show();
+            await RequireMediaToolsAsync(startLifetime.Token);
             var catalog = await CaptureClient.CatalogAsync(Path.Combine(AppPaths.Root, "catalog"), startLifetime.Token);
             if (disposed) return;
             preparation.Hide();
@@ -237,7 +250,7 @@ public sealed class TrayContext : ApplicationContext
             var bounds = request.Target.Kind == "window" ? RecordingWindows.Bounds(request.Target.WindowHandle)
                 : new Rectangle(request.Target.X, request.Target.Y, request.Target.Width, request.Target.Height);
             if (bounds.Width < 8 || bounds.Height < 8) throw new IOException("Det valda inspelningsområdet är för litet.");
-            bookmarks.Clear(); selectedImages = [];
+            bookmarks.Clear(); selectedImages = []; stopNotices.Clear();
             await Task.Delay(180, startLifetime.Token);
             preparation.Show();
             recording = await CaptureClient.StartAsync(request, startLifetime.Token);
@@ -249,6 +262,14 @@ public sealed class TrayContext : ApplicationContext
                 if (!dispatcher.IsDisposed) dispatcher.BeginInvoke(new Action(() =>
                 { if (recording == activeClient) OpenRecordingSnapshot(path); }));
             };
+            recording.Warning += text =>
+            {
+                if (!dispatcher.IsDisposed) dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (recording != activeClient) return;
+                    if (stoppingRecording) stopNotices.Add(text); else recordingBar?.ShowNotice(text);
+                }));
+            };
             ink = new RecordingInkOverlay(bounds, work.DirectoryPath, () => recording?.ElapsedSeconds ?? 0);
             ink.Show();
             if (!ink.CanExcludeFromCapture && request.Target.Kind != "window")
@@ -257,6 +278,7 @@ public sealed class TrayContext : ApplicationContext
             recordingBar.StopRequested += () => _ = StopRecordingAsync(false);
             recordingBar.CancelRequested += () =>
             {
+                using var excluded = RecordingWindows.ExcludeDialogs();
                 if (MessageBox.Show(recordingBar, "Kasta den här inspelningen?", "ScreenPrompt", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
                     _ = StopRecordingAsync(true);
             };
@@ -267,10 +289,10 @@ public sealed class TrayContext : ApplicationContext
                     request.Microphone && request.TranscribeMicrophone, request.SystemAudio && request.TranscribeSystemAudio,
                     transcriptionLanguage, () => recording?.ElapsedSeconds ?? 0,
                     text => { if (!disposed && recordingBar is { IsDisposed: false }) recordingBar.ShowLiveText(text); }, lifetime.Token);
-            if (!recordHotkey.Registered) MessageBox.Show(recordingBar, "Inspelningens kortkommando är upptaget. Använd Stoppa och granska i inspelningspanelen.", "ScreenPrompt");
+            if (!recordHotkey.Registered) recordingBar.ShowNotice("Inspelningens kortkommando är upptaget. Använd knappen Stoppa och granska.");
             _ = ObserveCompletionAsync(recording);
         }
-        catch (Exception e) when (IsCaptureFailure(e))
+        catch (Exception e) when (ExpectedFailure.Is(e))
         {
             await ReleaseCaptureAsync();
             if (!disposed && !exitAfterStop) { ShowCaptureError(e); home?.Show(); }
@@ -286,7 +308,7 @@ public sealed class TrayContext : ApplicationContext
     private async Task ObserveCompletionAsync(CaptureClient client)
     {
         try { await client.Completion; }
-        catch (Exception e) when (IsCaptureFailure(e)) { /* Stop path below reports the failure and releases the worker. */ }
+        catch (Exception e) when (ExpectedFailure.Is(e)) { /* Stop path below reports the failure and releases the worker. */ }
         if (recording == client && !stoppingRecording) await StopRecordingAsync(false);
     }
     private async Task TakeRecordingSnapshotAsync()
@@ -296,9 +318,9 @@ public sealed class TrayContext : ApplicationContext
         {
             if (bookmarks.Count >= 100) { recordingBar?.ShowNotice("100 bilder är markerade. Fler bildrutor kan hämtas efter stopp."); return; }
             bookmarks.Add(recording.ElapsedSeconds);
-            await recording.SnapshotAsync(Path.Combine(work.DirectoryPath, $"snapshot-{Guid.NewGuid():N}.png"));
+            await recording.SnapshotAsync($"snapshot-{Guid.NewGuid():N}.png");
         }
-        catch (Exception e) when (IsCaptureFailure(e)) { ShowCaptureError(e); }
+        catch (Exception e) when (ExpectedFailure.Is(e)) { ShowCaptureError(e); }
     }
     private void OpenRecordingSnapshot(string path)
     {
@@ -313,23 +335,25 @@ public sealed class TrayContext : ApplicationContext
             flattened.Save(selected, System.Drawing.Imaging.ImageFormat.Png); selectedImages.Add(selected);
             recordingBar?.ShowNotice($"Bild {selectedImages.Count} tagen. Du kan markera och kopiera bildrutor efter stopp.");
         }
-        catch (Exception e) when (IsCaptureFailure(e)) { ShowCaptureError(e); }
+        catch (Exception e) when (ExpectedFailure.Is(e)) { ShowCaptureError(e); }
     }
     private async Task StopRecordingAsync(bool discard)
     {
         if (recording is null || stoppingRecording) return;
         stoppingRecording = true;
+        var stopReason = discard ? null : recordingBar?.FollowTarget();
         recordingBar?.Finalizing(); ink?.Hide();
         var client = recording;
         WorkSession? reviewWork = null;
         VideoProject? project = null;
+        CaptureResult? result = null;
+        string? discardNotice = null;
         try
         {
             await StopLiveTranscriptionAsync();
-            CaptureResult result;
             if (discard)
             {
-                await client.CommandAsync("cancel");
+                discardNotice = await client.CancelAsync();
                 return;
             }
             result = await client.StopAsync();
@@ -346,48 +370,100 @@ public sealed class TrayContext : ApplicationContext
             };
             reviewWork = work; work = null;
         }
-        catch (Exception e) when (IsCaptureFailure(e)) { if (!disposed) ShowCaptureError(e); }
+        catch (Exception e)
+        {
+            // Nothing awaits this method, so an unexpected failure must be shown here as well.
+            if (!ExpectedFailure.Is(e)) Program.WriteErrorReport(e);
+            if (!disposed && result is not null && File.Exists(result.VideoPath)) await OfferRecordingAsync(result.VideoPath, e);
+            else if (!disposed) ShowCaptureError(e);
+        }
         finally
         {
-            await ReleaseCaptureAsync(); stoppingRecording = false;
+            var folder = work?.DirectoryPath;
+            var discarded = await ReleaseCaptureAsync(discard); stoppingRecording = false;
             if (project is not null && reviewWork is not null)
             {
                 var review = new VideoReviewForm(project, reviewWork); review.Show();
                 if (!exitAfterStop) review.OpenPrompt(transcribeAfterStop);
             }
             else { reviewWork?.Dispose(); home?.Show(); }
+            // The worker reports the same thing both as an event and in its result.
+            string?[] notices = result is null ? [] : exitAfterStop ? [result.Warning] : [stopReason, result.Warning, .. stopNotices];
+            if (!disposed && notices.OfType<string>().Distinct().ToArray() is { Length: > 0 } shown)
+                MessageBox.Show(string.Join("\n\n", shown), "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (!disposed && discard && !discarded)
+                MessageBox.Show($"{discardNotice ?? "Alla filer från den kastade inspelningen kunde inte tas bort."}\n\nFilerna finns här:\n{folder}\n\nMappen rensas automatiskt senare.",
+                    "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             if (exitAfterStop) ExitThread();
         }
     }
-    private async Task ReleaseCaptureAsync()
+    /// <summary>Returns false when a discarded recording left files on disk.</summary>
+    private async Task<bool> ReleaseCaptureAsync(bool discard = false)
     {
         await StopLiveTranscriptionAsync();
         recordingBar?.Finalizing(); recordingBar?.Close(); recordingBar?.Dispose(); recordingBar = null;
         ink?.Close(); ink?.Dispose(); ink = null;
         var client = recording; recording = null;
         if (client is not null) await client.DisposeAsync();
-        work?.Dispose(); work = null; request = null;
+        var folder = work; work = null; request = null;
+        // The worker has exited and released its files. A discarded recording has nothing on the clipboard that must survive.
+        if (discard && folder is not null) return await Task.Run(folder.TryDiscard);
+        folder?.Dispose(); return true;
     }
     private async Task StopLiveTranscriptionAsync()
     {
         var live = liveTranscription; liveTranscription = null;
-        if (live is not null) await live.DisposeAsync();
+        if (live is null) return;
+        try { await live.DisposeAsync(); }
+        // The preview is optional. Its failure must never keep a finished recording from the review.
+        catch (Exception e) { Program.WriteErrorReport(e); }
     }
-    private static bool IsCaptureFailure(Exception e) => e is IOException or UnauthorizedAccessException or InvalidOperationException
-        or System.ComponentModel.Win32Exception or ArgumentException or TimeoutException or OperationCanceledException or System.Text.Json.JsonException
-        or System.Runtime.InteropServices.ExternalException;
-    private static void ShowCaptureError(Exception e)
+    private static async Task RequireMediaToolsAsync(CancellationToken token)
     {
-        var text = e is OperationCanceledException ? "Åtgärden avbröts." : e.Message;
-        MessageBox.Show(text, "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        // The review needs both tools. MediaEngine looks in the same places: the tools folder, then PATH.
+        foreach (var name in new[] { "ffmpeg", "ffprobe" })
+        {
+            var local = Path.Combine(AppContext.BaseDirectory, "tools", name + ".exe");
+            var started = false;
+            try
+            {
+                using var process = Process.Start(new ProcessStartInfo(File.Exists(local) ? local : name + ".exe", "-version") { UseShellExecute = false, CreateNoWindow = true });
+                if (process is not null) { await process.WaitForExitAsync(token); started = process.ExitCode == 0; }
+            }
+            catch (Win32Exception) { }
+            if (!started) throw new IOException($"Videoverktyget {name} kunde inte startas. Installera ffmpeg och starta om ScreenPrompt innan du spelar in.");
+        }
+    }
+    internal Func<string?> ChooseRecordingCopy { get; set; } = () =>
+    {
+        using var picker = new SaveFileDialog { Filter = "MP4-video|*.mp4", FileName = $"ScreenPrompt-{DateTime.Now:yyyyMMdd-HHmmss}.mp4", Title = "Spara en kopia av inspelningen" };
+        return picker.ShowDialog() == DialogResult.OK ? picker.FileName : null;
+    };
+    // The work folder is hidden and cleaned automatically, so a finished recording is never left without its path.
+    private async Task OfferRecordingAsync(string video, Exception error)
+    {
+        var text = $"Inspelningen är klar, men den kunde inte öppnas för granskning. {Explain(error)}\n\nVideon finns här:\n{video}\n\nMappen rensas automatiskt. Vill du spara en kopia på en annan plats?";
+        while (MessageBox.Show(text, "ScreenPrompt", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+        {
+            if (ChooseRecordingCopy() is not { } destination) continue;
+            try { await Task.Run(() => File.Copy(video, destination, true)); return; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { ShowCaptureError(e); }
+        }
+    }
+    private static string Explain(Exception e) => e is OperationCanceledException ? "Åtgärden avbröts."
+        : ExpectedFailure.Is(e) ? e.Message : "Ett oväntat fel inträffade. En teknisk felrapport har sparats i appens datamapp.";
+    private void ShowCaptureError(Exception e)
+    {
+        using var excluded = recording is null ? null : RecordingWindows.ExcludeDialogs();
+        MessageBox.Show(Explain(e), "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
     private void OpenVideo() { if (!exiting && !disposed && !importing) { importing = true; TrackImport(OpenVideoAsync()); } }
     private void OpenProject() { if (!exiting && !disposed && !importing) { importing = true; TrackImport(OpenProjectAsync()); } }
-    private async void TrackImport(Task task)
+    internal async void TrackImport(Task task)
     {
         imports.Add(task);
         try { await task; }
-        catch (Exception e) when (IsCaptureFailure(e)) { if (!exiting && !disposed) ShowCaptureError(e); }
+        catch (Exception e) when (ExpectedFailure.Is(e)) { if (!exiting && !disposed) ShowCaptureError(e); }
         finally { imports.Remove(task); importing = false; }
     }
     private async Task OpenVideoAsync()
@@ -403,7 +479,7 @@ public sealed class TrayContext : ApplicationContext
             var project = new VideoProject { SourcePath = picker.FileName, DurationSeconds = info.DurationSeconds, Width = info.Width, Height = info.Height, TrimEnd = info.DurationSeconds };
             new VideoReviewForm(project, session).Show(); session = null;
         }
-        catch (Exception e) when (IsCaptureFailure(e)) { if (!exiting && !disposed) ShowCaptureError(e); }
+        catch (Exception e) when (ExpectedFailure.Is(e)) { if (!exiting && !disposed) ShowCaptureError(e); }
         finally { session?.Dispose(); }
     }
     private async Task OpenProjectAsync()
@@ -419,7 +495,7 @@ public sealed class TrayContext : ApplicationContext
             var review = new VideoReviewForm(project, session);
             review.MarkSaved(picker.FileName); review.Show(); session = null;
         }
-        catch (Exception e) when (IsCaptureFailure(e)) { if (!exiting && !disposed) ShowCaptureError(e); }
+        catch (Exception e) when (ExpectedFailure.Is(e)) { if (!exiting && !disposed) ShowCaptureError(e); }
         finally { session?.Dispose(); }
     }
 
@@ -456,7 +532,7 @@ public sealed class TrayContext : ApplicationContext
         if (startingRecording)
         {
             exitAfterStop = true; startingLifetime?.Cancel();
-            foreach (var setup in Application.OpenForms.OfType<RecordingSetupForm>().ToArray()) setup.Close();
+            foreach (var form in Application.OpenForms.Cast<Form>().Where(f => f is RecordingSetupForm or CaptureOverlay).ToArray()) form.Close();
             return;
         }
         if (recording is not null || stoppingRecording)
@@ -474,13 +550,26 @@ public sealed class TrayContext : ApplicationContext
         {
             foreach (var review in Application.OpenForms.OfType<VideoReviewForm>().ToArray())
                 if (!review.IsDisposed && !await review.CloseForApplicationExitAsync()) { exitAfterStop = false; return; }
+            // Every window may decline, for example an editor with unsaved markings. Ask before anything is torn down, innermost
+            // dialog first and the main window last, so that a declined exit leaves the app running.
+            foreach (var form in Application.OpenForms.Cast<Form>().Reverse().OrderBy(f => f.Modal ? 0 : f is HomeForm ? 2 : 1).ToArray())
+                if (!await CloseWindowAsync(form)) { exitAfterStop = false; return; }
             lifetime.Cancel();
             await Task.WhenAll(imports.ToArray());
-            foreach (var form in Application.OpenForms.Cast<Form>().ToArray()) form.Close();
             tray.Visible = false; exitApproved = true;
             base.ExitThreadCore();
         }
         finally { exiting = false; }
+    }
+    private static async Task<bool> CloseWindowAsync(Form form)
+    {
+        if (form.IsDisposed) return true;
+        var modal = form.Modal;
+        form.Close();
+        if (!modal) return form.IsDisposed;
+        // A modal window closes when its own message loop regains control, and a declined close clears its result.
+        while (!form.IsDisposed && form.Visible && form.DialogResult != DialogResult.None) await Task.Delay(20);
+        return form.IsDisposed || !form.Visible;
     }
     protected override void Dispose(bool disposing)
     {

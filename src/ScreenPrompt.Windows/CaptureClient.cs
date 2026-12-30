@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using ScreenPrompt.Capture;
+using ScreenPrompt.Media;
 
 namespace ScreenPrompt;
 
@@ -15,9 +16,13 @@ public sealed class CaptureClient : IAsyncDisposable
     private readonly Task pump;
     private readonly Task errors;
     private readonly SemaphoreSlim commands = new(1);
+    // The worker has its own stop deadline of two minutes and reports it. This limit is only for a worker that no longer answers at all.
+    private static readonly TimeSpan EndLimit = TimeSpan.FromSeconds(150);
+    private string? cancelNotice;
     public double ElapsedSeconds => clock.Elapsed.TotalSeconds;
     public Task<CaptureResult> Completion => completed.Task;
     public event Action<string>? SnapshotSaved;
+    public event Action<string>? Warning;
     public static string WorkerPath => Path.Combine(AppContext.BaseDirectory, "capture", "ScreenPrompt.CaptureWorker.exe");
 
     private CaptureClient(Process process, string directory)
@@ -70,7 +75,7 @@ public sealed class CaptureClient : IAsyncDisposable
     }
 
     private bool IsOwnedPath(string path) => Path.GetFullPath(path).StartsWith(directory, StringComparison.OrdinalIgnoreCase)
-        && !File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint);
+        && !LinkGuard.IsLink(path, File.GetAttributes(path));
 
     private async Task PumpAsync()
     {
@@ -89,6 +94,9 @@ public sealed class CaptureClient : IAsyncDisposable
                     case "snapshot":
                         if (message.Path is { } image && IsOwnedPath(image)) SnapshotSaved?.Invoke(image);
                         break;
+                    case "warning":
+                        if (message.Message is { Length: > 0 } warning) Warning?.Invoke(warning);
+                        break;
                     case "completed":
                         clock.Stop();
                         if (message.Path is not { } resultPath || !IsOwnedPath(resultPath)) throw new IOException("Inspelningens resultat saknas.");
@@ -96,6 +104,10 @@ public sealed class CaptureClient : IAsyncDisposable
                             ?? throw new IOException("Inspelningen kunde inte läsas.");
                         if (!IsOwnedPath(result.VideoPath) || result.AudioTracks.Any(a => !IsOwnedPath(a.Path))) throw new IOException("Inspelningen har en ogiltig filreferens.");
                         completed.TrySetResult(result);
+                        break;
+                    case "cancelled":
+                        clock.Stop(); cancelNotice = message.Message;
+                        completed.TrySetCanceled();
                         break;
                     case "failed": throw new IOException(message.Message ?? "Inspelningen misslyckades.");
                 }
@@ -117,12 +129,27 @@ public sealed class CaptureClient : IAsyncDisposable
         try { if (!process.HasExited) { await process.StandardInput.WriteLineAsync(command); await process.StandardInput.FlushAsync(); } }
         finally { commands.Release(); }
     }
-    public Task SnapshotAsync(string path) => CommandAsync("snapshot " + Path.GetFullPath(path));
+    // The worker adds its own folder. The two processes use different code pages, so a folder name with other letters than a-z would not arrive intact.
+    public Task SnapshotAsync(string fileName) => CommandAsync("snapshot " + fileName);
 
     public async Task<CaptureResult> StopAsync()
     {
-        await CommandAsync("stop");
-        return await completed.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await EndAsync("stop");
+        return await completed.Task.WaitAsync(EndLimit);
+    }
+    /// <summary>Waits until the worker has let go of its files. Returns its message when it could not remove them all.</summary>
+    public async Task<string?> CancelAsync()
+    {
+        await EndAsync("cancel");
+        try { await completed.Task.WaitAsync(EndLimit); }
+        catch (Exception e) when (ExpectedFailure.Is(e)) { /* The recording is discarded, so how it ended does not matter. */ }
+        return cancelNotice;
+    }
+    private async Task EndAsync(string command)
+    {
+        if (completed.Task.IsCompleted) return;
+        try { await CommandAsync(command); }
+        catch (IOException) { /* The worker is already finishing by itself and has closed its pipe. Its own answer decides the outcome. */ }
     }
 
     public async ValueTask DisposeAsync()
@@ -131,7 +158,8 @@ public sealed class CaptureClient : IAsyncDisposable
         {
             if (!process.HasExited)
             {
-                process.StandardInput.Close();
+                try { process.StandardInput.Close(); }
+                catch (IOException) { /* An unsent command remains for a worker that has closed its pipe. */ }
                 try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(8)); }
                 catch (TimeoutException) { process.Kill(true); await process.WaitForExitAsync(); }
             }

@@ -63,7 +63,8 @@ public sealed class RecordingInkOverlay : Form
         if (!drawing || e.Button != MouseButtons.Left || layers.Count >= 48) return;
         if (Tool == AnnotationTool.Text)
         {
-            var text = TextDialog.Ask(this, "Text i inspelningen", "Skriv texten som ska synas i inspelningen.", "Visa text");
+            using var excluded = RecordingWindows.ExcludeDialogs();
+            var text = TextDialog.Ask(this, "Text i inspelningen", "Skriv texten som ska synas i inspelningen.", "Visa text", maximumLength: 24000);
             if (!string.IsNullOrWhiteSpace(text)) { document.Add(new(Tool, [e.Location], StrokeColor, StrokeWidth, text)); SaveState(); }
             return;
         }
@@ -123,13 +124,42 @@ public sealed class RecordingInkOverlay : Form
 
 internal static class RecordingWindows
 {
+    private delegate IntPtr HookCallback(int code, IntPtr window, IntPtr details);
+    [DllImport("user32.dll")] private static extern IntPtr SetWindowsHookEx(int kind, HookCallback callback, IntPtr module, uint thread);
+    [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(IntPtr hook);
+    [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr window, IntPtr details);
+    [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
     [DllImport("user32.dll")] private static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
+    [DllImport("user32.dll")] private static extern bool GetWindowDisplayAffinity(IntPtr window, out uint affinity);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern IntPtr SetWindowLongPtr(IntPtr window, int index, IntPtr value);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out RECT rectangle);
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr window, uint attribute, out RECT rectangle, int size);
     [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
     public static bool ExcludeFromCapture(IntPtr window) => SetWindowDisplayAffinity(window, 0x11);
+    /// <summary>Keeps dialogs that open before Dispose out of the video. The exclusion applies per window and is not
+    /// inherited from the owner, and Windows' own dialogs offer no other moment before they are drawn.</summary>
+    public static IDisposable ExcludeDialogs() => new DialogExclusion();
+    private sealed class DialogExclusion : IDisposable
+    {
+        private readonly HashSet<IntPtr> opened = [], excluded = [];
+        private readonly HookCallback callback;
+        private readonly IntPtr hook;
+        public DialogExclusion() { callback = OnWindow; hook = SetWindowsHookEx(5, callback, IntPtr.Zero, GetCurrentThreadId()); }
+        private IntPtr OnWindow(int code, IntPtr window, IntPtr details)
+        {
+            if (code == 3) opened.Add(window); // Created.
+            else if (code == 5 && opened.Contains(window) && GetWindowDisplayAffinity(window, out var affinity) && affinity == 0 // About to be activated.
+                && ExcludeFromCapture(window)) excluded.Add(window);
+            return CallNextHookEx(hook, code, window, details);
+        }
+        public void Dispose()
+        {
+            UnhookWindowsHookEx(hook); GC.KeepAlive(callback);
+            // The dialogs are gone. Any other window that opened meanwhile must be possible to capture again.
+            foreach (var window in excluded) SetWindowDisplayAffinity(window, 0);
+        }
+    }
     public static void SetClickThrough(IntPtr window, bool enabled)
     {
         var style = GetWindowLongPtr(window, -20).ToInt64();

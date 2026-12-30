@@ -67,7 +67,7 @@ internal sealed class LiveTranscriptionSession : IAsyncDisposable
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or TimeoutException or System.Text.Json.JsonException or System.ComponentModel.Win32Exception)
+        catch (Exception e) when (ExpectedFailure.Is(e))
         { if (!token.IsCancellationRequested) report("Livetexten stannade. Inspelningen fortsätter; prova lokal transkribering efter stopp."); }
     }
 

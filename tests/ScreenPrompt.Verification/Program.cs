@@ -20,6 +20,7 @@ internal static partial class Program
     private static int Main(string[] args)
     {
         if (args.Length > 0 && args[0] == "--producer") return Producer(args);
+        if (args.Length == 2 && args[0] is "--catalog" or "--record") return FakeWorker(args);
         if (args.Contains("--clipboard-readiness"))
         {
             using var readinessSnapshot = ClipboardSnapshot.Capture(out var reason);
@@ -98,6 +99,15 @@ internal static partial class Program
             Equal<string?>(null, StartupRegistration.BlockReason(@"C:\Users\u\OneDrive - Org2\ScreenPrompt.exe", roots, signed: false), "Sibling folder with shared prefix");
             Equal<string?>(StartupRegistration.BlockedMessage, StartupRegistration.BlockReason(@"c:\users\U\onedrive - org\ScreenPrompt.exe", [@"C:\Users\u\OneDrive - Org\"], signed: false), "Case and trailing separator");
         });
+        Run("startup.respects-task-manager", () =>
+        {
+            const string executable = @"C:\Program Files\ScreenPrompt\ScreenPrompt.exe";
+            var command = StartupRegistration.CommandFor(executable);
+            Require(StartupRegistration.IsEnabled(executable, command, null), "Registration without a Windows choice");
+            Require(StartupRegistration.IsEnabled(executable, command, new byte[] { 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }), "Enabled in Task Manager");
+            Require(!StartupRegistration.IsEnabled(executable, command, new byte[] { 3, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8 }), "Disabled in Task Manager but reported as on");
+            Require(!StartupRegistration.IsEnabled(executable, null, new byte[] { 2, 0, 0, 0 }) && !StartupRegistration.IsEnabled(executable, "\"C:\\other.exe\" --tray", null), "Missing or foreign registration");
+        });
         Run("settings.invalid-enum-recovers", () =>
         {
             File.WriteAllText(AppPaths.Settings, "{\"Theme\":99}");
@@ -111,8 +121,10 @@ internal static partial class Program
             using var conflicting = new GlobalHotkey();
             Require(!conflicting.Registered && conflicting.ErrorCode != 0, "Conflicting registration was not reported");
         });
+        VerifyTray(args, testRoot);
         var phase3 = args.Contains("--phase3", StringComparer.Ordinal) ? PreparePhase3(args, testRoot) : null;
-        using var snapshot = ClipboardSnapshot.Capture(out var snapshotReason);
+        var snapshotReason = "Clipboard tests turned off with --no-clipboard.";
+        using var snapshot = args.Contains("--no-clipboard") ? null : ClipboardSnapshot.Capture(out snapshotReason);
         clipboardUsable = snapshot is not null;
         expectedSequence = snapshot?.Sequence ?? GetClipboardSequenceNumber();
         try

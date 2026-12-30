@@ -24,6 +24,7 @@ public sealed class RecordingSetupForm : Form
     private readonly UiButton choose;
     private readonly Label feedback = Ui.Text("", margin: new(0, 2, 0, 0));
     private CaptureTarget? area;
+    internal bool SelectingArea { get; private set; }
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public CaptureRequest Request { get; private set; } = new();
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -115,15 +116,22 @@ public sealed class RecordingSetupForm : Form
         feedback.Visible = feedback.Text.Length > 0;
         if (target.Items.Count > 0) target.SelectedIndex = 0;
     }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal Func<Rectangle?> PickArea { get; set; } = () =>
+    {
+        using var overlay = new CaptureOverlay(regionOnly: true);
+        return overlay.ShowDialog() == DialogResult.OK ? overlay.SelectionBounds : null;
+    };
     private async Task SelectAreaAsync()
     {
-        Hide();
+        if (SelectingArea) return;
+        SelectingArea = true;
+        using var concealed = new ConcealedForms([this]);
         try
         {
             await Task.Delay(180);
-            using var overlay = new CaptureOverlay(regionOnly: true);
-            if (overlay.ShowDialog() != DialogResult.OK) return;
-            var bounds = overlay.SelectionBounds;
+            if (IsDisposed || DialogResult != DialogResult.None) return;
+            if (PickArea() is not { } bounds) return;
             var screen = Screen.AllScreens.FirstOrDefault(s => s.Bounds.Contains(bounds));
             if (screen is null) { feedback.Text = "Välj ett område som ryms inom en skärm."; feedback.Visible = true; return; }
             area = new("area", screen.DeviceName, X: bounds.X, Y: bounds.Y, Width: bounds.Width, Height: bounds.Height);
@@ -131,16 +139,18 @@ public sealed class RecordingSetupForm : Form
         }
         catch (Exception e) when (e is System.Runtime.InteropServices.ExternalException or System.ComponentModel.Win32Exception or ArgumentException or OutOfMemoryException)
         { feedback.Text = "Området kunde inte väljas. Kontrollera skärmen och försök igen."; feedback.Visible = true; }
-        finally { Show(); Activate(); }
+        finally { SelectingArea = false; }
     }
     private void Accept()
     {
+        if (SelectingArea) return;
         if (target.SelectedItem is not CaptureTarget selected) { feedback.Text = "Välj ett fönster, en skärm eller markera ett område."; feedback.Visible = true; return; }
         Request = new()
         {
             Target = selected, Fps = quality.SelectedIndex == 1 ? 20 : 30,
-            MaxWidth = quality.SelectedIndex switch { 1 => 1280, 2 => 8192, _ => 1920 },
-            MaxHeight = quality.SelectedIndex switch { 1 => 720, 2 => 8192, _ => 1080 },
+            // 7680 × 4320 is the largest size the recorder accepts.
+            MaxWidth = quality.SelectedIndex switch { 1 => 1280, 2 => 7680, _ => 1920 },
+            MaxHeight = quality.SelectedIndex switch { 1 => 720, 2 => 4320, _ => 1080 },
             Microphone = mic.Checked, SystemAudio = system.Checked,
             MicrophoneDeviceId = (micDevice.SelectedItem as CaptureDevice)?.Id,
             SystemAudioDeviceId = (systemDevice.SelectedItem as CaptureDevice)?.Id,

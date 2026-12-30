@@ -9,5 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/ScreenPrompt.Windows/ScreenPrompt.Windows.csproj" />
+    <!-- The recorder's own limits, without its native capture library. -->
+    <Compile Include="../../src/ScreenPrompt.CaptureWorker/CaptureValidation.cs" Link="CaptureValidation.cs" />
   </ItemGroup>
 </Project>

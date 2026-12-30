@@ -10,6 +10,8 @@ public sealed class HomeForm : Form
     private const int ContentWidth = 620;
     private readonly ComboBox theme = new UiComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 180, AccessibleName = "Utseende: följ systemet, ljust eller mörkt" };
     private bool syncingTheme;
+    private readonly CheckBox startup = new() { Text = "Starta med Windows i bakgrunden", AutoSize = true, Margin = new(0, 2, 0, 0), AccessibleName = "Starta med Windows" };
+    private bool syncingStartup;
     private readonly Label feedback = Ui.Text("", margin: new(0, 10, 0, 0));
 
     public HomeForm(Action capture, bool captureHotkey, bool recordHotkey, Action? record = null, Action? openVideo = null, Action? openProject = null)
@@ -56,17 +58,20 @@ public sealed class HomeForm : Form
         themeRow.Controls.Add(theme);
         body.Controls.Add(themeRow);
 
-        var startup = new CheckBox { Text = "Starta med Windows i bakgrunden", AutoSize = true, Margin = new(0, 2, 0, 0), AccessibleName = "Starta med Windows" };
         var startupBlocked = StartupRegistration.BlockReason(Environment.ProcessPath!);
         startup.Checked = StartupRegistration.IsEnabled(Environment.ProcessPath!);
         // An existing registration can still be turned off.
         startup.Enabled = startupBlocked is null || startup.Checked;
+        if (StartupRegistration.IsDisabledInWindows(Environment.ProcessPath!)) feedback.Text = StartupRegistration.DisabledInWindowsMessage;
         startup.CheckedChanged += (_, _) =>
         {
+            if (syncingStartup) return;
             try
             {
                 StartupRegistration.SetEnabled(Environment.ProcessPath!, startup.Checked);
-                feedback.Text = startup.Checked ? "Autostart är på för ditt Windows-konto." : "Autostart är av.";
+                var disabled = startup.Checked && StartupRegistration.IsDisabledInWindows(Environment.ProcessPath!);
+                feedback.Text = disabled ? StartupRegistration.DisabledInWindowsMessage : startup.Checked ? "Autostart är på för ditt Windows-konto." : "Autostart är av.";
+                if (disabled) SyncStartup();
                 if (startupBlocked is not null) startup.Enabled = false;
             }
             catch (InvalidOperationException e) { startup.Checked = false; startup.Enabled = false; feedback.Text = e.Message; }
@@ -141,9 +146,18 @@ public sealed class HomeForm : Form
         try { ClipboardService.CopyFile(picker.FileName); feedback.Text = "Videofilen är kopierad. Klistra in i ett program som tar emot videofiler. En tillfällig fil behålls för inklistringen."; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ExternalException or ArgumentException) { feedback.Text = "Videofilen kunde inte kopieras. Välj MP4, WebM, MOV eller MKV och försök igen."; }
     }
+    // Shows the current state without writing it back. Task Manager and the tray menu can change it while the window is open.
+    private void SyncStartup()
+    {
+        syncingStartup = true;
+        try { startup.Checked = StartupRegistration.IsEnabled(Environment.ProcessPath!); }
+        finally { syncingStartup = false; }
+        if (startup.Checked && feedback.Text == StartupRegistration.DisabledInWindowsMessage) feedback.Text = "";
+    }
     protected override void OnActivated(EventArgs e)
     {
         base.OnActivated(e);
+        SyncStartup();
         var choice = AppSettings.Load().Theme;
         syncingTheme = true;
         try { theme.SelectedIndex = (int)choice; }
