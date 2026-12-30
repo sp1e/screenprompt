@@ -169,6 +169,8 @@ internal static class Program
             ordinary.Close();
             PumpUntil(() => ordinary.IsDisposed, TimeSpan.FromSeconds(5));
             Record("Native close completes without recursive closing", ordinary.IsDisposed);
+            CheckLargeImage(run);
+            CheckRefreshBeforeCopy(run, paths);
         }
         catch (Exception e) { checks.Add(new("Prompt UI setup/completion", false, e.GetType().Name + ": " + e.Message)); }
         finally
@@ -189,6 +191,67 @@ internal static class Program
         Console.WriteLine($"Prompt UI checks: {summary.Passed} passed, {summary.Failed} failed.");
         foreach (var check in checks.Where(c => !c.Passed)) Console.Error.WriteLine(check.Name + ": " + check.Detail);
         return summary.Failed == 0 ? 0 : 1;
+    }
+
+    // Above the 32 MB preview limit: the window opens and says so instead of failing.
+    private static void CheckLargeImage(string run)
+    {
+        var large = Path.Combine(run, "frame-large.png");
+        using (var file = new FileStream(large, FileMode.CreateNew)) file.SetLength(33L * 1024 * 1024);
+        var project = new VideoProject { SourcePath = Path.Combine(run, "synthetic-only.mp4"), DurationSeconds = 10, Width = 7680, Height = 4320, SelectedImagePaths = [large] };
+        Exception? error = null;
+        try
+        {
+            using var form = Offscreen(new PromptReviewForm(() => project, run));
+            Record("An image too large to preview is reported in the status line", Find<Label>(form, "jobStatus").Text.StartsWith("Bilden kan inte förhandsvisas", StringComparison.Ordinal));
+            form.RefreshImages();
+        }
+        catch (Exception e) { error = e; }
+        Record("An image too large to preview does not stop the prompt window", error is null);
+    }
+
+    // The owner writes open image editors to disk on request, and every copy checks the transcript against the timeline first.
+    private static void CheckRefreshBeforeCopy(string run, string[] paths)
+    {
+        var project = new VideoProject { SourcePath = Path.Combine(run, "synthetic-only.mp4"), DurationSeconds = 10, Width = 1280, Height = 720, SelectedImagePaths = [paths[0], paths[1]] };
+        project.Prompt.SelectedImagePaths = [paths[0]];
+        project.Prompt.Draft = "Synthetic draft";
+        project.Prompt.OriginalTranscript = Transcript("Synthetic words.") with { SourceFingerprint = MediaEngine.GetTranscriptionFingerprint(project) };
+        var saves = 0;
+        var fail = false;
+        PromptReviewForm? form = null;
+        using (form = Offscreen(new PromptReviewForm(() => project, run, null, () =>
+        {
+            saves++;
+            if (fail) throw new IOException("Synthetic full disk.");
+            project.SelectedImagePaths[0] = project.Prompt.SelectedImagePaths[0] = paths[2];
+            form?.RefreshImages();
+        })))
+        {
+            var copies = new List<IReadOnlyList<string>>();
+            typeof(PromptReviewForm).GetProperty("CopyBundle", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(form, (Action<string?, IReadOnlyList<string>>)((_, images) => copies.Add(images)));
+            var stale = Find<Label>(form, "staleTranscript");
+            Find<CheckedListBox>(form, "promptImages").SelectedIndex = 1;
+            project.Cuts.Add(new(1, 2));
+            Find<Button>(form, "copyCombined").PerformClick();
+            Record("Copying first writes open image editors and uses the new files", saves > 0 && copies.Count == 1 && copies[0].SequenceEqual([paths[2]]));
+            Record("Copying shows that the transcript no longer matches the video", stale.Visible);
+            Record("Refreshed images keep the highlighted row", Find<CheckedListBox>(form, "promptImages").SelectedIndex == 1);
+            project.Cuts.Clear();
+            typeof(PromptReviewForm).GetMethod("OnActivated", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, [EventArgs.Empty]);
+            Record("Returning to the window checks the transcript again", !stale.Visible);
+            fail = true;
+            Find<Button>(form, "copyImages").PerformClick();
+            Record("A failed write stops the copy with a message", copies.Count == 1 && Find<Label>(form, "jobStatus").Text.Contains("Inget kopierades", StringComparison.Ordinal));
+        }
+    }
+    private static PromptReviewForm Offscreen(PromptReviewForm form)
+    {
+        form.ShowInTaskbar = false; form.StartPosition = FormStartPosition.Manual; form.Location = new(-30000, -30000); form.Opacity = 0;
+        typeof(PromptReviewForm).GetProperty("DiagnosticMode", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(form, true);
+        form.Show();
+        return form;
     }
 
     private static TranscriptDocument Transcript(string text) => new(text, [new(0, 1, text)], "en", "synthetic-ui-double", new('A', 64), new('B', 64), ["microphone"], new('C', 64), DateTimeOffset.UtcNow);
