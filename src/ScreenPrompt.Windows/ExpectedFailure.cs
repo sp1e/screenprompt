@@ -11,4 +11,7 @@ internal static class ExpectedFailure
     public static bool Is(Exception error) => error is IOException or InvalidDataException or UnauthorizedAccessException
         or TimeoutException or InvalidOperationException or ArgumentException or OperationCanceledException
         or JsonException or ExternalException or Win32Exception;
+
+    // GDI+ reports a damaged or very large picture as OutOfMemoryException.
+    public static bool IsImage(Exception error) => Is(error) || error is OutOfMemoryException;
 }

@@ -6,7 +6,7 @@ using System.Text.Json;
 using ScreenPrompt;
 using ScreenPrompt.Media;
 
-internal static class Program
+internal static partial class Program
 {
     private static readonly List<Check> checks = [];
 
@@ -73,6 +73,7 @@ internal static class Program
             Record("Accepted exit releases the work-session lease", !IsLocked(leasePath));
             Record("Accepted exit does not activate a verification window", !OwnForeground());
             Record("No review windows remain in the verification process", !Application.OpenForms.OfType<VideoReviewForm>().Any());
+            CheckReviewSafety(source, testRoot);
         }
         catch (Exception error)
         {
@@ -94,7 +95,7 @@ internal static class Program
             TimestampUtc = DateTimeOffset.UtcNow,
             ProductAssemblyPath = typeof(VideoReviewForm).Assembly.Location,
             ProductAssemblySha256 = Convert.ToHexString(SHA256.HashData(subject)),
-            Method = "STA WinForms close-flow test with opacity-zero offscreen WS_EX_NOACTIVATE/TOOLWINDOW review. DiagnosticMode true only for nonactivating Show, false for both actual close requests. MarkSaved avoids prompts. Foreground assertions reject this verification process and allow the user to change applications. No clipboard, capture, playback, or user media access. Close requested before preview timer fires.",
+            Method = "STA WinForms close-flow test with opacity-zero offscreen WS_EX_NOACTIVATE/TOOLWINDOW review. DiagnosticMode true only for nonactivating Show, false for both actual close requests. MarkSaved avoids prompts. Foreground assertions reject this verification process and allow the user to change applications. No clipboard, capture, playback, or user media access. Close requested before preview timer fires. Review checks use synthetic video, answer close questions through the Ask property and replace the clipboard call.",
             Passed = checks.Count(c => c.Passed), Failed = checks.Count(c => !c.Passed), Checks = checks,
         };
         File.WriteAllText(report, JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true }));
@@ -244,10 +245,23 @@ internal static class Program
     private sealed record Check(string Name, bool Passed, string? Detail = null);
     private static class Native
     {
+        [DllImport("user32.dll", EntryPoint = "FindWindowExW", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string className, string? title);
+        internal static bool DismissOwnDialog()
+        {
+            for (var window = FindWindowEx(0, 0, "#32770", null); window != 0; window = FindWindowEx(0, window, "#32770", null))
+            {
+                GetWindowThreadProcessId(window, out var processId);
+                if (processId != Environment.ProcessId) continue;
+                foreach (var answer in new[] { 2, 7, 1 }) PostMessage(window, 0x0111, answer, 0); // Cancel, No, OK
+                return true;
+            }
+            return false;
+        }
         [DllImport("user32.dll")] internal static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] internal static extern uint GetWindowThreadProcessId(IntPtr window, out int processId);
         [DllImport("user32.dll")] internal static extern bool GetWindowDisplayAffinity(IntPtr window, out uint affinity);
         [DllImport("user32.dll", EntryPoint = "SendMessageW")] internal static extern IntPtr SendMessage(IntPtr window, int message, nint wParam, nint lParam);
+        [DllImport("user32.dll", EntryPoint = "SendMessageW", CharSet = CharSet.Unicode)] internal static extern IntPtr SendMessage(IntPtr window, int message, nint wParam, string lParam);
         [DllImport("user32.dll", EntryPoint = "PostMessageW")] internal static extern bool PostMessage(IntPtr window, int message, nint wParam, nint lParam);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] internal static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
         [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] internal static extern IntPtr SetWindowLongPtr(IntPtr window, int index, IntPtr value);

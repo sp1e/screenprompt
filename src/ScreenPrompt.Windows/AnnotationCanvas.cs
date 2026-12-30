@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using ScreenPrompt.Media;
 
 namespace ScreenPrompt;
 
@@ -54,7 +55,7 @@ public sealed class AnnotationCanvas(AnnotationDocument document) : Control
         var first = ToImage(e.Location);
         if (Tool == AnnotationTool.Text)
         {
-            var text = TextDialog.Ask(FindForm(), "Lägg till text", "Skriv texten som ska stå i bilden.", "Lägg till");
+            var text = TextDialog.Ask(FindForm(), "Lägg till text", "Skriv texten som ska stå i bilden.", "Lägg till", maximumLength: 24000);
             if (!string.IsNullOrWhiteSpace(text)) { document.Add(new(Tool, [first], StrokeColor, StrokeWidth, text)); Changed?.Invoke(); Invalidate(); }
             return;
         }
@@ -85,6 +86,16 @@ public sealed class AnnotationCanvas(AnnotationDocument document) : Control
         Invalidate();
     }
 
+    /// <summary>Drops a started marking. Returns false when nothing was being drawn.</summary>
+    public bool CancelPending()
+    {
+        if (pending.Count == 0) return false;
+        pending.Clear();
+        Capture = false;
+        Invalidate();
+        return true;
+    }
+
     protected override void OnMouseCaptureChanged(EventArgs e)
     {
         base.OnMouseCaptureChanged(e);
@@ -95,18 +106,24 @@ public sealed class AnnotationCanvas(AnnotationDocument document) : Control
 
 public sealed class TextDialog : Form
 {
-    private readonly TextBox input = new() { Multiline = true, ScrollBars = ScrollBars.Vertical, MaxLength = 24000, AccessibleName = "Text" };
-    private TextDialog(string title, string description, string accept, string initial)
+    private readonly LimitedTextBox input = new() { Multiline = true, ScrollBars = ScrollBars.Vertical, AccessibleName = "Text" };
+    private readonly Label fullNotice = Ui.Text("", UiRole.Danger, 560);
+    private TextDialog(string title, string description, string accept, string initial, int maximumLength)
     {
         Text = title;
         ClientSize = new(620, 360);
         MinimumSize = new(440, 280);
         StartPosition = FormStartPosition.CenterParent;
         MinimizeBox = false;
+        input.MaxLength = maximumLength;
         input.Text = initial;
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new(20, 18, 20, 14) };
+        input.Full += () => fullNotice.Text = $"Fältet är fullt. Det rymmer högst {maximumLength.ToString("#,0", System.Globalization.CultureInfo.GetCultureInfo("sv-SE"))} tecken, och resten av texten kom inte med.";
+        // A line break that does not fit is dropped whole, so a full field can hold one character less.
+        input.TextChanged += (_, _) => { if (input.TextLength < maximumLength - 1) fullNotice.Text = ""; };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new(20, 18, 20, 14) };
         layout.RowStyles.Add(new(SizeType.AutoSize));
         layout.RowStyles.Add(new(SizeType.Percent, 100));
+        layout.RowStyles.Add(new(SizeType.AutoSize));
         layout.RowStyles.Add(new(SizeType.AutoSize));
         layout.Controls.Add(Ui.Text(description, UiRole.Muted, 560), 0, 0);
         layout.Controls.Add(Ui.Framed(input), 0, 1);
@@ -117,15 +134,29 @@ public sealed class TextDialog : Form
         cancel.DialogResult = DialogResult.Cancel;
         ok.Margin = new(0, 0, 0, 0);
         footer.Controls.AddRange([ok, cancel]);
-        layout.Controls.Add(footer, 0, 2);
+        layout.Controls.Add(fullNotice, 0, 2);
+        layout.Controls.Add(footer, 0, 3);
         Controls.Add(layout);
         AcceptButton = ok;
         CancelButton = cancel;
         Palette.Apply(this, AppSettings.Load().Theme);
     }
-    public static string? Ask(IWin32Window? owner, string title, string description, string accept = "Använd text", string initial = "")
+    public static string? Ask(IWin32Window? owner, string title, string description, string accept = "Använd text", string initial = "", int maximumLength = PromptWorkspace.MaximumTextCharacters)
     {
-        using var dialog = new TextDialog(title, description, accept, initial);
+        using var dialog = new TextDialog(title, description, accept, initial, maximumLength);
         return dialog.ShowDialog(owner) == DialogResult.OK ? dialog.input.Text : null;
+    }
+
+    // Windows cuts typed and pasted text at MaxLength without a word; EN_MAXTEXT is its only signal.
+    private sealed class LimitedTextBox : TextBox
+    {
+        private const int ReflectedCommand = 0x2111;
+        private const int MaximumTextReached = 0x0501;
+        public event Action? Full;
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg == ReflectedCommand && ((m.WParam.ToInt64() >> 16) & 0xFFFF) == MaximumTextReached) Full?.Invoke();
+        }
     }
 }

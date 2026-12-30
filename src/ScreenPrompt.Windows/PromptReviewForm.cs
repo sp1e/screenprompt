@@ -13,6 +13,7 @@ public sealed class PromptReviewForm : Form
     private readonly string workDirectory;
     private readonly PromptTranscriptionOperation transcribe;
     private readonly bool injectedTranscriber;
+    private readonly Action? saveOpenImages;
     private readonly TextBox original = TextArea("originalTranscript", "Originaltranskript, skrivskyddat", true);
     private readonly TextBox draft = TextArea("promptDraft", "Redigerbart promptförslag", false);
     private readonly CheckedListBox images = new() { Name = "promptImages", Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false, AccessibleName = "Bilder till prompten, i kopieringsordning" };
@@ -45,9 +46,12 @@ public sealed class PromptReviewForm : Form
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal bool DiagnosticMode { get; set; }
+    /// <summary>Verification replaces this so that the user's clipboard stays untouched.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal Action<string?, IReadOnlyList<string>> CopyBundle { get; set; } = (text, paths) => ClipboardService.CopyPromptBundle(text, paths);
     protected override bool ShowWithoutActivation => DiagnosticMode;
 
-    public PromptReviewForm(Func<VideoProject> getProject, string workDirectory, PromptTranscriptionOperation? transcribe = null)
+    public PromptReviewForm(Func<VideoProject> getProject, string workDirectory, PromptTranscriptionOperation? transcribe = null, Action? saveOpenImages = null)
     {
         ArgumentNullException.ThrowIfNull(getProject);
         if (!Path.IsPathFullyQualified(workDirectory)) throw new ArgumentException("Arbetsmappen behöver en fullständig lokal sökväg.", nameof(workDirectory));
@@ -55,6 +59,7 @@ public sealed class PromptReviewForm : Form
         this.workDirectory = workDirectory;
         this.transcribe = transcribe ?? TranscriptionServices.TranscribeAsync;
         injectedTranscriber = transcribe is not null;
+        this.saveOpenImages = saveOpenImages;
         Text = "ScreenPrompt · Granska prompt och bilder";
         ClientSize = new(1180, 820);
         MinimumSize = new(960, 700);
@@ -191,11 +196,11 @@ public sealed class PromptReviewForm : Form
         provider.SelectedIndex = Project.Prompt.Provider == "external" ? 1 : 0;
         theme.SelectedIndex = (int)AppSettings.Load().Theme;
         syncing = false;
+        SetStatus("Granska originalet, ändra prompten och välj bilder. Inget skickas automatiskt.");
         RefreshImages();
         ShowProviderControls();
         RefreshModelStatus();
         Palette.Apply(this, (ThemeChoice)theme.SelectedIndex);
-        SetStatus("Granska originalet, ändra prompten och välj bilder. Inget skickas automatiskt.");
     }
 
     private VideoProject Project => getProject();
@@ -238,6 +243,7 @@ public sealed class PromptReviewForm : Form
         if (disposed || closing) return;
         var project = Project;
         var focused = (images.SelectedItem as ImageChoice)?.Path;
+        var focusedRow = images.SelectedIndex;
         var selected = project.Prompt.SelectedImagePaths.ToHashSet(StringComparer.OrdinalIgnoreCase);
         // Checked files come first in the user's persisted copy order. Refresh never adds a selection.
         var ordered = project.Prompt.SelectedImagePaths.Concat(project.SelectedImagePaths)
@@ -251,15 +257,17 @@ public sealed class PromptReviewForm : Form
             images.Items.Clear();
             for (var i = 0; i < ordered.Length; i++) images.Items.Add(new ImageChoice(ordered[i], i + 1), selected.Contains(ordered[i]));
             var focusIndex = Array.FindIndex(ordered, path => string.Equals(path, focused, StringComparison.OrdinalIgnoreCase));
-            if (ordered.Length > 0) images.SelectedIndex = focusIndex >= 0 ? focusIndex : 0;
+            // Saved markings give the image a new file name on the same row.
+            if (ordered.Length > 0) images.SelectedIndex = focusIndex >= 0 ? focusIndex : Math.Clamp(focusedRow, 0, ordered.Length - 1);
             RefreshSources();
         }
         finally { images.EndUpdate(); syncing = false; }
         ShowSelectedImage();
     }
 
-    private void RefreshSources()
+    public void RefreshSources()
     {
+        if (disposed || closing) return;
         var p = Project;
         var requested = new List<string>();
         if (p.TranscribeMicrophone) requested.Add("mikrofon");
@@ -302,7 +310,7 @@ public sealed class PromptReviewForm : Form
             if ((long)loaded.Width * loaded.Height > 40_000_000) throw new InvalidDataException();
             preview.Image = new Bitmap(loaded);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or OutOfMemoryException)
+        catch (Exception e) when (ExpectedFailure.IsImage(e))
         { SetStatus("Bilden kan inte förhandsvisas. Kontrollera den markerade filen före kopiering."); }
     }
 
@@ -446,14 +454,22 @@ public sealed class PromptReviewForm : Form
         NotifyChanged();
         return Task.CompletedTask;
     }
+    // Markings in open image editors must reach the files before they are shown or copied.
+    private bool TrySaveOpenImages(string failure)
+    {
+        try { saveOpenImages?.Invoke(); return true; }
+        catch (Exception e) when (ExpectedFailure.IsImage(e)) { SetStatus(failure); return false; }
+    }
     private Task CopyAsync(bool includeText, bool includeImages)
     {
+        RefreshSources();
+        if (includeImages && !TrySaveOpenImages("Bildens markeringar kunde inte sparas. Inget kopierades. Kontrollera ledigt utrymme och försök igen.")) return Task.CompletedTask;
         var text = includeText ? Project.Prompt.Draft : null;
         IReadOnlyList<string> paths = includeImages ? Project.Prompt.SelectedImagePaths.ToArray() : [];
         if (string.IsNullOrWhiteSpace(text) && paths.Count == 0) { SetStatus("Skriv en prompt eller välj minst en bild före kopiering."); return Task.CompletedTask; }
         if (paths.Any(path => !Project.SelectedImagePaths.Contains(path, StringComparer.OrdinalIgnoreCase)))
             throw new InvalidDataException("En vald promptbild saknas i projektets granskade bilder.");
-        ClipboardService.CopyPromptBundle(text, paths);
+        CopyBundle(text, paths);
         SetStatus($"Kopierat: {(includeText && !string.IsNullOrWhiteSpace(text) ? "prompttext" : "ingen text")} och {paths.Count} bilder. Klistra in och kontrollera i mottagarappen.");
         return Task.CompletedTask;
     }
@@ -475,6 +491,13 @@ public sealed class PromptReviewForm : Form
         if (disposed || IsDisposed) return;
         allowClose = true;
         Close();
+    }
+    protected override void OnActivated(EventArgs e)
+    {
+        base.OnActivated(e);
+        if (disposed || closing) return;
+        TrySaveOpenImages("Bildens markeringar kunde inte sparas. Bilden här kan sakna dem. Kontrollera ledigt utrymme och försök igen.");
+        RefreshSources();
     }
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
