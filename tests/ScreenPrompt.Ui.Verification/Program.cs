@@ -21,6 +21,13 @@ internal static partial class Program
             ComponentProof.Write(Path.GetFullPath(components));
             return 0;
         }
+        if (Argument(args, "--video-review") is { } pictures)
+        {
+            Environment.SetEnvironmentVariable("SCREENPROMPT_DATA_ROOT", Path.Combine(root, "video-review"));
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2); Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
+            WriteVideoReview(Path.GetFullPath(pictures), Path.Combine(root, "video-review"));
+            return 0;
+        }
         var source = Path.GetFullPath(Argument(args, "--source") ?? "artifacts/verification/samples/video-probe.mp4");
         var report = Path.GetFullPath(Argument(args, "--report") ?? "artifacts/verification/ui-close-tests.json");
         Directory.CreateDirectory(root);
@@ -81,6 +88,7 @@ internal static partial class Program
             Record("Accepted exit does not activate a verification window", !OwnForeground());
             Record("No review windows remain in the verification process", !Application.OpenForms.OfType<VideoReviewForm>().Any());
             CheckReviewSafety(source, testRoot);
+            CheckVideoReview(source, testRoot);
             CheckComponents();
         }
         catch (Exception error)

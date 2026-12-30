@@ -155,7 +155,7 @@ internal static partial class Program
         File.Delete(moved);
         var job = Job(review, "CopyVideoAsync");
         Finish(job, 20);
-        Record("A missing source file ends the job with a message", job.IsCompletedSuccessfully && Field<Label>(review, "message").Text.StartsWith("Jobbet kunde inte slutföras", StringComparison.Ordinal));
+        Record("A missing source file ends the job with a message", job.IsCompletedSuccessfully && Field<Control>(review, "message").Text.StartsWith("Jobbet kunde inte slutföras", StringComparison.Ordinal));
         Record("The review can be closed after a failed job", Closes(review));
     }
 
@@ -244,7 +244,7 @@ internal static partial class Program
         File.WriteAllText(archive, "older project");
         Finish(SaveProject(review, archive), 20);
         Record("A project is not saved without markings that cannot be written", File.ReadAllText(archive) == "older project"
-            && Field<Label>(review, "message").Text.StartsWith("Jobbet kunde inte slutföras", StringComparison.Ordinal) && Field<Control>(review, "editPanel").Enabled);
+            && Field<Control>(review, "message").Text.StartsWith("Jobbet kunde inte slutföras", StringComparison.Ordinal) && Field<Control>(review, "editPanel").Enabled);
         var questions = 0;
         review.MarkSaved(Path.Combine(root, "saved.screenprompt"));
         Set(review, "DiagnosticMode", false);
@@ -294,7 +294,7 @@ internal static partial class Program
             throw new TimeoutException("Synthetic");
         }));
         Record("A failed save while closing keeps the review open and usable", !Closes(review) && !review.IsDisposed && !editor.IsDisposed
-            && Field<Control>(review, "editPanel").Enabled && Field<Label>(review, "message").Text.StartsWith("Projektet kunde inte sparas", StringComparison.Ordinal));
+            && Field<Control>(review, "editPanel").Enabled && Field<Control>(review, "message").Text.StartsWith("Projektet kunde inte sparas", StringComparison.Ordinal));
         Set(review, "DiagnosticMode", false);
         Set(review, "Ask", (Func<string, DialogResult>)(_ => { questions++; return DialogResult.No; }));
         Record("No closes the review and its editor", Closes(review) && questions == 2 && editor.IsDisposed);
@@ -308,7 +308,7 @@ internal static partial class Program
         using var review = OpenReview(NewProject(original), root);
         Finish((Task)Call(review, "SaveVideoToAsync", Path.Combine(root, ".", "ORIGINAL.mp4"))!, 60);
         Record("Saving the video never replaces the imported original", File.ReadAllBytes(original).SequenceEqual(bytes));
-        Record("The refusal is explained", Field<Label>(review, "message").Text.Contains("Välj ett annat namn", StringComparison.Ordinal));
+        Record("The refusal is explained", Field<Control>(review, "message").Text.Contains("Välj ett annat namn", StringComparison.Ordinal));
         var other = Path.Combine(root, "edited.mp4");
         File.WriteAllText(other, "older export");
         Finish((Task)Call(review, "SaveVideoToAsync", other)!, 60);
