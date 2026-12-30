@@ -100,6 +100,15 @@ test('the end of a cover is measured only while the tab is shown', async () => {
     f.page.hidden = false; f.page.dispatchEvent(new Event('visibilitychange')); await run; assert.equal(measured, 2, 'A measurement in a hidden tab is made again');
   } finally { f.controller.abort(); f.restore(); }
 });
+test('a playback start that the browser refuses in a hidden tab waits for the tab', async () => {
+  const f = fixture('none', { pace: .02 }), play = f.video.play; let refused = 0;
+  f.video.play = function () { if (refused++) return play.call(this); f.page.hidden = true; setTimeout(() => { f.page.hidden = false; f.page.dispatchEvent(new Event('visibilitychange')); }, 20); return Promise.reject(new DOMException('Paused to save power', 'AbortError')); };
+  try { assert.equal(await f.run(), f.result); assert.equal(f.starts(), 1); assert.equal(refused, 2); } finally { f.controller.abort(); f.restore(); }
+});
+test('a refused playback start in a shown tab still ends the export', async () => {
+  const f = fixture('none'); f.video.play = () => Promise.reject(new DOMException('Not allowed', 'NotAllowedError'));
+  try { await assert.rejects(f.run(), { name: 'NotAllowedError' }); assert.equal(f.starts(), 0); } finally { f.restore(); }
+});
 test('a hidden export can be cancelled', async () => {
   const f = fixture('none');
   try { f.page.hidden = true; const run = f.run(); await tick(); f.controller.abort(); await assert.rejects(within(run), { name: 'AbortError' }); assert.equal(f.starts(), 0); } finally { f.restore(); }

@@ -54,7 +54,9 @@ export async function runExport({ source, snapshot, store, signal, onProgress = 
       const first = pictureTime(video) ?? (range.start > 0 ? range.start : -Infinity);
       // Decoder startup can be delayed. Keep the recorder inactive/paused and
       // audio silent until playback has actually started for this interval.
-      await startPlayback(); check(); if (document.hidden) continue;
+      // A muted video can also be refused when the tab is hidden at this moment.
+      try { await startPlayback(); } catch (error) { if (signal?.aborted || !document.hidden) throw error; }
+      check(); if (document.hidden) continue;
       if (!recorder) {
         // captureStream queues an initial canvas frame. Create it only after
         // seek/play/cache startup, otherwise that old frame predates audio and

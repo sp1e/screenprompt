@@ -134,6 +134,11 @@ export async function reviewChecks({check,context,Workspace,ROOT,OUT,baseURL,err
       const asked=await dialogs(false,async()=>{await app.id('start-recording').click();await waitStatus(/Inspelningen är kvar/);});assert.match(asked[0],/^Inspelningen som inte gick att öppna försvinner/);assert.equal(await app.id('download-rescue').isVisible(),true);
       await app.reset();await app.id('download-rescue').waitFor({state:'hidden'});
     });
+    await check('cancelling the check of a finished recording keeps the recording',async()=>{
+      await record();await page.evaluate(()=>{const create=URL.createObjectURL;URL.createObjectURL=blob=>{URL.createObjectURL=create;document.getElementById('cancel-job').click();return create(blob);};});await app.id('stop-recording').click();await waitStatus(/avbröts\. Inspelningen finns kvar\. Välj Ladda ned inspelningen/);
+      const pending=page.waitForEvent('download');await app.id('download-rescue').click();const path=join(OUT,'cancelled-check.webm');await(await pending).saveAs(path);assert.ok(Number(probe(path).format.duration)>.8);
+      await app.reset();await app.id('download-rescue').waitFor({state:'hidden'});
+    });
     await check('only imports have the five-minute limit, with and without a duration in the file',async()=>{
       const args=['-f','lavfi','-i','testsrc=s=64x36:r=2:d=303','-c:v','libvpx','-deadline','realtime','-b:v','20k'],results=[];
       for(const [name,extra] of [['long.webm',[]],['long-live.webm',['-live','1']]]){

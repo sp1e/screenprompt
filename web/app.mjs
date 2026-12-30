@@ -116,9 +116,10 @@ async function acceptSource(result, label, signal, marks = [], filename = null) 
     // The old video loads again from its start, so the playhead goes back to where the review shows it.
     if (url) { URL.revokeObjectURL(url); if (source) { try { await loadVideo(video, source.url); await seekReview(at); draw(); } catch (failure) { console.warn('Den tidigare videon kunde inte visas igen.', failure); } } }
     if (source?.result === result) throw error;
-    if (!recorded || signal?.aborted) { await result.dispose(); throw error; }
+    if (!recorded) { await result.dispose(); throw error; }
     await dropRescue(); rescue = { result, filename: `ScreenPrompt-original-${++sourceIndex}.${extensionFor(result.type)}` }; hasWork = true;
-    throw new Error(`${error.message} Inspelningen finns kvar. Välj Ladda ned inspelningen.`, { cause: error });
+    // Cancelling stops the check, not the recording: it is finished and exists nowhere else.
+    throw new Error(`${signal?.aborted ? 'Kontrollen avbröts.' : error.message} Inspelningen finns kvar. Välj Ladda ned inspelningen.`, { cause: error });
   }
 }
 async function dropRescue() { if (!rescue) return; const old = rescue; rescue = null; await releaseOwned(old); }
