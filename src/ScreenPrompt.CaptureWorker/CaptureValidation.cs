@@ -43,6 +43,8 @@ public static class CaptureValidation
 
     public static string SnapshotPath(string outputDirectory, string requestedPath)
     {
+        // A bare file name lands in the recording folder, so the folder's own name never has to pass through the command stream.
+        if (!string.IsNullOrWhiteSpace(requestedPath) && Path.GetFileName(requestedPath) == requestedPath) requestedPath = Path.Combine(outputDirectory, requestedPath);
         if (string.IsNullOrWhiteSpace(requestedPath) || requestedPath.Length > 768 || !Path.IsPathFullyQualified(requestedPath))
             throw new ArgumentException("Bildens sökväg är ogiltig.");
         string full = Path.GetFullPath(requestedPath);

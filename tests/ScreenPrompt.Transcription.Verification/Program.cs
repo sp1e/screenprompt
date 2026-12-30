@@ -6,6 +6,7 @@ using System.Text.Json;
 using ScreenPrompt.Media;
 using ScreenPrompt.Transcription;
 
+if (Path.GetFileName(Environment.ProcessPath) == EngineFreeProof.EngineName) { Environment.ExitCode = EngineFreeProof.ActAsEngine(args); return; }
 if (args.Length > 0 && args[0] == "--orphan-host")
 {
     var input = new TranscriptionAudio(args[3], (await WaveInput.InspectAsync(args[3], default)).Duration, new[] { "microphone" }, new string('a', 64));
@@ -26,6 +27,14 @@ Directory.CreateDirectory(output);
 var records = new List<object>();
 var checks = 0;
 var startedAt = DateTimeOffset.UtcNow;
+if (args.Contains("--without-engine"))
+{
+    // Partial run for machines without the pinned engine. It never writes results.json, which the release check reads.
+    await EngineFreeProof.RunAsync(output, Check, WriteWave);
+    await File.WriteAllTextAsync(Path.Combine(output, "engine-free.json"), JsonSerializer.Serialize(new { passed = checks, startedAt, endedAt = DateTimeOffset.UtcNow, engineRun = false }, JsonOptions()));
+    Console.WriteLine($"PASS: {checks} checks without the engine. The engine itself was not run.");
+    return;
+}
 var enginePath = Path.Combine(runtimePath, "whisper-cli.exe");
 var jobRoot = Path.Combine(Path.GetDirectoryName(modelPath)!, "jobs");
 var initialSessions = Directory.Exists(jobRoot) ? Directory.EnumerateDirectories(jobRoot, "session-*").ToHashSet(StringComparer.OrdinalIgnoreCase) : [];
@@ -50,6 +59,8 @@ try
     var tooLong = new TranscriptionAudio(speechPath, 301, new[] { "microphone" }, new string('a', 64));
     await Reject<InvalidDataException>("Overlong metadata rejected before CLI", () => new WhisperTranscriber(enginePath, modelPath).TranscribeAsync(tooLong, "en"));
     await Reject<ArgumentException>("Unsupported language rejected", () => new WhisperTranscriber(enginePath, modelPath).TranscribeAsync(audio, "de"));
+
+    await EngineFreeProof.RunAsync(output, Check, WriteWave);
 
     var pid = 0;
     var measurements = new List<object>();
@@ -126,6 +137,8 @@ try
     await Reject<InvalidDataException>("Corrupt model rejected before native start", () => new WhisperTranscriber(enginePath, corruptModel) { ProcessStarted = _ => corruptStarts++ }.TranscribeAsync(audio, "en"));
     Check("Corrupt model starts no CLI", corruptStarts == 0);
 
+    await ProveCutSpeech();
+    await ProveSwedishPaths();
     await ProveInstaller();
     await ProveExternal();
     Check("Normal jobs leave no new session directories beside the model", !Directory.Exists(jobRoot) || initialSessions.SetEquals(Directory.EnumerateDirectories(jobRoot, "session-*")));
@@ -140,6 +153,35 @@ catch (Exception error)
     await File.WriteAllTextAsync(Path.Combine(output, "failure.txt"), error.ToString());
     Console.Error.WriteLine(error);
     Environment.ExitCode = 1;
+}
+
+async Task ProveCutSpeech()
+{
+    var samples = (await File.ReadAllBytesAsync(speechPath))[^(int)(wave.Duration * 32000)..];
+    // Both cuts end inside a sentence. The engine ends the first one at 2 seconds, long after the audio.
+    foreach (var (seconds, words) in new[] { (0.7, "Please make"), (5.5, "Keep the original") })
+    {
+        var cut = Path.Combine(output, "cut-speech.wav");
+        WriteWave(cut, (int)(seconds * 16000), false);
+        await using (var stream = File.OpenWrite(cut)) { stream.Position = 44; await stream.WriteAsync(samples.AsMemory(0, (int)(seconds * 16000) * 2)); }
+        var kept = await new WhisperTranscriber(enginePath, modelPath).TranscribeAsync(new TranscriptionAudio(cut, seconds, new[] { "microphone" }, new string('a', 64)), "en");
+        Check($"Real CLI keeps the text of speech cut after {seconds} s", kept.Text.Contains(words, StringComparison.Ordinal) && kept.Segments.All(s => s.End <= seconds));
+    }
+}
+
+async Task ProveSwedishPaths()
+{
+    var folder = Path.Combine(output, "åäö-" + Guid.NewGuid().ToString("N")[..8]);
+    try
+    {
+        var engine = Path.Combine(folder, "motor å"); Directory.CreateDirectory(engine);
+        foreach (var file in WhisperPins.RuntimeFiles) File.Copy(Path.Combine(runtimePath, file.Name), Path.Combine(engine, file.Name));
+        var model = Path.Combine(folder, "modell ä", WhisperPins.ModelName); Directory.CreateDirectory(Path.GetDirectoryName(model)!); File.Copy(modelPath, model);
+        var speech = Path.Combine(folder, "ljud ö.wav"); File.Copy(speechPath, speech);
+        var result = await new WhisperTranscriber(Path.Combine(engine, "whisper-cli.exe"), model).TranscribeAsync(audio with { Path = speech }, "en");
+        Check("Real CLI works when engine, model and audio lie in folders with å, ä and ö", result.Text.Contains("Keep the original transcript separate", StringComparison.Ordinal));
+    }
+    finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
 }
 
 async Task ProveInstaller()

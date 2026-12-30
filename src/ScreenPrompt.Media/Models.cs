@@ -4,7 +4,11 @@ public sealed record TimeRange(double Start, double End);
 public sealed record TimedRedaction(double Start, double End, int X, int Y, int Width, int Height);
 public sealed record TimedOverlay(double Start, double End, string ImagePath, int X = 0, int Y = 0);
 public sealed record AudioTrack(string Name, string Path, double OffsetSeconds = 0);
-public sealed record MediaInfo(double DurationSeconds, int Width, int Height, int AudioStreamCount);
+/// <summary>Width and Height describe the displayed picture, after any rotation stored in the file.</summary>
+public sealed record MediaInfo(double DurationSeconds, int Width, int Height, int AudioStreamCount)
+{
+    public double? AudioDurationSeconds { get; init; }
+}
 
 public sealed class VideoProject
 {

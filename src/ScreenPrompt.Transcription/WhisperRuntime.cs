@@ -81,14 +81,32 @@ public sealed class WhisperRuntime
         }
         finally
         {
-            ownedClient?.Dispose();
-            try { if (Directory.Exists(staging)) Directory.Delete(staging, true); } catch (IOException) { }
-            InstallGate.Release();
+            try { ownedClient?.Dispose(); DeleteFolder(staging); }
+            finally { InstallGate.Release(); }
         }
     }
 
-    internal static async Task DownloadAsync(HttpClient client, Uri uri, string destination, long expectedBytes, string expectedSha256, IProgress<string>? progress, CancellationToken token)
+    /// <summary>A virus scanner or indexer can hold a file. A leftover folder must never replace the finished result.</summary>
+    internal static void DeleteFolder(string? directory)
     {
+        try { if (directory is not null && Directory.Exists(directory)) Directory.Delete(directory, true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    internal static async Task DownloadAsync(HttpClient client, Uri uri, string destination, long expectedBytes, string expectedSha256, IProgress<string>? progress, CancellationToken token, TimeSpan? idleLimit = null)
+    {
+        // The client's own timeout ends with the response headers, so a silent connection would otherwise wait forever.
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(token);
+        try { await ReceiveAsync(client, uri, destination, expectedBytes, progress, idle, idleLimit ?? TimeSpan.FromSeconds(60)).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new TimeoutException("Nedladdningen stannade. Kontrollera anslutningen och försök igen."); }
+        progress?.Report("Kontrollerar SHA-256 …");
+        await VerifyFileAsync(destination, expectedBytes, expectedSha256, token).ConfigureAwait(false);
+    }
+
+    private static async Task ReceiveAsync(HttpClient client, Uri uri, string destination, long expectedBytes, IProgress<string>? progress, CancellationTokenSource idle, TimeSpan idleLimit)
+    {
+        var token = idle.Token;
+        idle.CancelAfter(idleLimit);
         progress?.Report($"Hämtar {Path.GetFileName(uri.AbsolutePath)}: {expectedBytes:N0} byte. Nätverk behövs bara för installationen.");
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
@@ -104,6 +122,7 @@ public sealed class WhisperRuntime
             int count;
             while ((count = await input.ReadAsync(buffer, token).ConfigureAwait(false)) > 0)
             {
+                idle.CancelAfter(idleLimit);
                 total = checked(total + count);
                 if (total > expectedBytes) throw new InvalidDataException("Nedladdningen är större än väntat.");
                 await output.WriteAsync(buffer.AsMemory(0, count), token).ConfigureAwait(false);
@@ -111,8 +130,6 @@ public sealed class WhisperRuntime
             }
             if (total != expectedBytes) throw new InvalidDataException("Nedladdningen är ofullständig.");
         }
-        progress?.Report("Kontrollerar SHA-256 …");
-        await VerifyFileAsync(destination, expectedBytes, expectedSha256, token).ConfigureAwait(false);
     }
 
     internal static bool CheckFile(string path, long bytes, string sha256)

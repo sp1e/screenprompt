@@ -7,6 +7,8 @@ internal static class TranscriptJson
 {
     internal const int MaximumResponseBytes = 4_194_304;
     internal const int MaximumTextCharacters = PromptWorkspace.MaximumTextCharacters - 1024;
+    // The engine works in 30 second windows and can end the last segment after the audio: 0.7 seconds of speech gave an end at 2 seconds.
+    private const double WindowSeconds = 30;
 
     internal static TranscriptDocument Parse(ReadOnlyMemory<byte> bytes, TranscriptionAudio audio, WaveDetails details, string engine, string model, bool external = false)
     {
@@ -22,7 +24,7 @@ internal static class TranscriptJson
             {
                 text = root.GetProperty("text").GetString() ?? throw new InvalidDataException("Transkriptet saknar text.");
                 language = root.TryGetProperty("language", out var lang) ? lang.GetString() ?? "auto" : "auto";
-                if (root.TryGetProperty("segments", out var array))
+                if (root.TryGetProperty("segments", out var array) && array.ValueKind != JsonValueKind.Null)
                     ReadSegments(array, false);
             }
             else
@@ -44,16 +46,23 @@ internal static class TranscriptJson
                 double previousStart = -1;
                 foreach (var item in array.EnumerateArray())
                 {
+                    // An external answer carries its full text separately, so a segment without usable times is only left out.
+                    if (!milliseconds && !(HasNumber(item, "start") && HasNumber(item, "end"))) continue;
                     var from = milliseconds ? item.GetProperty("offsets").GetProperty("from").GetDouble() / 1000 : item.GetProperty("start").GetDouble();
                     var to = milliseconds ? item.GetProperty("offsets").GetProperty("to").GetDouble() / 1000 : item.GetProperty("end").GetDouble();
                     var value = item.GetProperty("text").GetString() ?? throw new InvalidDataException("Segmentet saknar text.");
                     totalText = checked(totalText + value.Length);
-                    if (!double.IsFinite(from) || !double.IsFinite(to) || from < 0 || to < from || from < previousStart || to > details.Duration + 1 || totalText > MaximumTextCharacters)
+                    var validTimes = double.IsFinite(from) && double.IsFinite(to) && from >= 0 && to >= from && from >= previousStart && to <= details.Duration + WindowSeconds + 1;
+                    if (!validTimes && !milliseconds) continue;
+                    if (!validTimes || totalText > MaximumTextCharacters)
                         throw new InvalidDataException("Transkriptets tider eller text är ogiltiga.");
+                    from = Math.Min(from, details.Duration); to = Math.Min(to, details.Duration);
                     segments.Add(new TranscriptSegment(from, to, value));
                     previousStart = from;
                 }
             }
+
+            static bool HasNumber(JsonElement item, string name) => item.ValueKind == JsonValueKind.Object && item.TryGetProperty(name, out var number) && number.ValueKind == JsonValueKind.Number;
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or OverflowException)
         {

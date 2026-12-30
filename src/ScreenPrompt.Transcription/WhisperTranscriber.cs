@@ -11,6 +11,9 @@ public sealed class WhisperTranscriber(string executablePath, string modelPath)
     private readonly string modelPath = Path.GetFullPath(modelPath);
     public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(10);
     internal Action<int>? ProcessStarted { get; init; }
+    // Tests replace the pins to run a synthetic engine. The app always uses the locked files.
+    internal IReadOnlyList<RuntimeFile> RequiredFiles { get; init; } = WhisperPins.RuntimeFiles;
+    internal RuntimeFile RequiredModel { get; init; } = new(WhisperPins.ModelName, WhisperPins.ModelBytes, WhisperPins.ModelSha256);
 
     public async Task<TranscriptDocument> TranscribeAsync(TranscriptionAudio audio, string language, IProgress<string>? progress = null, CancellationToken cancellationToken = default)
     {
@@ -28,9 +31,9 @@ public sealed class WhisperTranscriber(string executablePath, string modelPath)
             progress?.Report("Kontrollerar lokal motor, modell och ljudkälla …");
             var runtimeDirectory = Path.GetDirectoryName(executablePath)!;
             if (Path.GetFileName(executablePath) != "whisper-cli.exe") throw new InvalidDataException("Motorfilens namn stämmer inte med den låsta versionen.");
-            foreach (var file in WhisperPins.RuntimeFiles)
+            foreach (var file in RequiredFiles)
                 await WhisperRuntime.VerifyFileAsync(Path.Combine(runtimeDirectory, file.Name), file.Bytes, file.Sha256, token).ConfigureAwait(false);
-            await WhisperRuntime.VerifyFileAsync(modelPath, WhisperPins.ModelBytes, WhisperPins.ModelSha256, token).ConfigureAwait(false);
+            await WhisperRuntime.VerifyFileAsync(modelPath, RequiredModel.Bytes, RequiredModel.Sha256, token).ConfigureAwait(false);
             // Native file APIs can reject deeply nested capture paths. Keep CLI work shallow
             // beside the installed model, with the same owned/locked bounded-cache policy.
             session = new WorkSession(Path.Combine(Path.GetDirectoryName(modelPath)!, "jobs"));
@@ -54,9 +57,10 @@ public sealed class WhisperTranscriber(string executablePath, string modelPath)
             var info = new ProcessStartInfo(executablePath)
             {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
-                WorkingDirectory = runtimeDirectory, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
+                WorkingDirectory = directory, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
             };
-            foreach (var argument in new[] { "-m", modelPath, "-f", inputPath, "-l", language, "-t", "2", "-p", "1", "-ng", "-bs", "1", "-bo", "1", "-ojf", "-of", outputBase })
+            // The engine loses characters such as å, ä and ö in arguments. Paths relative to the job folder never contain the data folder's name.
+            foreach (var argument in new[] { "-m", Path.GetRelativePath(directory, modelPath), "-f", Path.GetFileName(inputPath), "-l", language, "-t", "2", "-p", "1", "-ng", "-bs", "1", "-bo", "1", "-ojf", "-of", Path.GetFileName(outputBase) })
                 info.ArgumentList.Add(argument);
             info.Environment["OMP_NUM_THREADS"] = "2";
             info.Environment["OPENBLAS_NUM_THREADS"] = "2";
@@ -109,9 +113,8 @@ public sealed class WhisperTranscriber(string executablePath, string modelPath)
         }
         finally
         {
-            session?.Dispose();
-            try { if (directory is not null && Directory.Exists(directory)) Directory.Delete(directory, true); } catch (IOException) { }
-            ProcessGate.Release();
+            try { session?.Dispose(); WhisperRuntime.DeleteFolder(directory); }
+            finally { ProcessGate.Release(); }
         }
     }
 

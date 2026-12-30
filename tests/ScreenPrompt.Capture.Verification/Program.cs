@@ -130,6 +130,9 @@ Check("Snapshot path cannot escape output directory or overwrite an existing fil
     Directory.CreateDirectory(output);
     string allowed = Path.Combine(output, "frame.png");
     Require(CaptureValidation.SnapshotPath(output, allowed) == allowed);
+    Require(CaptureValidation.SnapshotPath(output, "frame.png") == allowed);
+    foreach (string name in new[] { "..", ".", "C:frame.png", @"sub\frame.png", "frame.png:stream", "frame.txt" })
+        Throws<ArgumentException>(() => CaptureValidation.SnapshotPath(output, name));
     Throws<ArgumentException>(() => CaptureValidation.SnapshotPath(output, Path.Combine(output, "..", "outside.png")));
     Throws<ArgumentException>(() => CaptureValidation.SnapshotPath(output, Path.Combine(output + "-other", "outside.png")));
     Throws<ArgumentException>(() => CaptureValidation.SnapshotPath(output, Path.Combine(output, "media.mp4")));
@@ -157,6 +160,76 @@ Check("Capture contract JSON keeps independent recording and transcription choic
     CaptureValidation.Validate(copy);
 });
 
+Check("Stop deadline waits while files change and ends when they stand still", () =>
+{
+    string output = Path.Combine(root, "stop-deadline");
+    Directory.CreateDirectory(output);
+    string video = Path.Combine(output, "recording.mp4");
+    File.WriteAllBytes(video, new byte[10]);
+    static TimeSpan At(double seconds) => TimeSpan.FromSeconds(seconds);
+    StopDeadline deadline = new(output, At(20), At(120));
+    Require(!deadline.HasExpired(At(0)) && !deadline.HasExpired(At(19)));
+    File.AppendAllText(video, "more");
+    Require(!deadline.HasExpired(At(21)));
+    Require(!deadline.HasExpired(At(40)));
+    // The index at the front is rewritten without changing the length.
+    File.SetLastWriteTimeUtc(video, DateTime.UtcNow.AddSeconds(5));
+    Require(!deadline.HasExpired(At(42)));
+    Require(deadline.HasExpired(At(62)));
+    using FileStream open = new(video, FileMode.Append, FileAccess.Write, FileShare.Read);
+    for (int second = 63; second < 120; second++) { open.WriteByte(1); open.Flush(); Require(!deadline.HasExpired(At(second))); }
+    open.WriteByte(1); open.Flush();
+    Require(deadline.HasExpired(At(120)));
+});
+
+Check("Finished video is told apart from a file that was cut off", () =>
+{
+    string path = Path.Combine(root, "boxes.mp4");
+    byte[] finished = [.. Box("ftyp", 16), .. Box("mdat", 2000), .. Box("moov", 300)];
+    bool Finished(byte[] bytes) { File.WriteAllBytes(path, bytes); return CaptureFiles.IsFinishedMp4(path); }
+    Require(Finished(finished));
+    Require(!Finished(finished[..^10]));
+    Require(!Finished([.. Box("ftyp", 16), .. Box("mdat", 2000)]));
+    Require(!Finished([.. Box("ftyp", 16), .. Box("mdat", 0), .. Box("moov", 300)]));
+    Require(!Finished([.. finished, 0, 0, 0]));
+    Require(!Finished([]));
+    byte[] large = [.. Box("mdat", 2000), .. Box("moov", 300)];
+    BinaryPrimitives.WriteUInt32BigEndian(large, 1);
+    BinaryPrimitives.WriteUInt64BigEndian(large.AsSpan(8), 2008);
+    Require(Finished(large));
+    Require(!CaptureFiles.IsFinishedMp4(Path.Combine(root, "missing.mp4")));
+});
+
+Check("Interrupted WAV keeps the samples that reached the disk", () =>
+{
+    string path = Path.Combine(root, "interrupted.wav");
+    using (TimelinePcmWriter writer = new(path, () => 1)) { writer.WritePacket(Tone(1, 1000)); writer.Complete(1); }
+    using (FileStream file = new(path, FileMode.Open)) file.SetLength(44 + 24_000 * 4 + 3);
+    Require(CaptureFiles.TryRepairWave(path));
+    byte[] bytes = File.ReadAllBytes(path);
+    Require(bytes.Length == 44 + 24_000 * 4 && BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(40)) == 24_000 * 4 && Sample(bytes, 0.4) == 1000);
+    Require(BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(4)) == bytes.Length - 8);
+    File.WriteAllBytes(path, []);
+    Require(CaptureFiles.TryRepairWave(path) && new FileInfo(path).Length == 44);
+    Require(!CaptureFiles.TryRepairWave(Path.Combine(root, "missing.wav")));
+});
+
+Check("Discarded files are removed and a failure is reported", () =>
+{
+    string held = Path.Combine(root, "held.mp4"), picture = Path.Combine(root, "snapshot-1.png");
+    File.WriteAllBytes(picture, [1]);
+    using (new FileStream(held, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        Require(!CaptureFiles.TryDelete([held, picture, Path.Combine(root, "missing", "never.png")]) && !File.Exists(picture));
+    Require(CaptureFiles.TryDelete([held, picture]) && !File.Exists(held));
+});
+
+Check("Result without a warning stays readable in both directions", () =>
+{
+    Require(JsonSerializer.Deserialize<CaptureResult>("{\"VideoPath\":\"a\"}", CaptureJson.Options)!.Warning is null);
+    CaptureResult copy = JsonSerializer.Deserialize<CaptureResult>(JsonSerializer.Serialize(new CaptureResult { Warning = "Ljudet är kortare." }, CaptureJson.Options), CaptureJson.Options)!;
+    Require(copy.Warning == "Ljudet är kortare.");
+});
+
 Directory.CreateDirectory(Path.GetDirectoryName(reportPath)!);
 File.WriteAllText(reportPath, JsonSerializer.Serialize(new
 {
@@ -175,6 +248,13 @@ static void Throws<T>(Action action) where T : Exception
     try { action(); }
     catch (T) { return; }
     throw new InvalidOperationException("Expected " + typeof(T).Name);
+}
+static byte[] Box(string type, int content)
+{
+    byte[] box = new byte[8 + content];
+    BinaryPrimitives.WriteUInt32BigEndian(box, (uint)box.Length);
+    Encoding.ASCII.GetBytes(type, box.AsSpan(4));
+    return box;
 }
 static byte[] Tone(double seconds, short amplitude)
 {
