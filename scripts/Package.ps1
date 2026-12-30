@@ -21,7 +21,7 @@ if ($build.sourceDirty -or $build.sourceCommit -ne $sourceCommit -or $build.vers
 $allowed = @(
     'ScreenPrompt.CaptureContract.dll','ScreenPrompt.CaptureContract.pdb','ScreenPrompt.deps.json','ScreenPrompt.dll','ScreenPrompt.exe',
     'ScreenPrompt.Media.dll','ScreenPrompt.Media.pdb','ScreenPrompt.pdb','ScreenPrompt.runtimeconfig.json','ScreenPrompt.Transcription.dll','ScreenPrompt.Transcription.pdb',
-    'capture/LICENSE.ScreenRecorderLib.txt','capture/ScreenPrompt.CaptureContract.dll','capture/ScreenPrompt.CaptureContract.pdb',
+    'Fonts/OFL.txt','capture/LICENSE.ScreenRecorderLib.txt','capture/ScreenPrompt.CaptureContract.dll','capture/ScreenPrompt.CaptureContract.pdb',
     'capture/ScreenPrompt.CaptureWorker.deps.json','capture/ScreenPrompt.CaptureWorker.dll','capture/ScreenPrompt.CaptureWorker.exe',
     'capture/ScreenPrompt.CaptureWorker.pdb','capture/ScreenPrompt.CaptureWorker.runtimeconfig.json',
     'capture/ScreenRecorderLib.dll','capture/ScreenRecorderLib.pdb','capture/ScreenRecorderLib.xml'

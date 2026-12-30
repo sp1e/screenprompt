@@ -15,6 +15,11 @@
     <Deterministic>true</Deterministic>
   </PropertyGroup>
   <ItemGroup>
+    <!-- A missing file gives Segoe UI, never a failed build. -->
+    <EmbeddedResource Include="Fonts/*.ttf" LogicalName="Fonts.%(Filename)%(Extension)" />
+    <Content Include="Fonts/OFL.txt" Condition="Exists('Fonts/OFL.txt')" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../ScreenPrompt.Media/ScreenPrompt.Media.csproj" />
     <ProjectReference Include="../ScreenPrompt.Transcription/ScreenPrompt.Transcription.csproj" />
     <ProjectReference Include="../ScreenPrompt.CaptureContract/ScreenPrompt.CaptureContract.csproj" />
