@@ -17,7 +17,7 @@ applyTheme(); mediaQuery.addEventListener('change', () => { if (theme === 'syste
 $('theme').addEventListener('change', () => { theme = $('theme').value; applyTheme(); try { if (theme === 'system') localStorage.removeItem('screenprompt-theme'); else localStorage.setItem('screenprompt-theme', theme); } catch {} });
 // The theme above is set before the cache starts, so a slow cache never shows the wrong theme.
 const store = await new TemporaryStore().init();
-const narrowWorkspace = matchMedia('(max-width: 820px)'), promptPanel = $('prompt-heading').closest('section');
+const narrowWorkspace = matchMedia('(max-width: 960px)'), promptPanel = $('prompt-heading').closest('section');
 function placePromptPanel() { if (narrowWorkspace.matches) document.querySelector('.video-tools').before(promptPanel); else document.querySelector('.workspace-grid').append(promptPanel); }
 placePromptPanel(); narrowWorkspace.addEventListener('change', placePromptPanel);
 function status(text, error = false) { $('status').textContent = text; $('status').classList.toggle('error', error); }

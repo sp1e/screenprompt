@@ -13,6 +13,9 @@ colors:
   focus: "#235bcc"
   danger: "#af263b"
   stage: "#171c25"
+  on-stage: "#dce2ee"
+  on-stage-muted: "#aeb9cc"
+  on-stage-icon: "#9aa7bd"
   dark-bg: "#171a20"
   dark-surface: "#20242d"
   dark-surface2: "#292f3b"
@@ -27,10 +30,10 @@ colors:
 typography:
   headline:
     fontFamily: "Segoe UI, system-ui, sans-serif"
-    fontSize: "1.75rem"
+    fontSize: "1.25rem"
     fontWeight: 650
-    lineHeight: 1.2
-    letterSpacing: "-0.035em"
+    lineHeight: 1.25
+    letterSpacing: "-0.025em"
   title:
     fontFamily: "Segoe UI, system-ui, sans-serif"
     fontSize: "1.0625rem"
@@ -184,6 +187,7 @@ Paletten skiljer arbetsytan, panelerna och formulärens tillstånd utan att konk
 - **Stödtext** (`muted` / `dark-muted`): metadata, instruktioner, platshållare och tid.
 - **Separator** (`border` / `dark-border`): enpixelramar och linjer mellan verktygsgrupper.
 - **Bildgrund** (`stage` / `dark-stage`): granskare, miniatyrernas fria yta och bildredigeringens arbetsyta.
+- **Text på bildgrund** (`on-stage`, `on-stage-muted`, `on-stage-icon`): tomlägets rubrik, hjälptext och ikon i granskaren. Samma värden i båda teman, eftersom bildgrunden alltid är mörk.
 
 ### Named Rules
 
@@ -203,28 +207,30 @@ Fel och pågående inspelningsjobb använder `danger` / `dark-danger`. Den färg
 
 ### Hierarchy
 
-- **Headline:** `headline` används för arbetsytans enda huvudrubrik. Vid högst 540 px blir storleken 1.5rem.
+- **Headline:** `headline` används för arbetsytans enda huvudrubrik. Rubriken och beskrivningen står på samma rad.
 - **Title:** `title` används för granskning, promptpanel och dialogrubrik.
 - **Subheading:** `subheading` används för bildurval och videoredigering.
 - **Body:** `body` anger grundtexten. Textfält ärver familjen.
 - **Field:** `field` används för originalinmatning och promptutkast. Bevarat original har mindre text i samma familj.
 - **Label:** `label` används för stödtext, metadata och formuläretiketter. Gruppnamn och vissa etiketter använder halvfet vikt.
-- **Control:** `control` anger knappens grundstil. Flera arbetsverktyg använder 0.75rem; källbandets handlingar och promptens huvudhandlingar använder `control-small`.
+- **Control:** knappar har två storlekar. Standard är 36 px hög med 0.8125rem text. Kompakt är 30 px med 0.75rem och används i tidpunkts-, klipp- och rutlistor, i bildcellerna, för Nu-knapparna och för tysta knappar i rubriker. Vid grov pekare (`pointer: coarse`) är knappar och fält minst 44 px höga.
 
 **The Workhorse Type Rule.** Behåll samma sansfamilj i rubriker, data, fält och handlingar. Storlek och vikt beskriver hierarkin.
 
 ## Layout
 
-Sidhuvudet har en fast höjd på 68 px. Huvudinnehållet centreras inom 1680 px och har 32 px sidmarginal som inre padding. Källbandet ligger över arbetsytans två kolumner. Den breda vänsterkolumnen får återstående utrymme; promptpanelen är 360 px bred. Kolumngapet är 24 px.
+Sidhuvudet har en fast höjd på 56 px. Huvudinnehållet centreras inom 1680 px och har 32 px sidmarginal och 16 px toppmarginal. `main` är ett rutnät med två kolumner: den vänstra får återstående utrymme och promptpanelen är 360 px bred, med 24 px kolumngap. `.workspace-grid` har `display: contents`, så granskaren och promptpanelen placeras direkt i det rutnätet. Källbandet och granskaren ligger i vänsterkolumnen; promptpanelen börjar i höjd med källbandet och spänner över båda raderna.
 
-Granskaren, spelraden och kontaktarket hör ihop. Kontaktarket använder ett automatiskt kolumnantal med minst 280 px breda bildceller, så att cellens fem handlingar får plats på en rad, och 12 px mellanrum. Videoredigering och export följer som separata verktygsgrupper. Promptfältets minsta höjd är 250 px. På skärmar som är bredare än 820 px och minst 760 px höga följer promptpanelen med när sidan skrollas (16 px från överkanten, med egen skroll om panelen är högre än fönstret).
+Källbandet har tre rader: åtgärderna med klockan till höger, statusraden och ljudvalen med länken till hjälptexten. Statusraden ligger på nedsänkt yta (`surface2`) med en enpixelram som blir `danger` vid fel. Avbryt jobb visas bara när det finns ett jobb att avbryta.
+
+Granskaren, spelraden och kontaktarket hör ihop. Källinformationen står i granskarens rubrikrad. Kontaktarket använder ett automatiskt kolumnantal med minst 280 px breda bildceller, så att cellens fem kompakta handlingar får plats på en rad, och 12 px mellanrum. En vald bild har 2 px ram i `accent`. Redigera video är en egen panel; exportraden står först i panelen efter rubriken och inledningen, på nedsänkt yta, och ligger på samma plats i DOM så att tabbordningen följer det man ser. Sekundfälten är 11 tecken breda. Promptfältets minsta höjd är 220 px. På skärmar som är bredare än 960 px och minst 640 px höga följer promptpanelen med när sidan skrollas (16 px från överkanten, högst `100vh - 126px` hög, med egen skroll). Raden med Kopiera prompt och Ladda ned promptpaket sitter fast längst ned i panelen.
 
 Responsiva ändringar är strukturella:
 
-- Vid högst 1100 px blir promptkolumnen 320 px, kolumngapet 20 px och sidans padding 24 px. Spelraden får radbrytas.
-- Vid högst 820 px blir arbetsytan en kolumn. JavaScript flyttar samma promptpanel till platsen direkt efter bildurvalet och före videoredigeringen. Fälten och deras händelselyssnare följer med; det finns ingen kopia av formuläret. Promptfältets minsta höjd blir 220 px.
-- Vid högst 540 px får sidan 16 px sidpadding och sidhuvudet blir 62 px högt. Spelraden blir ett rutnät med Ta bild bredvid tiden. Bildcellen får miniatyr till vänster och kontroller till höger. Fältgruppers handlingar får egen rad.
-- Över 820 px begränsas granskarens höjd till `min(42vh, 470px)`. Canvas fyller ytan med bibehållna proportioner. Under den gränsen används 16:9, med minst 200 px höjd på de smalaste skärmarna.
+- Vid högst 1100 px blir promptkolumnen 320 px, kolumngapet 20 px och sidans padding 24 px. Vid högst 1000 px får spelraden radbrytas.
+- Vid högst 960 px blir arbetsytan en kolumn. JavaScript flyttar samma promptpanel till platsen direkt efter bildurvalet och före videoredigeringen. Fälten och deras händelselyssnare följer med; det finns ingen kopia av formuläret. Promptfältets minsta höjd blir 220 px.
+- Vid högst 540 px får sidan 16 px sidpadding. Källbandets åtgärder blir ett rutnät: Starta inspelning och klockan, sedan Stoppa och Markera tidpunkt, sedan Importera video i full bredd. Spelraden blir ett rutnät med Ta bild bredvid tiden. Tidpunktsraden får tiden överst och knapparna två och två. Bildcellen får miniatyr till vänster och kontroller till höger. Fältgruppers handlingar får egen rad.
+- Över 540 px är granskarens höjd `max(220px, min(56.25cqi, 100vh - 370px))`, där `cqi` är granskningskolumnens bredd. Spelraden med Ta bild ligger då inom första skärmen från 1024 × 768 och 1280 × 720. Canvas fyller ytan med bibehållna proportioner. Vid högst 540 px används 16:9, med minst 200 px höjd.
 
 Den byggda desktopvyn anpassar ytbeskrivningens ursprungliga 16:9-idé med en begränsad höjd, så att spelraden och början av bildurvalet får plats tidigare i dokumentet.
 

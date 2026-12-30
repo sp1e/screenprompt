@@ -87,5 +87,6 @@ Registrera inte autostart på nytt för en osignerad EXE under OneDrive och åte
 | 261113-src | 2026-11-13 | Webb 1.21.0: import frågar före källbyte, redigering väntar på bildserien | se git-loggen | complete; 1.21.1 nämner ångra-läget i frågan (Codex-fynd i sp1e/sp1e.se#526); webb 73/73 + 27/27, handprov human_needed |
 | 261115-rec | 2026-11-15 | Webb 1.22.0: Starta inspelning frågar före källbyte, oförändrad trimning är ingen redigering | se git-loggen | complete; webb 73/73 + 27/27, handprov human_needed |
 | 261118-und | 2026-11-18 | Webb 1.22.1: sparat ja släpps vid källbyte, provsteg för importfrågans ångra-mening | se git-loggen | complete; webb 73/73 + 27/27 |
+| 261204-uix | 2026-12-14 | Webb 1.23.0: ny layout, granskaren och Ta bild inom första skärmen, fast promptrad; exporten startar om en video som webbläsaren pausar | se git-loggen | complete; webb 73/73 + 28/28, ej publicerad |
 
 Repot fick ny historik när det blev offentligt 2026-12-20. Commit-hashar i äldre rapporter och paketmanifest avser den tidigare historiken och finns inte här.
