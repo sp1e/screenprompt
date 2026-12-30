@@ -55,7 +55,13 @@ public sealed class TrayContext : ApplicationContext
         startupItem = new("Starta med Windows") { CheckOnClick = false };
         startupItem.Click += (_, _) =>
         {
-            try { StartupRegistration.SetEnabled(Environment.ProcessPath!, !StartupRegistration.IsEnabled(Environment.ProcessPath!)); }
+            try
+            {
+                var enable = !StartupRegistration.IsEnabled(Environment.ProcessPath!);
+                StartupRegistration.SetEnabled(Environment.ProcessPath!, enable);
+                if (enable && StartupRegistration.IsDisabledInWindows(Environment.ProcessPath!))
+                    MessageBox.Show(StartupRegistration.DisabledInWindowsMessage, "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
             catch (InvalidOperationException e) { MessageBox.Show(e.Message, "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Information); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
             { MessageBox.Show("Autostart kunde inte ändras.", "ScreenPrompt"); }

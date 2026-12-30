@@ -7,7 +7,9 @@ public static class StartupRegistration
 {
     public const string ValueName = "ScreenPrompt.sp1e";
     public const string BlockedMessage = "Autostart är spärrad för osignerade kopior i OneDrive. Microsoft Defender tog bort ScreenPrompt när autostart slogs på för en sådan kopia. Autostart kräver en signerad installation eller ett undantag från IT.";
+    public const string DisabledInWindowsMessage = "Autostart är avstängd i Windows. Öppna Aktivitetshanteraren, välj Autostart och aktivera ScreenPrompt.";
     private const string RunPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string ApprovalPath = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
     public static string CommandFor(string executable)
     {
         if (!Path.IsPathFullyQualified(executable) || executable.Contains('"')) throw new ArgumentException("Ogiltig programsökväg.");
@@ -16,7 +18,22 @@ public static class StartupRegistration
     public static bool IsEnabled(string executable)
     {
         using var key = Registry.CurrentUser.OpenSubKey(RunPath);
-        return string.Equals(key?.GetValue(ValueName) as string, CommandFor(executable), StringComparison.OrdinalIgnoreCase);
+        return IsEnabled(executable, key?.GetValue(ValueName), Approval());
+    }
+    internal static bool IsEnabled(string executable, object? command, object? approval) => IsRegistered(executable, command) && !IsDisabled(approval);
+    /// <summary>The registration exists, but the user has turned it off in Task Manager. Only the user may reverse that choice.</summary>
+    public static bool IsDisabledInWindows(string executable)
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(RunPath);
+        return IsRegistered(executable, key?.GetValue(ValueName)) && IsDisabled(Approval());
+    }
+    private static bool IsRegistered(string executable, object? command) => string.Equals(command as string, CommandFor(executable), StringComparison.OrdinalIgnoreCase);
+    // Windows keeps the Run value and stores the choice in its own binary value. An odd first byte means off.
+    private static bool IsDisabled(object? approval) => approval is byte[] { Length: > 0 } state && (state[0] & 1) != 0;
+    private static object? Approval()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(ApprovalPath);
+        return key?.GetValue(ValueName);
     }
     public static void SetEnabled(string executable, bool enabled)
     {

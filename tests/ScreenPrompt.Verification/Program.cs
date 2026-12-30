@@ -98,6 +98,15 @@ internal static partial class Program
             Equal<string?>(null, StartupRegistration.BlockReason(@"C:\Users\u\OneDrive - Org2\ScreenPrompt.exe", roots, signed: false), "Sibling folder with shared prefix");
             Equal<string?>(StartupRegistration.BlockedMessage, StartupRegistration.BlockReason(@"c:\users\U\onedrive - org\ScreenPrompt.exe", [@"C:\Users\u\OneDrive - Org\"], signed: false), "Case and trailing separator");
         });
+        Run("startup.respects-task-manager", () =>
+        {
+            const string executable = @"C:\Program Files\ScreenPrompt\ScreenPrompt.exe";
+            var command = StartupRegistration.CommandFor(executable);
+            Require(StartupRegistration.IsEnabled(executable, command, null), "Registration without a Windows choice");
+            Require(StartupRegistration.IsEnabled(executable, command, new byte[] { 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }), "Enabled in Task Manager");
+            Require(!StartupRegistration.IsEnabled(executable, command, new byte[] { 3, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8 }), "Disabled in Task Manager but reported as on");
+            Require(!StartupRegistration.IsEnabled(executable, null, new byte[] { 2, 0, 0, 0 }) && !StartupRegistration.IsEnabled(executable, "\"C:\\other.exe\" --tray", null), "Missing or foreign registration");
+        });
         Run("settings.invalid-enum-recovers", () =>
         {
             File.WriteAllText(AppPaths.Settings, "{\"Theme\":99}");
