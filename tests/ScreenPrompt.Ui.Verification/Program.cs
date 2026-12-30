@@ -52,6 +52,7 @@ internal static class Program
             review.Show();
             diagnostic.SetValue(review, false);
             CheckListStatesAndTimes(review, project);
+            CheckQuickPanel();
             // Request close before pumping messages: OnShown's 220 ms preview timer
             // is stopped by the real close flow before any media child can start.
             reject = (_, e) => { if (!e.Cancel) e.Cancel = true; };
@@ -154,6 +155,85 @@ internal static class Program
         var point = time.Value;
         Record("Time field reads comma and point and shows a comma", comma == 1.5m && point == 2.25m && time.Text == "2,250");
     }
+    // The tray panel: buttons per state, action after close, Esc, focus loss, capture exclusion and placement.
+    private static void CheckQuickPanel()
+    {
+        var ran = new List<string>();
+        bool goneWhenRun = false;
+        QuickPanelForm? current = null;
+        QuickPanelForm Open(QuickPanelState state)
+        {
+            ran.Clear(); goneWhenRun = false;
+            Action Act(string name) => () => { ran.Add(name); goneWhenRun = current!.IsDisposed; };
+            current = new QuickPanelForm(state, Point.Empty, Act("capture"), Act("record"), Act("video"), Act("home")) { Location = new(-30000, -30000), Opacity = 0 };
+            var diagnostic = typeof(QuickPanelForm).GetProperty("DiagnosticMode", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            diagnostic.SetValue(current, true);
+            current.Show();
+            diagnostic.SetValue(current, false);
+            return current;
+        }
+        static Button Named(QuickPanelForm panel, string text) => panel.Controls[0].Controls.OfType<Button>().Single(b => b.Text == text);
+        static string Enabled(QuickPanelForm panel) => string.Join("|", panel.Controls[0].Controls.OfType<Button>().Where(b => b.Enabled).Select(b => b.Text));
+        static bool SameWidth(QuickPanelForm panel) => panel.Controls[0].Controls.OfType<Button>().Select(b => b.Width).Distinct().Count() == 1;
+        static void PressEnter(QuickPanelForm panel) => Native.PostMessage(panel.ActiveControl!.Handle, 0x0100, 0x0D, 0);
+        var click = typeof(Button).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        static void Settle() { for (int i = 0; i < 5; i++) { Application.DoEvents(); Thread.Sleep(5); } }
+
+        using (var idle = Open(new(false, false, true, true)))
+        {
+            Record("Idle panel offers all four actions", Enabled(idle) == "Ny skärmbild|Spela in…|Öppna video…|Öppna ScreenPrompt");
+            Native.GetWindowDisplayAffinity(idle.Handle, out var affinity);
+            Record("Idle panel stays visible to screen sharing", affinity == 0);
+            // OnClick directly: PerformClick ignores the second click because the panel is hidden by then.
+            click.Invoke(Named(idle, "Öppna video…"), [EventArgs.Empty]);
+            click.Invoke(Named(idle, "Öppna video…"), [EventArgs.Empty]);
+            Native.SendMessage(idle.Handle, 0x0006, 1, 0); // WM_ACTIVATE on and off, as Windows sends while the panel hides.
+            Native.SendMessage(idle.Handle, 0x0006, 0, 0);
+            Settle();
+            Record("Panel action runs once, after the panel is gone", ran.SequenceEqual(["video"]) && goneWhenRun);
+        }
+        using (var idle = Open(new(false, false, true, true)))
+        {
+            PressEnter(idle);
+            Settle();
+            Record("Enter takes a screenshot from the idle panel", ran.SequenceEqual(["capture"]));
+        }
+        using (var recording = Open(new(true, false, true, true)))
+        {
+            Record("Recording panel keeps its buttons equally wide", SameWidth(recording));
+            PressEnter(recording);
+            Settle();
+            Record("Enter stops the recording from the recording panel", ran.SequenceEqual(["record"]));
+        }
+        using (var recording = Open(new(true, false, true, true)))
+        {
+            Record("Recording panel blocks opening a video", Enabled(recording) == "Ta bild|Stoppa och granska|Öppna ScreenPrompt");
+            Native.GetWindowDisplayAffinity(recording.Handle, out var affinity);
+            Record("Recording panel is excluded from the recording", affinity == 0x11);
+            Native.PostMessage(recording.Handle, 0x0100, 0x1B, 0); // WM_KEYDOWN, Esc
+            Settle();
+            Record("Esc closes the panel without running an action", recording.IsDisposed && ran.Count == 0);
+        }
+        using (var busy = Open(new(false, true, true, true)))
+        {
+            Record("Busy panel only offers the main window", Enabled(busy) == "Öppna ScreenPrompt");
+            Native.SendMessage(busy.Handle, 0x0006, 1, 0);
+            Native.SendMessage(busy.Handle, 0x0006, 0, 0);
+            Settle();
+            Record("Losing focus closes the panel without running an action", busy.IsDisposed && ran.Count == 0);
+        }
+
+        var size = new Size(300, 270);
+        (string Edge, Rectangle Area, Point Click, Point Expected)[] cases =
+        [
+            ("bottom", new(0, 0, 2560, 1400), new(2000, 1420), new(1850, 1118)), ("corner", new(0, 0, 2560, 1400), new(2550, 1420), new(2248, 1118)),
+            ("overflow", new(0, 0, 2560, 1400), new(2000, 1330), new(1850, 1048)), ("top", new(0, 40, 2560, 1400), new(2000, 20), new(1850, 52)),
+            ("left", new(60, 0, 2500, 1440), new(30, 1000), new(72, 718)), ("right", new(0, 0, 2500, 1440), new(2530, 1000), new(2188, 718)),
+            ("second screen", new(-1920, 0, 1920, 1040), new(-500, 1060), new(-650, 758)),
+        ];
+        foreach (var c in cases)
+            Record("Panel opens next to the icon, taskbar case: " + c.Edge, QuickPanelForm.Place(c.Click, size, c.Area, 12) == c.Expected);
+    }
     private static void Record(string name, bool passed) => checks.Add(new(name, passed, passed ? null : "Kontrollen gav oväntat resultat."));
     private static void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
     private static string? Argument(string[] args, string name)
@@ -166,6 +246,9 @@ internal static class Program
     {
         [DllImport("user32.dll")] internal static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] internal static extern uint GetWindowThreadProcessId(IntPtr window, out int processId);
+        [DllImport("user32.dll")] internal static extern bool GetWindowDisplayAffinity(IntPtr window, out uint affinity);
+        [DllImport("user32.dll", EntryPoint = "SendMessageW")] internal static extern IntPtr SendMessage(IntPtr window, int message, nint wParam, nint lParam);
+        [DllImport("user32.dll", EntryPoint = "PostMessageW")] internal static extern bool PostMessage(IntPtr window, int message, nint wParam, nint lParam);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] internal static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
         [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] internal static extern IntPtr SetWindowLongPtr(IntPtr window, int index, IntPtr value);
     }

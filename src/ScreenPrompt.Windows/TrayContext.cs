@@ -15,6 +15,9 @@ public sealed class TrayContext : ApplicationContext
     private readonly ToolStripMenuItem startupItem;
     private readonly ContextMenuStrip menu;
     private HomeForm? home;
+    private QuickPanelForm? quickPanel;
+    private long quickPanelClosedAt;
+    private bool trayClickClosesPanel;
     private bool capturing;
     private bool disposed;
     private readonly Icon appIcon;
@@ -71,7 +74,14 @@ public sealed class TrayContext : ApplicationContext
             Palette.Apply(menu, AppSettings.Load().Theme);
         };
         tray = new NotifyIcon { Text = "ScreenPrompt · Ctrl+Alt+Shift+S", Icon = appIcon, ContextMenuStrip = menu, Visible = true };
-        tray.DoubleClick += (_, _) => ShowHome();
+        // Pressing the icon deactivates an open panel, so decide on mouse down what the click means.
+        tray.MouseDown += (_, _) => trayClickClosesPanel = quickPanel is not null || Environment.TickCount64 - quickPanelClosedAt < 400;
+        tray.MouseClick += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left) return;
+            if (trayClickClosesPanel) quickPanel?.Close(); else ShowQuickPanel();
+        };
+        tray.DoubleClick += (_, _) => { quickPanel?.Close(); ShowHome(); };
         _ = ListenAsync();
         try { ClipboardService.CleanStaleFiles(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* Clipboard cache is best effort; capture remains available. */ }
@@ -157,9 +167,20 @@ public sealed class TrayContext : ApplicationContext
         home.Activate();
     }
 
+    private void ShowQuickPanel()
+    {
+        if (exiting || disposed || capturing || quickPanel is not null) return;
+        var state = new QuickPanelState(recording is not null, startingRecording || stoppingRecording, hotkey.Registered, recordHotkey.Registered);
+        quickPanel = new QuickPanelForm(state, Cursor.Position, CaptureRegion, ToggleRecording, OpenVideo, ShowHome);
+        quickPanel.FormClosed += (_, _) => { quickPanel = null; quickPanelClosedAt = Environment.TickCount64; };
+        quickPanel.Show();
+        quickPanel.Activate();
+    }
+
     private async void CaptureRegion()
     {
         if (exiting || disposed) return;
+        quickPanel?.Close(); // The keyboard shortcut also works while the panel is open.
         if (recording is not null) { await TakeRecordingSnapshotAsync(); return; }
         if (capturing) return;
         capturing = true;
@@ -187,6 +208,7 @@ public sealed class TrayContext : ApplicationContext
     private void ToggleRecording()
     {
         if (exiting || disposed) return;
+        quickPanel?.Close();
         if (recording is not null) { _ = StopRecordingAsync(false); return; }
         if (!startingRecording && !stoppingRecording) _ = StartRecordingAsync();
     }
@@ -465,7 +487,7 @@ public sealed class TrayContext : ApplicationContext
         if (disposing && !disposed)
         {
             disposed = true;
-            lifetime.Cancel(); tray.Dispose(); hotkey.Dispose(); recordHotkey.Dispose(); menu.Dispose(); appIcon.Dispose(); dispatcher.Dispose(); lifetime.Dispose();
+            lifetime.Cancel(); quickPanel?.Dispose(); tray.Dispose(); hotkey.Dispose(); recordHotkey.Dispose(); menu.Dispose(); appIcon.Dispose(); dispatcher.Dispose(); lifetime.Dispose();
         }
         base.Dispose(disposing);
     }

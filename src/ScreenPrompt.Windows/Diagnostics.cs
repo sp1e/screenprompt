@@ -62,6 +62,10 @@ public static class Diagnostics
                 RenderForm(editor, Path.Combine(directory, $"editor-{choice.ToString().ToLowerInvariant()}.png"));
                 using var settings = new TranscriptionServices.ExternalSettingsForm { DiagnosticMode = true };
                 RenderForm(settings, Path.Combine(directory, $"external-settings-{choice.ToString().ToLowerInvariant()}.png"));
+                using var panel = new QuickPanelForm(new(false, false, true, true), Point.Empty, () => { }, () => { }, () => { }, () => { }) { DiagnosticMode = true };
+                RenderForm(panel, Path.Combine(directory, $"quick-panel-{choice.ToString().ToLowerInvariant()}.png"));
+                using var recordingPanel = new QuickPanelForm(new(true, false, true, true), Point.Empty, () => { }, () => { }, () => { }, () => { }) { DiagnosticMode = true };
+                RenderForm(recordingPanel, Path.Combine(directory, $"quick-panel-recording-{choice.ToString().ToLowerInvariant()}.png"));
             }
         }
         finally { original.Save(); }

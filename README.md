@@ -38,7 +38,8 @@ button names in bold where you need them.
 - `ffmpeg` and `ffprobe` on PATH for video editing. The app does not ship or download them.
 
 There is no ready-made download. [Build it from source](#build-and-verify) and start `ScreenPrompt.exe`. The app stays in
-the tray when you close the main window. Double-click the icon to open it again, and choose **Avsluta** in its menu to
+the tray when you close the main window. Click the icon for a small panel with **Ny skärmbild**, **Spela in…** and **Öppna video…**.
+During a recording the panel has **Ta bild** and **Stoppa och granska** instead. Double-click the icon to open the main window, and choose **Avsluta** in its menu to
 quit.
 
 ### Shortcuts
