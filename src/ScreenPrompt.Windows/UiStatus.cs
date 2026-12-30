@@ -2,7 +2,7 @@ using System.ComponentModel;
 
 namespace ScreenPrompt;
 
-public enum StatusKind { Plain, Done, Busy, Error }
+public enum StatusKind { Plain, Done, Busy, Error, Info }
 
 /// <summary>Status line with an icon beside the text. The text wraps inside the width.</summary>
 public sealed class UiStatus : Control, IThemed
