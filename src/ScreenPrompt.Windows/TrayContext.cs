@@ -48,7 +48,7 @@ public sealed class TrayContext : ApplicationContext
         hotkey.Pressed += CaptureRegion;
         recordHotkey = new(Keys.R);
         recordHotkey.Pressed += ToggleRecording;
-        appIcon = CreateIcon();
+        appIcon = AppIcon.Load(SystemInformation.SmallIconSize);
         menu = new ContextMenuStrip();
         menu.Items.Add("Öppna ScreenPrompt", null, (_, _) => ShowHome());
         menu.Items.Add("Ny skärmbild  Ctrl+Alt+Shift+S", null, (_, _) => CaptureRegion());
@@ -497,32 +497,6 @@ public sealed class TrayContext : ApplicationContext
         }
         catch (Exception e) when (ExpectedFailure.Is(e)) { if (!exiting && !disposed) ShowCaptureError(e); }
         finally { session?.Dispose(); }
-    }
-
-    private static Icon CreateIcon()
-    {
-        // Managed ICO bytes avoid leaking the native HICON returned by Bitmap.GetHicon().
-        using var bitmap = new Bitmap(32, 32);
-        using (var graphics = Graphics.FromImage(bitmap))
-        {
-            graphics.Clear(Color.FromArgb(29, 73, 66));
-            using var pen = new Pen(Color.FromArgb(193, 241, 224), 3);
-            graphics.DrawRectangle(pen, 6, 7, 20, 15);
-            graphics.DrawLine(pen, 12, 26, 20, 26);
-        }
-        using var png = new MemoryStream();
-        bitmap.Save(png, System.Drawing.Imaging.ImageFormat.Png);
-        using var bytes = new MemoryStream();
-        using (var writer = new BinaryWriter(bytes, System.Text.Encoding.UTF8, true))
-        {
-            writer.Write((short)0); writer.Write((short)1); writer.Write((short)1);
-            writer.Write((byte)32); writer.Write((byte)32); writer.Write((byte)0); writer.Write((byte)0);
-            writer.Write((short)1); writer.Write((short)32); writer.Write((int)png.Length); writer.Write(22);
-            writer.Write(png.ToArray());
-        }
-        bytes.Position = 0;
-        using var icon = new Icon(bytes);
-        return (Icon)icon.Clone();
     }
 
     protected override void ExitThreadCore()
