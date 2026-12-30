@@ -9,9 +9,9 @@ test('same source clock selects opaque redaction with outward pixel rounding', (
 test('720p fit keeps aspect ratio and never upscales', () => { assert.deepEqual(fitSize(3840, 2160), { width: 1280, height: 720 }); assert.deepEqual(fitSize(320, 180), { width: 320, height: 180 }); });
 test('closing an image asks only when visible marks would be lost, in Swedish singular and plural', () => {
   assert.equal(discardQuestion(0), null);
-  assert.equal(discardQuestion(1), 'Stäng bilden utan att behålla den? 1 markering försvinner.');
-  assert.equal(discardQuestion(6), 'Stäng bilden utan att behålla den? 6 markeringar försvinner.');
-  assert.equal(discardQuestion(LIMITS.actions), 'Stäng bilden utan att behålla den? 64 markeringar försvinner.');
+  assert.equal(discardQuestion(1), '1 markering försvinner.');
+  assert.equal(discardQuestion(6), '6 markeringar försvinner.');
+  assert.equal(discardQuestion(LIMITS.actions), '64 markeringar försvinner.');
 });
 test('a removed image comes back in its place as the same object, and only list changes count', () => {
   const p = new PromptModel(), labels = () => p.images.map(x => x.label); assert.equal(p.revision, 0);
@@ -45,7 +45,7 @@ test('a video has work to lose when it has edits, marked times or an export', ()
   assert.equal(hasSourceWork({ ...fresh(), end: floorDecimals(6.0437) }, 6.0437, [], false), false); assert.equal(hasSourceWork({ ...fresh(), end: 6.042 }, 6.0437, [], false), true);
 });
 test('the question before a new video names what is lost', () => {
-  const base = 'Ersätt den öppna videon? Redigeringarna, de markerade tidpunkterna och den exporterade videon försvinner. Bilderna och texten finns kvar.';
+  const base = 'Redigeringarna, de markerade tidpunkterna och den exporterade videon försvinner. Bilderna och texten finns kvar.';
   assert.equal(replaceQuestion(false, false), base); assert.equal(replaceQuestion(true, false), `Inspelningen är inte nedladdad och försvinner. ${base}`);
   assert.equal(replaceQuestion(false, true), `${base} Den senaste borttagningen går inte längre att ångra.`);
 });
@@ -149,4 +149,4 @@ test('a cover follows the picture that is drawn, from its first picture until th
   assert.deepEqual([covered(1.9, 1.9), covered(1.9, 2), covered(2, 1.9), covered(3, 3), covered(4, 4)], [false, true, true, true, false]);
   assert.deepEqual([covered(4.05, 3.97, 4), covered(4.05, 4, 4), covered(3.95, 4, 4)], [true, false, true]);
 });
-test('a downloaded recording is asked about too, since the page cannot see a cancelled save', () => { assert.equal(replaceQuestion(false, false, true), 'Kontrollera att originalet är sparat på datorn. Inspelningen försvinner här. Ersätt den öppna videon? Redigeringarna, de markerade tidpunkterna och den exporterade videon försvinner. Bilderna och texten finns kvar.'); });
+test('a downloaded recording is asked about too, since the page cannot see a cancelled save', () => { assert.equal(replaceQuestion(false, false, true), 'Kontrollera att originalet är sparat på datorn. Inspelningen försvinner här. Redigeringarna, de markerade tidpunkterna och den exporterade videon försvinner. Bilderna och texten finns kvar.'); });

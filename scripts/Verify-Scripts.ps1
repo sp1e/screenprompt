@@ -214,7 +214,7 @@ static class StubProgram {
     }
     if (Test-Path -LiteralPath $packages) { Remove-Item -LiteralPath $packages -Recurse -Force }
 
-    foreach ($relative in @('web/index.html','web/styles.css','web/app.mjs','web/lib/annotations.mjs','web/lib/capture.mjs','web/lib/domain.mjs','web/lib/export.mjs','web/lib/media.mjs','web/lib/storage.mjs','web/lib/zip.mjs','docs/WEBBVERSION.md')) {
+    foreach ($relative in @('web/index.html','web/styles.css','web/app.mjs','web/lib/annotations.mjs','web/lib/capture.mjs','web/lib/domain.mjs','web/lib/export.mjs','web/lib/media.mjs','web/lib/storage.mjs','web/lib/zip.mjs','web/fonts/Overpass-Regular.woff2','web/fonts/Overpass-SemiBold.woff2','web/fonts/Overpass-Bold.woff2','web/fonts/OFL.txt','docs/WEBBVERSION.md')) {
         $path = Join-Path $sandbox $relative
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
         Copy-Item -LiteralPath (Join-Path $projectRoot $relative) -Destination $path

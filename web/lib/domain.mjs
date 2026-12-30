@@ -94,10 +94,10 @@ export function boundedText(text) { text = String(text); if (text.length > LIMIT
 // The end field shows the length rounded down to milliseconds, so an end saved from it unchanged is no edit.
 export function hasSourceWork(edits, duration, markers, exported) { return Boolean(exported) || markers.length > 0 || edits.cuts.length > 0 || edits.covers.length > 0 || !isFullFrame(edits.crop) || edits.start > 0 || edits.end < floorDecimals(duration); }
 // The page cannot see whether a started download was saved or cancelled, so a downloaded recording is asked about too.
-export function replaceQuestion(unsavedRecording, pendingUndo, downloadStarted = false) { return `${unsavedRecording ? 'Inspelningen är inte nedladdad och försvinner. ' : downloadStarted ? 'Kontrollera att originalet är sparat på datorn. Inspelningen försvinner här. ' : ''}Ersätt den öppna videon? Redigeringarna, de markerade tidpunkterna och den exporterade videon försvinner. Bilderna och texten finns kvar.${pendingUndo ? ' Den senaste borttagningen går inte längre att ångra.' : ''}`; }
+export function replaceQuestion(unsavedRecording, pendingUndo, downloadStarted = false) { return `${unsavedRecording ? 'Inspelningen är inte nedladdad och försvinner. ' : downloadStarted ? 'Kontrollera att originalet är sparat på datorn. Inspelningen försvinner här. ' : ''}Redigeringarna, de markerade tidpunkterna och den exporterade videon försvinner. Bilderna och texten finns kvar.${pendingUndo ? ' Den senaste borttagningen går inte längre att ångra.' : ''}`; }
 export function imageFilename(position, time) { return `ScreenPrompt-bild-${String(position).padStart(2, '0')}-${finite(time, 'Bildtid').toFixed(2).replace('.', ',')}s.png`; }
 // Closing an image loses only what is visible; an image without visible marks closes without a question.
-export function discardQuestion(marks) { return marks > 0 ? `Stäng bilden utan att behålla den? ${marks} ${marks === 1 ? 'markering' : 'markeringar'} försvinner.` : null; }
+export function discardQuestion(marks) { return marks > 0 ? `${marks} ${marks === 1 ? 'markering' : 'markeringar'} försvinner.` : null; }
 export class PromptModel {
   original = ''; draft = ''; images = []; revision = 0;
   commit(text) { this.original = boundedText(text); }
