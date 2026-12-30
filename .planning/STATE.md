@@ -90,5 +90,6 @@ Registrera inte autostart på nytt för en osignerad EXE under OneDrive och åte
 | 261118-und | 2026-11-18 | Webb 1.22.1: sparat ja släpps vid källbyte, provsteg för importfrågans ångra-mening | se git-loggen | complete; webb 73/73 + 27/27 |
 | 261204-uix | 2026-12-14 | Webb 1.23.0: ny layout, granskaren och Ta bild inom första skärmen, fast promptrad; exporten startar om en video som webbläsaren pausar | se git-loggen | complete; webb 73/73 + 28/28, ej publicerad |
 | 261230-qpl | 2026-12-30 | Windows: vänsterklick på ikonen öppnar en snabbpanel | 284e781 | complete; UI-provet 32/32, klick och knappar provade i den körande appen med simulerade ikonmeddelanden; panelen under en riktig inspelning human_needed |
+| 261230-rad | 2026-12-30 | Webb 1.23.1: knappraden i promptpanelen ligger på en rad vid 961–1100 px, så den täcker inte raden man skriver på | se git-loggen | complete; webb 73/73 + 29/29 |
 
 Repot fick ny historik när det blev offentligt 2026-12-20. Commit-hashar i äldre rapporter och paketmanifest avser den tidigare historiken och finns inte här.

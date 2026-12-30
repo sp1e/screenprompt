@@ -116,6 +116,26 @@ try {
     await app.id('theme').focus();await page.keyboard.press('Tab');assert.notEqual(await page.evaluate(()=>document.activeElement.tagName),'BODY');
     await page.setViewportSize({width:390,height:844});await page.waitForFunction(()=>document.querySelector('.prompt-panel').parentElement.matches('.review-panel'));assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.equal(await page.evaluate(()=>Boolean(document.querySelector('.prompt-panel').compareDocumentPosition(document.querySelector('.video-tools'))&Node.DOCUMENT_POSITION_FOLLOWING)),true);await page.screenshot({path:join(OUT,'light-mobile.png'),fullPage:true});await page.setViewportSize({width:1440,height:1000});await page.waitForFunction(()=>document.querySelector('.prompt-panel').parentElement.matches('.workspace-grid'));
   });
+  await check('the fixed prompt buttons never cover the line being typed',async()=>{
+    // Typing keeps the caret above the sticky row only while scroll-padding is at least as tall as the row.
+    const caretUnderRow=view=>view.evaluate(()=>{
+      const field=document.querySelector('#prompt-draft'),row=document.querySelector('.prompt-panel>.button-row').getBoundingClientRect(),box=field.getBoundingClientRect(),style=getComputedStyle(field);
+      const line=box.top+field.clientTop+parseFloat(style.paddingTop)+field.value.split('\n').length*parseFloat(style.lineHeight)-field.scrollTop;
+      return {caret:Math.round(Math.max(0,Math.min(line,box.bottom)-row.top)),wide:Math.max(0,document.documentElement.scrollWidth-innerWidth)};
+    });
+    for(const hasTouch of [false,true]){
+      const other=await browser.newContext({baseURL,hasTouch});
+      try{
+        const view=await other.newPage();view.on('pageerror',error=>report.errors.push(error.message));
+        for(const [width,height] of [[961,620],[961,700],[1024,768],[1100,700],[1101,700],[1366,768]]){
+          await view.setViewportSize({width,height});await view.goto(baseURL);await view.locator('#start-recording').waitFor();
+          assert.equal(await view.evaluate(()=>matchMedia('(pointer:coarse)').matches),hasTouch);
+          await view.locator('#prompt-draft').focus();for(let line=1;line<=14;line++){await view.keyboard.type(`rad ${line}`);await view.keyboard.press('Enter');}
+          assert.deepEqual(await caretUnderRow(view),{caret:0,wide:0},`${width} x ${height}, ${hasTouch?'touch':'mouse'}`);
+        }
+      }finally{await other.close();}
+    }
+  });
   await check('capture denial releases devices',async()=>{
     await page.evaluate(()=>window.__synthetic.denial='microphone');await app.id('start-recording').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.match(/nek|fel|microphone|mikrofon/i));await assertReleased();await page.evaluate(()=>window.__synthetic.denial='');
   });
