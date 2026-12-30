@@ -59,7 +59,8 @@ export async function runExport({ source, snapshot, store, signal, onProgress = 
           if (done) return;
           const time = video.currentTime;
           if (time >= boundary || video.ended) return finish(failure);
-          if (time > lastTime + .005) { lastTime = time; lastProgress = performance.now(); }
+          // Chromium can pause a detached video without any script call; restart it.
+          if (video.paused && !video.ended) video.play().catch(() => {}); if (time > lastTime + .005) { lastTime = time; lastProgress = performance.now(); }
           if (performance.now() - lastProgress > 10000) return finish(new Error('Videons uppspelning stannade under exporten. Prova igen; källan finns kvar.'));
           guard = setTimeout(watchProgress, Math.max(10, Math.min(250, (boundary - time) * 1000)));
         };

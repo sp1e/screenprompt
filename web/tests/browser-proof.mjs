@@ -498,6 +498,29 @@ try {
       }
       return {scenarios:['rejected','cancelled'],deadlineMs:2000,previousExportBytes:previous.length};
     });
+    await check('an export video the browser pauses mid-interval is restarted and the export completes',async()=>{
+      // Chromium can pause the detached export video without any script call. Pause the second kept interval (from 4 s) natively once;
+      // choose it by media time, since a restart after a spontaneous pause in the first interval is also a play() call.
+      const previous=await readFile(join(OUT,'edited-video.webm'));
+      await page.evaluate(()=>{
+        const play=HTMLMediaElement.prototype.play,pause=HTMLMediaElement.prototype.pause,state=window.__exportPause={armed:false,paused:false,playsAfterPause:0};
+        HTMLMediaElement.prototype.play=function(...args){
+          const started=play.apply(this,args);
+          if(this.isConnected||!this.src.startsWith('blob:'))return started;
+          if(state.paused)state.playsAfterPause++;
+          else if(!state.armed&&this.currentTime>=3.9){state.armed=true;started.then(()=>setTimeout(()=>{state.paused=true;pause.call(this);},300),()=>{});}
+          return started;
+        };
+        window.__restoreExportPlay=()=>{HTMLMediaElement.prototype.play=play;delete window.__restoreExportPlay;};
+      });
+      try{
+        const file=await app.export('browser-paused-video.webm'),pause=await page.evaluate(()=>__exportPause);
+        assert.equal(pause.paused,true,'The second kept interval must be paused outside the export code');
+        assert.ok(pause.playsAfterPause>=1,'The export must restart the paused video');
+        assert.notDeepEqual(await readFile(file),previous,'The download must be a new export, not the retained one');
+        return {...await verifyEditedFile(file),pauseAfterPlayingMs:300,playsAfterPause:pause.playsAfterPause};
+      }finally{await page.evaluate(()=>__restoreExportPlay());}
+    });
     await check('cancelled import and export waits preserve previous bytes and release late OPFS results',async()=>{
       const scenarios=[];
       for(const [kind,stage] of [['export','resume'],['export','sink'],['export','close'],['import','sink'],['import','append'],['import','close']]){
