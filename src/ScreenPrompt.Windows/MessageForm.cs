@@ -16,6 +16,8 @@ public sealed record MessageText(string Question, string? Explanation = null)
     public string? PathNote { get; init; }
     /// <summary>Answers below each other in full width, for three or more. Answers that do not fit in a row are always stacked.</summary>
     public bool Stacked { get; init; }
+    /// <summary>Answer that has the focus, when it is another than the safe one. Esc still gives the safe answer.</summary>
+    public DialogResult? Preferred { get; init; }
     /// <summary>Keeps the window out of screenshots and recordings.</summary>
     public bool ExcludeFromCapture { get; init; }
 }
@@ -84,9 +86,11 @@ public sealed class MessageForm : Form
         for (var i = 0; i < buttons.Count; i++) buttons[i].TabIndex = i;
         if (path is not null) path.TabIndex = buttons.Count;
         Palette.Apply(this, AppSettings.Load().Theme);
-        ActiveControl = safeButton;
+        ActiveControl = FirstChoice;
         Arrange();
     }
+
+    private UiButton FirstChoice => buttons.FirstOrDefault(button => button.DialogResult == message.Preferred) ?? safeButton;
 
     private void AddText(string text, UiRole role) { var label = Ui.Text(text, role); label.AutoSize = false; texts.Add(label); Controls.Add(label); }
 
@@ -141,7 +145,7 @@ public sealed class MessageForm : Form
             path.Bounds = new(inset, inset, width - inset * 2, lines);
             return text.Bottom + Ui.Scale(this, 12);
         }
-        var size = TextRenderer.MeasureText(text.Text, text.Font, new(width, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+        var size = text.GetPreferredSize(new(width + Ui.Scale(this, 6), 0));
         text.Bounds = new(side - Ui.Scale(this, 3), y, width + Ui.Scale(this, 6), size.Height);
         return text.Bottom + Ui.Scale(this, 8);
     }
@@ -155,7 +159,7 @@ public sealed class MessageForm : Form
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
-        safeButton.Select();
+        FirstChoice.Select();
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
