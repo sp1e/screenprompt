@@ -26,6 +26,7 @@ internal static class Program
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            if (Argument(args, "--proof") is { } proof) { PromptProof.Write(Path.GetFullPath(proof), run); return 0; }
             var paths = Enumerable.Range(1, 3).Select(number => Path.Combine(run, $"annotated-{number}.png")).ToArray();
             foreach (var path in paths)
             {
@@ -96,11 +97,11 @@ internal static class Program
             form.RefreshImages();
             draft.Text = "Getter resolves the new project";
             Record("Getter follows a replaced project after undo", project.Prompt.Draft == draft.Text && previous.Prompt.Draft != draft.Text);
-            var stale = Find<Label>(form, "staleTranscript");
+            var stale = Find<Control>(form, "staleTranscript");
             Record("Changed source or timeline shows a separate warning beside preserved original", stale.Visible && stale.Text.Contains("gäller inte längre", StringComparison.Ordinal) && Ui.RoleOf(stale) == UiRole.Danger);
             var sourceText = Find<Label>(form, "audioSources").Text;
             Record("Original's sources and language use Swedish words", !sourceText.Contains("microphone", StringComparison.Ordinal) && !sourceText.Contains("språk: en ·", StringComparison.Ordinal) && !sourceText.Contains("språk: auto ·", StringComparison.Ordinal));
-            Record("Image rows show position and origin, not GUID file names", list.Items.Cast<object>().Select(item => item.ToString()).SequenceEqual(["Bild 1 · bildruta med ritning", "Bild 2 · bildruta med ritning", "Bild 3 · bildruta med ritning"]));
+            Record("Image rows show position and origin, not GUID file names", list.Items.Cast<object>().Select(item => item.ToString()).SequenceEqual(["Bild 1, bildruta med ritning", "Bild 2, bildruta med ritning", "Bild 3, bildruta med ritning"]));
 
             foreach (var selection in new[] { ThemeChoice.Light, ThemeChoice.Dark })
             {
@@ -132,11 +133,11 @@ internal static class Program
             Find<Button>(form, "transcribe").PerformClick();
             PumpUntil(() => !cancel.Enabled, TimeSpan.FromSeconds(5));
             Record("Failed transcription preserves original and draft", ReferenceEquals(preserved, project.Prompt.OriginalTranscript) && project.Prompt.Draft == preservedDraft);
-            Record("A failure without its own explanation shows the general text", Find<Label>(form, "jobStatus").Text.StartsWith("Transkriberingen misslyckades", StringComparison.Ordinal));
+            Record("A failure without its own explanation shows the general text", Find<Control>(form, "jobStatus").Text.StartsWith("Transkriberingen misslyckades", StringComparison.Ordinal));
             mode = "too-long";
             Find<Button>(form, "transcribe").PerformClick();
             PumpUntil(() => !cancel.Enabled, TimeSpan.FromSeconds(5));
-            Record("A video over the limit says so before any audio is prepared", Find<Label>(form, "jobStatus").Text.StartsWith(TranscriptionLimits.TooLong, StringComparison.Ordinal));
+            Record("A video over the limit says so before any audio is prepared", Find<Control>(form, "jobStatus").Text.StartsWith(TranscriptionLimits.TooLong, StringComparison.Ordinal));
             mode = "failure";
             providerChoice.SelectedIndex = 1;
             var callsBeforeConsent = calls;
@@ -179,6 +180,7 @@ internal static class Program
             Record("Native close completes without recursive closing", ordinary.IsDisposed);
             CheckLargeImage(run);
             CheckRefreshBeforeCopy(run, paths);
+            PromptWindowChecks.Run(run, Record);
         }
         catch (Exception e) { checks.Add(new("Prompt UI setup/completion", false, e.GetType().Name + ": " + e.Message)); }
         finally
@@ -211,7 +213,7 @@ internal static class Program
         try
         {
             using var form = Offscreen(new PromptReviewForm(() => project, run));
-            Record("An image too large to preview is reported in the status line", Find<Label>(form, "jobStatus").Text.StartsWith("Bilden kan inte förhandsvisas", StringComparison.Ordinal));
+            Record("An image too large to preview is reported in the status line", Find<Control>(form, "jobStatus").Text.StartsWith("Bilden kan inte förhandsvisas", StringComparison.Ordinal));
             form.RefreshImages();
         }
         catch (Exception e) { error = e; }
@@ -239,7 +241,7 @@ internal static class Program
             var copies = new List<IReadOnlyList<string>>();
             typeof(PromptReviewForm).GetProperty("CopyBundle", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .SetValue(form, (Action<string?, IReadOnlyList<string>>)((_, images) => copies.Add(images)));
-            var stale = Find<Label>(form, "staleTranscript");
+            var stale = Find<Control>(form, "staleTranscript");
             Find<CheckedListBox>(form, "promptImages").SelectedIndex = 1;
             project.Cuts.Add(new(1, 2));
             Find<Button>(form, "copyCombined").PerformClick();
@@ -251,7 +253,7 @@ internal static class Program
             Record("Returning to the window checks the transcript again", !stale.Visible);
             fail = true;
             Find<Button>(form, "copyImages").PerformClick();
-            Record("A failed write stops the copy with a message", copies.Count == 1 && Find<Label>(form, "jobStatus").Text.Contains("Inget kopierades", StringComparison.Ordinal));
+            Record("A failed write stops the copy with a message", copies.Count == 1 && Find<Control>(form, "jobStatus").Text.Contains("Inget kopierades", StringComparison.Ordinal));
         }
     }
     private static PromptReviewForm Offscreen(PromptReviewForm form)
