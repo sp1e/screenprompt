@@ -75,7 +75,7 @@ language, Swedish or English. The transcript follows your current cuts and keeps
 - The original transcript is read-only. The prompt draft is a separate text that you edit, and it survives a new
   transcription. ScreenPrompt adds a plain frame around your words. No language model rewrites them or adds goals of its own.
 - Tick the pictures you want to include and put them in order.
-- **Kopiera text**, **Kopiera bilder** and **Kopiera text + bilder** copy to the clipboard. The receiving app decides
+- **Kopiera text**, **Kopiera bilder** and **Kopiera prompt och bilder** copy to the clipboard. The receiving app decides
   which formats it pastes, so use the separate buttons if it takes one format at a time.
 - The app sends no messages to Claude or Codex. You paste.
 
