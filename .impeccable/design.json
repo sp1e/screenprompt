@@ -1,28 +1,28 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-10-18T11:16:58.312Z",
+  "generatedAt": "2026-12-30T22:51:16.000Z",
   "title": "Design System: ScreenPrompt",
   "extensions": {
     "colorMeta": {
-      "bg": {
+      "mark": {
         "role": "neutral",
-        "displayName": "Arbetsbakgrund",
-        "canonical": "#f3f4f6",
+        "displayName": "Mark",
+        "canonical": "#F3F4F4",
         "tonalRamp": [
-          "oklch(15.00% 0.0029 264.54)",
-          "oklch(26.43% 0.0029 264.54)",
-          "oklch(37.86% 0.0029 264.54)",
-          "oklch(49.29% 0.0029 264.54)",
-          "oklch(60.71% 0.0029 264.54)",
-          "oklch(72.14% 0.0029 264.54)",
-          "oklch(83.57% 0.0029 264.54)",
-          "oklch(95.00% 0.0029 264.54)"
+          "oklch(15.00% 0.0011 197.14)",
+          "oklch(26.43% 0.0011 197.14)",
+          "oklch(37.86% 0.0011 197.14)",
+          "oklch(49.29% 0.0011 197.14)",
+          "oklch(60.71% 0.0011 197.14)",
+          "oklch(72.14% 0.0011 197.14)",
+          "oklch(83.57% 0.0011 197.14)",
+          "oklch(95.00% 0.0011 197.14)"
         ]
       },
-      "surface": {
+      "yta": {
         "role": "neutral",
-        "displayName": "Panelyta",
-        "canonical": "#fff",
+        "displayName": "Yta",
+        "canonical": "#FFFFFF",
         "tonalRamp": [
           "oklch(15.00% 0.0000 89.88)",
           "oklch(26.43% 0.0000 89.88)",
@@ -34,85 +34,310 @@
           "oklch(95.00% 0.0000 89.88)"
         ]
       },
-      "surface2": {
+      "sjunk": {
         "role": "neutral",
-        "displayName": "Nedsänkt yta",
-        "canonical": "#e9ecf0",
+        "displayName": "Nedsänkt",
+        "canonical": "#E9EBEC",
         "tonalRamp": [
-          "oklch(15.00% 0.0063 255.48)",
-          "oklch(26.43% 0.0063 255.48)",
-          "oklch(37.86% 0.0063 255.48)",
-          "oklch(49.29% 0.0063 255.48)",
-          "oklch(60.71% 0.0063 255.48)",
-          "oklch(72.14% 0.0063 255.48)",
-          "oklch(83.57% 0.0063 255.48)",
-          "oklch(95.00% 0.0063 255.48)"
+          "oklch(15.00% 0.0025 228.79)",
+          "oklch(26.43% 0.0025 228.79)",
+          "oklch(37.86% 0.0025 228.79)",
+          "oklch(49.29% 0.0025 228.79)",
+          "oklch(60.71% 0.0025 228.79)",
+          "oklch(72.14% 0.0025 228.79)",
+          "oklch(83.57% 0.0025 228.79)",
+          "oklch(95.00% 0.0025 228.79)"
+        ]
+      },
+      "sjunk2": {
+        "role": "neutral",
+        "displayName": "Djupt nedsänkt",
+        "canonical": "#DDE0E2",
+        "tonalRamp": [
+          "oklch(15.00% 0.0043 236.50)",
+          "oklch(26.43% 0.0043 236.50)",
+          "oklch(37.86% 0.0043 236.50)",
+          "oklch(49.29% 0.0043 236.50)",
+          "oklch(60.71% 0.0043 236.50)",
+          "oklch(72.14% 0.0043 236.50)",
+          "oklch(83.57% 0.0043 236.50)",
+          "oklch(95.00% 0.0043 236.50)"
         ]
       },
       "text": {
         "role": "neutral",
-        "displayName": "Lästext",
-        "canonical": "#20252e",
+        "displayName": "Text",
+        "canonical": "#1B1A17",
         "tonalRamp": [
-          "oklch(15.00% 0.0184 262.18)",
-          "oklch(26.43% 0.0184 262.18)",
-          "oklch(37.86% 0.0184 262.18)",
-          "oklch(49.29% 0.0184 262.18)",
-          "oklch(60.71% 0.0184 262.18)",
-          "oklch(72.14% 0.0184 262.18)",
-          "oklch(83.57% 0.0184 262.18)",
-          "oklch(95.00% 0.0184 262.18)"
+          "oklch(15.00% 0.0059 91.62)",
+          "oklch(26.43% 0.0059 91.62)",
+          "oklch(37.86% 0.0059 91.62)",
+          "oklch(49.29% 0.0059 91.62)",
+          "oklch(60.71% 0.0059 91.62)",
+          "oklch(72.14% 0.0059 91.62)",
+          "oklch(83.57% 0.0059 91.62)",
+          "oklch(95.00% 0.0059 91.62)"
         ]
       },
-      "muted": {
+      "damp": {
         "role": "neutral",
-        "displayName": "Stödtext",
-        "canonical": "#586170",
+        "displayName": "Dämpad text",
+        "canonical": "#555B61",
         "tonalRamp": [
-          "oklch(15.00% 0.0266 260.66)",
-          "oklch(26.43% 0.0266 260.66)",
-          "oklch(37.86% 0.0266 260.66)",
-          "oklch(49.29% 0.0266 260.66)",
-          "oklch(60.71% 0.0266 260.66)",
-          "oklch(72.14% 0.0266 260.66)",
-          "oklch(83.57% 0.0266 260.66)",
-          "oklch(95.00% 0.0266 260.66)"
+          "oklch(15.00% 0.0123 248.09)",
+          "oklch(26.43% 0.0123 248.09)",
+          "oklch(37.86% 0.0123 248.09)",
+          "oklch(49.29% 0.0123 248.09)",
+          "oklch(60.71% 0.0123 248.09)",
+          "oklch(72.14% 0.0123 248.09)",
+          "oklch(83.57% 0.0123 248.09)",
+          "oklch(95.00% 0.0123 248.09)"
         ]
       },
-      "border": {
+      "linje": {
         "role": "neutral",
-        "displayName": "Separator",
-        "canonical": "#cbd1da",
+        "displayName": "Linje",
+        "canonical": "#D3D7DA",
         "tonalRamp": [
-          "oklch(15.00% 0.0141 258.35)",
-          "oklch(26.43% 0.0141 258.35)",
-          "oklch(37.86% 0.0141 258.35)",
-          "oklch(49.29% 0.0141 258.35)",
-          "oklch(60.71% 0.0141 258.35)",
-          "oklch(72.14% 0.0141 258.35)",
-          "oklch(83.57% 0.0141 258.35)",
-          "oklch(95.00% 0.0141 258.35)"
+          "oklch(15.00% 0.0060 239.83)",
+          "oklch(26.43% 0.0060 239.83)",
+          "oklch(37.86% 0.0060 239.83)",
+          "oklch(49.29% 0.0060 239.83)",
+          "oklch(60.71% 0.0060 239.83)",
+          "oklch(72.14% 0.0060 239.83)",
+          "oklch(83.57% 0.0060 239.83)",
+          "oklch(95.00% 0.0060 239.83)"
         ]
       },
-      "accent": {
-        "role": "primary",
-        "displayName": "Handlingsblått",
-        "canonical": "#235bcc",
+      "kant": {
+        "role": "neutral",
+        "displayName": "Kant på kontroller",
+        "canonical": "#858C92",
         "tonalRamp": [
-          "oklch(15.00% 0.1853 262.21)",
-          "oklch(26.43% 0.1853 262.21)",
-          "oklch(37.86% 0.1853 262.21)",
-          "oklch(49.29% 0.1853 262.21)",
-          "oklch(60.71% 0.1853 262.21)",
-          "oklch(72.14% 0.1853 262.21)",
-          "oklch(83.57% 0.1853 262.21)",
-          "oklch(95.00% 0.1853 262.21)"
+          "oklch(15.00% 0.0122 243.75)",
+          "oklch(26.43% 0.0122 243.75)",
+          "oklch(37.86% 0.0122 243.75)",
+          "oklch(49.29% 0.0122 243.75)",
+          "oklch(60.71% 0.0122 243.75)",
+          "oklch(72.14% 0.0122 243.75)",
+          "oklch(83.57% 0.0122 243.75)",
+          "oklch(95.00% 0.0122 243.75)"
         ]
       },
-      "accent-text": {
+      "sparr": {
+        "role": "neutral",
+        "displayName": "Spärrad text",
+        "canonical": "#666D73",
+        "tonalRamp": [
+          "oklch(15.00% 0.0127 243.81)",
+          "oklch(26.43% 0.0127 243.81)",
+          "oklch(37.86% 0.0127 243.81)",
+          "oklch(49.29% 0.0127 243.81)",
+          "oklch(60.71% 0.0127 243.81)",
+          "oklch(72.14% 0.0127 243.81)",
+          "oklch(83.57% 0.0127 243.81)",
+          "oklch(95.00% 0.0127 243.81)"
+        ]
+      },
+      "gul": {
         "role": "primary",
-        "displayName": "Text på handling",
-        "canonical": "#fff",
+        "displayName": "Signalgult",
+        "canonical": "#FFC61A",
+        "tonalRamp": [
+          "oklch(15.00% 0.1706 86.92)",
+          "oklch(26.43% 0.1706 86.92)",
+          "oklch(37.86% 0.1706 86.92)",
+          "oklch(49.29% 0.1706 86.92)",
+          "oklch(60.71% 0.1706 86.92)",
+          "oklch(72.14% 0.1706 86.92)",
+          "oklch(83.57% 0.1706 86.92)",
+          "oklch(95.00% 0.1706 86.92)"
+        ]
+      },
+      "gul-h": {
+        "role": "primary",
+        "displayName": "Signalgult, hover",
+        "canonical": "#F4B900",
+        "tonalRamp": [
+          "oklch(15.00% 0.1674 85.31)",
+          "oklch(26.43% 0.1674 85.31)",
+          "oklch(37.86% 0.1674 85.31)",
+          "oklch(49.29% 0.1674 85.31)",
+          "oklch(60.71% 0.1674 85.31)",
+          "oklch(72.14% 0.1674 85.31)",
+          "oklch(83.57% 0.1674 85.31)",
+          "oklch(95.00% 0.1674 85.31)"
+        ]
+      },
+      "gul-n": {
+        "role": "primary",
+        "displayName": "Signalgult, nedtryckt",
+        "canonical": "#DFA700",
+        "tonalRamp": [
+          "oklch(15.00% 0.1559 84.30)",
+          "oklch(26.43% 0.1559 84.30)",
+          "oklch(37.86% 0.1559 84.30)",
+          "oklch(49.29% 0.1559 84.30)",
+          "oklch(60.71% 0.1559 84.30)",
+          "oklch(72.14% 0.1559 84.30)",
+          "oklch(83.57% 0.1559 84.30)",
+          "oklch(95.00% 0.1559 84.30)"
+        ]
+      },
+      "pa-gul": {
+        "role": "primary",
+        "displayName": "Text på gult",
+        "canonical": "#1B1A17",
+        "tonalRamp": [
+          "oklch(15.00% 0.0059 91.62)",
+          "oklch(26.43% 0.0059 91.62)",
+          "oklch(37.86% 0.0059 91.62)",
+          "oklch(49.29% 0.0059 91.62)",
+          "oklch(60.71% 0.0059 91.62)",
+          "oklch(72.14% 0.0059 91.62)",
+          "oklch(83.57% 0.0059 91.62)",
+          "oklch(95.00% 0.0059 91.62)"
+        ]
+      },
+      "band": {
+        "role": "primary",
+        "displayName": "Ledband",
+        "canonical": "#FFC61A",
+        "tonalRamp": [
+          "oklch(15.00% 0.1706 86.92)",
+          "oklch(26.43% 0.1706 86.92)",
+          "oklch(37.86% 0.1706 86.92)",
+          "oklch(49.29% 0.1706 86.92)",
+          "oklch(60.71% 0.1706 86.92)",
+          "oklch(72.14% 0.1706 86.92)",
+          "oklch(83.57% 0.1706 86.92)",
+          "oklch(95.00% 0.1706 86.92)"
+        ]
+      },
+      "band-text": {
+        "role": "primary",
+        "displayName": "Text på bandet",
+        "canonical": "#1B1A17",
+        "tonalRamp": [
+          "oklch(15.00% 0.0059 91.62)",
+          "oklch(26.43% 0.0059 91.62)",
+          "oklch(37.86% 0.0059 91.62)",
+          "oklch(49.29% 0.0059 91.62)",
+          "oklch(60.71% 0.0059 91.62)",
+          "oklch(72.14% 0.0059 91.62)",
+          "oklch(83.57% 0.0059 91.62)",
+          "oklch(95.00% 0.0059 91.62)"
+        ]
+      },
+      "plats": {
+        "role": "primary",
+        "displayName": "Nuvarande stopp",
+        "canonical": "#1B1A17",
+        "tonalRamp": [
+          "oklch(15.00% 0.0059 91.62)",
+          "oklch(26.43% 0.0059 91.62)",
+          "oklch(37.86% 0.0059 91.62)",
+          "oklch(49.29% 0.0059 91.62)",
+          "oklch(60.71% 0.0059 91.62)",
+          "oklch(72.14% 0.0059 91.62)",
+          "oklch(83.57% 0.0059 91.62)",
+          "oklch(95.00% 0.0059 91.62)"
+        ]
+      },
+      "plats-text": {
+        "role": "primary",
+        "displayName": "Text på nuvarande stopp",
+        "canonical": "#FFC61A",
+        "tonalRamp": [
+          "oklch(15.00% 0.1706 86.92)",
+          "oklch(26.43% 0.1706 86.92)",
+          "oklch(37.86% 0.1706 86.92)",
+          "oklch(49.29% 0.1706 86.92)",
+          "oklch(60.71% 0.1706 86.92)",
+          "oklch(72.14% 0.1706 86.92)",
+          "oklch(83.57% 0.1706 86.92)",
+          "oklch(95.00% 0.1706 86.92)"
+        ]
+      },
+      "ring-i": {
+        "role": "primary",
+        "displayName": "Fokusring, inre",
+        "canonical": "#FFC61A",
+        "tonalRamp": [
+          "oklch(15.00% 0.1706 86.92)",
+          "oklch(26.43% 0.1706 86.92)",
+          "oklch(37.86% 0.1706 86.92)",
+          "oklch(49.29% 0.1706 86.92)",
+          "oklch(60.71% 0.1706 86.92)",
+          "oklch(72.14% 0.1706 86.92)",
+          "oklch(83.57% 0.1706 86.92)",
+          "oklch(95.00% 0.1706 86.92)"
+        ]
+      },
+      "ring-y": {
+        "role": "primary",
+        "displayName": "Fokusring, yttre",
+        "canonical": "#1B1A17",
+        "tonalRamp": [
+          "oklch(15.00% 0.0059 91.62)",
+          "oklch(26.43% 0.0059 91.62)",
+          "oklch(37.86% 0.0059 91.62)",
+          "oklch(49.29% 0.0059 91.62)",
+          "oklch(60.71% 0.0059 91.62)",
+          "oklch(72.14% 0.0059 91.62)",
+          "oklch(83.57% 0.0059 91.62)",
+          "oklch(95.00% 0.0059 91.62)"
+        ]
+      },
+      "fara": {
+        "role": "neutral",
+        "displayName": "Fara",
+        "canonical": "#B3261E",
+        "tonalRamp": [
+          "oklch(15.00% 0.1783 28.70)",
+          "oklch(26.43% 0.1783 28.70)",
+          "oklch(37.86% 0.1783 28.70)",
+          "oklch(49.29% 0.1783 28.70)",
+          "oklch(60.71% 0.1783 28.70)",
+          "oklch(72.14% 0.1783 28.70)",
+          "oklch(83.57% 0.1783 28.70)",
+          "oklch(95.00% 0.1783 28.70)"
+        ]
+      },
+      "fara-h": {
+        "role": "neutral",
+        "displayName": "Fara, hover",
+        "canonical": "#971D16",
+        "tonalRamp": [
+          "oklch(15.00% 0.1586 28.83)",
+          "oklch(26.43% 0.1586 28.83)",
+          "oklch(37.86% 0.1586 28.83)",
+          "oklch(49.29% 0.1586 28.83)",
+          "oklch(60.71% 0.1586 28.83)",
+          "oklch(72.14% 0.1586 28.83)",
+          "oklch(83.57% 0.1586 28.83)",
+          "oklch(95.00% 0.1586 28.83)"
+        ]
+      },
+      "fara-yta": {
+        "role": "neutral",
+        "displayName": "Fara, yta",
+        "canonical": "#FBECEA",
+        "tonalRamp": [
+          "oklch(15.00% 0.0166 26.65)",
+          "oklch(26.43% 0.0166 26.65)",
+          "oklch(37.86% 0.0166 26.65)",
+          "oklch(49.29% 0.0166 26.65)",
+          "oklch(60.71% 0.0166 26.65)",
+          "oklch(72.14% 0.0166 26.65)",
+          "oklch(83.57% 0.0166 26.65)",
+          "oklch(95.00% 0.0166 26.65)"
+        ]
+      },
+      "pa-fara": {
+        "role": "neutral",
+        "displayName": "Text på fara",
+        "canonical": "#FFFFFF",
         "tonalRamp": [
           "oklch(15.00% 0.0000 89.88)",
           "oklch(26.43% 0.0000 89.88)",
@@ -124,397 +349,745 @@
           "oklch(95.00% 0.0000 89.88)"
         ]
       },
-      "focus": {
-        "role": "primary",
-        "displayName": "Fokusblått",
-        "canonical": "#235bcc",
+      "spelar": {
+        "role": "neutral",
+        "displayName": "Spelar in",
+        "canonical": "#FF5A4F",
         "tonalRamp": [
-          "oklch(15.00% 0.1853 262.21)",
-          "oklch(26.43% 0.1853 262.21)",
-          "oklch(37.86% 0.1853 262.21)",
-          "oklch(49.29% 0.1853 262.21)",
-          "oklch(60.71% 0.1853 262.21)",
-          "oklch(72.14% 0.1853 262.21)",
-          "oklch(83.57% 0.1853 262.21)",
-          "oklch(95.00% 0.1853 262.21)"
+          "oklch(15.00% 0.2024 27.50)",
+          "oklch(26.43% 0.2024 27.50)",
+          "oklch(37.86% 0.2024 27.50)",
+          "oklch(49.29% 0.2024 27.50)",
+          "oklch(60.71% 0.2024 27.50)",
+          "oklch(72.14% 0.2024 27.50)",
+          "oklch(83.57% 0.2024 27.50)",
+          "oklch(95.00% 0.2024 27.50)"
         ]
       },
-      "danger": {
+      "scen": {
         "role": "neutral",
-        "displayName": "Feltillstånd",
-        "canonical": "#af263b",
+        "displayName": "Videoscen",
+        "canonical": "#26282A",
         "tonalRamp": [
-          "oklch(15.00% 0.1718 18.26)",
-          "oklch(26.43% 0.1718 18.26)",
-          "oklch(37.86% 0.1718 18.26)",
-          "oklch(49.29% 0.1718 18.26)",
-          "oklch(60.71% 0.1718 18.26)",
-          "oklch(72.14% 0.1718 18.26)",
-          "oklch(83.57% 0.1718 18.26)",
-          "oklch(95.00% 0.1718 18.26)"
+          "oklch(15.00% 0.0047 248.00)",
+          "oklch(26.43% 0.0047 248.00)",
+          "oklch(37.86% 0.0047 248.00)",
+          "oklch(49.29% 0.0047 248.00)",
+          "oklch(60.71% 0.0047 248.00)",
+          "oklch(72.14% 0.0047 248.00)",
+          "oklch(83.57% 0.0047 248.00)",
+          "oklch(95.00% 0.0047 248.00)"
         ]
       },
-      "stage": {
+      "scen-text": {
         "role": "neutral",
-        "displayName": "Bildgrund",
-        "canonical": "#171c25",
+        "displayName": "Text på videoscen",
+        "canonical": "#F2F2EF",
         "tonalRamp": [
-          "oklch(15.00% 0.0191 262.10)",
-          "oklch(26.43% 0.0191 262.10)",
-          "oklch(37.86% 0.0191 262.10)",
-          "oklch(49.29% 0.0191 262.10)",
-          "oklch(60.71% 0.0191 262.10)",
-          "oklch(72.14% 0.0191 262.10)",
-          "oklch(83.57% 0.0191 262.10)",
-          "oklch(95.00% 0.0191 262.10)"
+          "oklch(15.00% 0.0040 106.47)",
+          "oklch(26.43% 0.0040 106.47)",
+          "oklch(37.86% 0.0040 106.47)",
+          "oklch(49.29% 0.0040 106.47)",
+          "oklch(60.71% 0.0040 106.47)",
+          "oklch(72.14% 0.0040 106.47)",
+          "oklch(83.57% 0.0040 106.47)",
+          "oklch(95.00% 0.0040 106.47)"
         ]
       },
-      "dark-bg": {
+      "spar": {
         "role": "neutral",
-        "displayName": "Arbetsbakgrund · mörkt",
-        "canonical": "#171a20",
+        "displayName": "Tidslinjens spår",
+        "canonical": "#B9C0C5",
         "tonalRamp": [
-          "oklch(15.00% 0.0127 264.27)",
-          "oklch(26.43% 0.0127 264.27)",
-          "oklch(37.86% 0.0127 264.27)",
-          "oklch(49.29% 0.0127 264.27)",
-          "oklch(60.71% 0.0127 264.27)",
-          "oklch(72.14% 0.0127 264.27)",
-          "oklch(83.57% 0.0127 264.27)",
-          "oklch(95.00% 0.0127 264.27)"
+          "oklch(15.00% 0.0105 238.55)",
+          "oklch(26.43% 0.0105 238.55)",
+          "oklch(37.86% 0.0105 238.55)",
+          "oklch(49.29% 0.0105 238.55)",
+          "oklch(60.71% 0.0105 238.55)",
+          "oklch(72.14% 0.0105 238.55)",
+          "oklch(83.57% 0.0105 238.55)",
+          "oklch(95.00% 0.0105 238.55)"
         ]
       },
-      "dark-surface": {
+      "ram": {
         "role": "neutral",
-        "displayName": "Panelyta · mörkt",
-        "canonical": "#20242d",
+        "displayName": "Färgad ram",
+        "canonical": "#E5352B",
         "tonalRamp": [
-          "oklch(15.00% 0.0179 266.28)",
-          "oklch(26.43% 0.0179 266.28)",
-          "oklch(37.86% 0.0179 266.28)",
-          "oklch(49.29% 0.0179 266.28)",
-          "oklch(60.71% 0.0179 266.28)",
-          "oklch(72.14% 0.0179 266.28)",
-          "oklch(83.57% 0.0179 266.28)",
-          "oklch(95.00% 0.0179 266.28)"
+          "oklch(15.00% 0.2131 28.63)",
+          "oklch(26.43% 0.2131 28.63)",
+          "oklch(37.86% 0.2131 28.63)",
+          "oklch(49.29% 0.2131 28.63)",
+          "oklch(60.71% 0.2131 28.63)",
+          "oklch(72.14% 0.2131 28.63)",
+          "oklch(83.57% 0.2131 28.63)",
+          "oklch(95.00% 0.2131 28.63)"
         ]
       },
-      "dark-surface2": {
+      "fonsterkant": {
         "role": "neutral",
-        "displayName": "Nedsänkt yta · mörkt",
-        "canonical": "#292f3b",
+        "displayName": "Fönsterkant i Windows",
+        "canonical": "#8D959B",
         "tonalRamp": [
-          "oklch(15.00% 0.0233 264.14)",
-          "oklch(26.43% 0.0233 264.14)",
-          "oklch(37.86% 0.0233 264.14)",
-          "oklch(49.29% 0.0233 264.14)",
-          "oklch(60.71% 0.0233 264.14)",
-          "oklch(72.14% 0.0233 264.14)",
-          "oklch(83.57% 0.0233 264.14)",
-          "oklch(95.00% 0.0233 264.14)"
+          "oklch(15.00% 0.0129 240.01)",
+          "oklch(26.43% 0.0129 240.01)",
+          "oklch(37.86% 0.0129 240.01)",
+          "oklch(49.29% 0.0129 240.01)",
+          "oklch(60.71% 0.0129 240.01)",
+          "oklch(72.14% 0.0129 240.01)",
+          "oklch(83.57% 0.0129 240.01)",
+          "oklch(95.00% 0.0129 240.01)"
+        ]
+      },
+      "dark-mark": {
+        "role": "neutral",
+        "displayName": "Mark · mörkt",
+        "canonical": "#16181A",
+        "tonalRamp": [
+          "oklch(15.00% 0.0050 248.07)",
+          "oklch(26.43% 0.0050 248.07)",
+          "oklch(37.86% 0.0050 248.07)",
+          "oklch(49.29% 0.0050 248.07)",
+          "oklch(60.71% 0.0050 248.07)",
+          "oklch(72.14% 0.0050 248.07)",
+          "oklch(83.57% 0.0050 248.07)",
+          "oklch(95.00% 0.0050 248.07)"
+        ]
+      },
+      "dark-yta": {
+        "role": "neutral",
+        "displayName": "Yta · mörkt",
+        "canonical": "#1F2225",
+        "tonalRamp": [
+          "oklch(15.00% 0.0072 248.12)",
+          "oklch(26.43% 0.0072 248.12)",
+          "oklch(37.86% 0.0072 248.12)",
+          "oklch(49.29% 0.0072 248.12)",
+          "oklch(60.71% 0.0072 248.12)",
+          "oklch(72.14% 0.0072 248.12)",
+          "oklch(83.57% 0.0072 248.12)",
+          "oklch(95.00% 0.0072 248.12)"
+        ]
+      },
+      "dark-sjunk": {
+        "role": "neutral",
+        "displayName": "Nedsänkt · mörkt",
+        "canonical": "#2B2F33",
+        "tonalRamp": [
+          "oklch(15.00% 0.0092 248.13)",
+          "oklch(26.43% 0.0092 248.13)",
+          "oklch(37.86% 0.0092 248.13)",
+          "oklch(49.29% 0.0092 248.13)",
+          "oklch(60.71% 0.0092 248.13)",
+          "oklch(72.14% 0.0092 248.13)",
+          "oklch(83.57% 0.0092 248.13)",
+          "oklch(95.00% 0.0092 248.13)"
+        ]
+      },
+      "dark-sjunk2": {
+        "role": "neutral",
+        "displayName": "Djupt nedsänkt · mörkt",
+        "canonical": "#393E43",
+        "tonalRamp": [
+          "oklch(15.00% 0.0110 248.13)",
+          "oklch(26.43% 0.0110 248.13)",
+          "oklch(37.86% 0.0110 248.13)",
+          "oklch(49.29% 0.0110 248.13)",
+          "oklch(60.71% 0.0110 248.13)",
+          "oklch(72.14% 0.0110 248.13)",
+          "oklch(83.57% 0.0110 248.13)",
+          "oklch(95.00% 0.0110 248.13)"
         ]
       },
       "dark-text": {
         "role": "neutral",
-        "displayName": "Lästext · mörkt",
-        "canonical": "#edf0f7",
+        "displayName": "Text · mörkt",
+        "canonical": "#F2F2EF",
         "tonalRamp": [
-          "oklch(15.00% 0.0099 267.36)",
-          "oklch(26.43% 0.0099 267.36)",
-          "oklch(37.86% 0.0099 267.36)",
-          "oklch(49.29% 0.0099 267.36)",
-          "oklch(60.71% 0.0099 267.36)",
-          "oklch(72.14% 0.0099 267.36)",
-          "oklch(83.57% 0.0099 267.36)",
-          "oklch(95.00% 0.0099 267.36)"
+          "oklch(15.00% 0.0040 106.47)",
+          "oklch(26.43% 0.0040 106.47)",
+          "oklch(37.86% 0.0040 106.47)",
+          "oklch(49.29% 0.0040 106.47)",
+          "oklch(60.71% 0.0040 106.47)",
+          "oklch(72.14% 0.0040 106.47)",
+          "oklch(83.57% 0.0040 106.47)",
+          "oklch(95.00% 0.0040 106.47)"
         ]
       },
-      "dark-muted": {
+      "dark-damp": {
         "role": "neutral",
-        "displayName": "Stödtext · mörkt",
-        "canonical": "#b1bacb",
+        "displayName": "Dämpad text · mörkt",
+        "canonical": "#B3B8BD",
         "tonalRamp": [
-          "oklch(15.00% 0.0261 263.30)",
-          "oklch(26.43% 0.0261 263.30)",
-          "oklch(37.86% 0.0261 263.30)",
-          "oklch(49.29% 0.0261 263.30)",
-          "oklch(60.71% 0.0261 263.30)",
-          "oklch(72.14% 0.0261 263.30)",
-          "oklch(83.57% 0.0261 263.30)",
-          "oklch(95.00% 0.0261 263.30)"
+          "oklch(15.00% 0.0090 247.94)",
+          "oklch(26.43% 0.0090 247.94)",
+          "oklch(37.86% 0.0090 247.94)",
+          "oklch(49.29% 0.0090 247.94)",
+          "oklch(60.71% 0.0090 247.94)",
+          "oklch(72.14% 0.0090 247.94)",
+          "oklch(83.57% 0.0090 247.94)",
+          "oklch(95.00% 0.0090 247.94)"
         ]
       },
-      "dark-border": {
+      "dark-linje": {
         "role": "neutral",
-        "displayName": "Separator · mörkt",
-        "canonical": "#424b5b",
+        "displayName": "Linje · mörkt",
+        "canonical": "#363B40",
         "tonalRamp": [
-          "oklch(15.00% 0.0293 261.92)",
-          "oklch(26.43% 0.0293 261.92)",
-          "oklch(37.86% 0.0293 261.92)",
-          "oklch(49.29% 0.0293 261.92)",
-          "oklch(60.71% 0.0293 261.92)",
-          "oklch(72.14% 0.0293 261.92)",
-          "oklch(83.57% 0.0293 261.92)",
-          "oklch(95.00% 0.0293 261.92)"
+          "oklch(15.00% 0.0110 248.14)",
+          "oklch(26.43% 0.0110 248.14)",
+          "oklch(37.86% 0.0110 248.14)",
+          "oklch(49.29% 0.0110 248.14)",
+          "oklch(60.71% 0.0110 248.14)",
+          "oklch(72.14% 0.0110 248.14)",
+          "oklch(83.57% 0.0110 248.14)",
+          "oklch(95.00% 0.0110 248.14)"
         ]
       },
-      "dark-accent": {
+      "dark-kant": {
+        "role": "neutral",
+        "displayName": "Kant på kontroller · mörkt",
+        "canonical": "#7B838A",
+        "tonalRamp": [
+          "oklch(15.00% 0.0142 244.38)",
+          "oklch(26.43% 0.0142 244.38)",
+          "oklch(37.86% 0.0142 244.38)",
+          "oklch(49.29% 0.0142 244.38)",
+          "oklch(60.71% 0.0142 244.38)",
+          "oklch(72.14% 0.0142 244.38)",
+          "oklch(83.57% 0.0142 244.38)",
+          "oklch(95.00% 0.0142 244.38)"
+        ]
+      },
+      "dark-sparr": {
+        "role": "neutral",
+        "displayName": "Spärrad text · mörkt",
+        "canonical": "#8E959B",
+        "tonalRamp": [
+          "oklch(15.00% 0.0120 243.74)",
+          "oklch(26.43% 0.0120 243.74)",
+          "oklch(37.86% 0.0120 243.74)",
+          "oklch(49.29% 0.0120 243.74)",
+          "oklch(60.71% 0.0120 243.74)",
+          "oklch(72.14% 0.0120 243.74)",
+          "oklch(83.57% 0.0120 243.74)",
+          "oklch(95.00% 0.0120 243.74)"
+        ]
+      },
+      "dark-gul-h": {
         "role": "primary",
-        "displayName": "Handlingsblått · mörkt",
-        "canonical": "#a5bfff",
+        "displayName": "Signalgult, hover · mörkt",
+        "canonical": "#FFD24D",
         "tonalRamp": [
-          "oklch(15.00% 0.0954 267.19)",
-          "oklch(26.43% 0.0954 267.19)",
-          "oklch(37.86% 0.0954 267.19)",
-          "oklch(49.29% 0.0954 267.19)",
-          "oklch(60.71% 0.0954 267.19)",
-          "oklch(72.14% 0.0954 267.19)",
-          "oklch(83.57% 0.0954 267.19)",
-          "oklch(95.00% 0.0954 267.19)"
+          "oklch(15.00% 0.1535 89.78)",
+          "oklch(26.43% 0.1535 89.78)",
+          "oklch(37.86% 0.1535 89.78)",
+          "oklch(49.29% 0.1535 89.78)",
+          "oklch(60.71% 0.1535 89.78)",
+          "oklch(72.14% 0.1535 89.78)",
+          "oklch(83.57% 0.1535 89.78)",
+          "oklch(95.00% 0.1535 89.78)"
         ]
       },
-      "dark-accent-text": {
+      "dark-gul-n": {
         "role": "primary",
-        "displayName": "Text på handling · mörkt",
-        "canonical": "#102658",
+        "displayName": "Signalgult, nedtryckt · mörkt",
+        "canonical": "#E8B000",
         "tonalRamp": [
-          "oklch(15.00% 0.0948 263.61)",
-          "oklch(26.43% 0.0948 263.61)",
-          "oklch(37.86% 0.0948 263.61)",
-          "oklch(49.29% 0.0948 263.61)",
-          "oklch(60.71% 0.0948 263.61)",
-          "oklch(72.14% 0.0948 263.61)",
-          "oklch(83.57% 0.0948 263.61)",
-          "oklch(95.00% 0.0948 263.61)"
+          "oklch(15.00% 0.1612 85.45)",
+          "oklch(26.43% 0.1612 85.45)",
+          "oklch(37.86% 0.1612 85.45)",
+          "oklch(49.29% 0.1612 85.45)",
+          "oklch(60.71% 0.1612 85.45)",
+          "oklch(72.14% 0.1612 85.45)",
+          "oklch(83.57% 0.1612 85.45)",
+          "oklch(95.00% 0.1612 85.45)"
         ]
       },
-      "dark-focus": {
+      "dark-band": {
         "role": "primary",
-        "displayName": "Fokusblått · mörkt",
-        "canonical": "#a5bfff",
+        "displayName": "Ledband · mörkt",
+        "canonical": "#0A0B0C",
         "tonalRamp": [
-          "oklch(15.00% 0.0954 267.19)",
-          "oklch(26.43% 0.0954 267.19)",
-          "oklch(37.86% 0.0954 267.19)",
-          "oklch(49.29% 0.0954 267.19)",
-          "oklch(60.71% 0.0954 267.19)",
-          "oklch(72.14% 0.0954 267.19)",
-          "oklch(83.57% 0.0954 267.19)",
-          "oklch(95.00% 0.0954 267.19)"
+          "oklch(15.00% 0.0027 248.08)",
+          "oklch(26.43% 0.0027 248.08)",
+          "oklch(37.86% 0.0027 248.08)",
+          "oklch(49.29% 0.0027 248.08)",
+          "oklch(60.71% 0.0027 248.08)",
+          "oklch(72.14% 0.0027 248.08)",
+          "oklch(83.57% 0.0027 248.08)",
+          "oklch(95.00% 0.0027 248.08)"
         ]
       },
-      "dark-danger": {
-        "role": "neutral",
-        "displayName": "Feltillstånd · mörkt",
-        "canonical": "#ffacb9",
+      "dark-band-text": {
+        "role": "primary",
+        "displayName": "Text på bandet · mörkt",
+        "canonical": "#FFC61A",
         "tonalRamp": [
-          "oklch(15.00% 0.0986 9.16)",
-          "oklch(26.43% 0.0986 9.16)",
-          "oklch(37.86% 0.0986 9.16)",
-          "oklch(49.29% 0.0986 9.16)",
-          "oklch(60.71% 0.0986 9.16)",
-          "oklch(72.14% 0.0986 9.16)",
-          "oklch(83.57% 0.0986 9.16)",
-          "oklch(95.00% 0.0986 9.16)"
+          "oklch(15.00% 0.1706 86.92)",
+          "oklch(26.43% 0.1706 86.92)",
+          "oklch(37.86% 0.1706 86.92)",
+          "oklch(49.29% 0.1706 86.92)",
+          "oklch(60.71% 0.1706 86.92)",
+          "oklch(72.14% 0.1706 86.92)",
+          "oklch(83.57% 0.1706 86.92)",
+          "oklch(95.00% 0.1706 86.92)"
         ]
       },
-      "dark-stage": {
-        "role": "neutral",
-        "displayName": "Bildgrund · mörkt",
-        "canonical": "#101319",
+      "dark-plats": {
+        "role": "primary",
+        "displayName": "Nuvarande stopp · mörkt",
+        "canonical": "#FFC61A",
         "tonalRamp": [
-          "oklch(15.00% 0.0132 264.18)",
-          "oklch(26.43% 0.0132 264.18)",
-          "oklch(37.86% 0.0132 264.18)",
-          "oklch(49.29% 0.0132 264.18)",
-          "oklch(60.71% 0.0132 264.18)",
-          "oklch(72.14% 0.0132 264.18)",
-          "oklch(83.57% 0.0132 264.18)",
-          "oklch(95.00% 0.0132 264.18)"
+          "oklch(15.00% 0.1706 86.92)",
+          "oklch(26.43% 0.1706 86.92)",
+          "oklch(37.86% 0.1706 86.92)",
+          "oklch(49.29% 0.1706 86.92)",
+          "oklch(60.71% 0.1706 86.92)",
+          "oklch(72.14% 0.1706 86.92)",
+          "oklch(83.57% 0.1706 86.92)",
+          "oklch(95.00% 0.1706 86.92)"
+        ]
+      },
+      "dark-plats-text": {
+        "role": "primary",
+        "displayName": "Text på nuvarande stopp · mörkt",
+        "canonical": "#1B1A17",
+        "tonalRamp": [
+          "oklch(15.00% 0.0059 91.62)",
+          "oklch(26.43% 0.0059 91.62)",
+          "oklch(37.86% 0.0059 91.62)",
+          "oklch(49.29% 0.0059 91.62)",
+          "oklch(60.71% 0.0059 91.62)",
+          "oklch(72.14% 0.0059 91.62)",
+          "oklch(83.57% 0.0059 91.62)",
+          "oklch(95.00% 0.0059 91.62)"
+        ]
+      },
+      "dark-ring-i": {
+        "role": "primary",
+        "displayName": "Fokusring, inre · mörkt",
+        "canonical": "#16181A",
+        "tonalRamp": [
+          "oklch(15.00% 0.0050 248.07)",
+          "oklch(26.43% 0.0050 248.07)",
+          "oklch(37.86% 0.0050 248.07)",
+          "oklch(49.29% 0.0050 248.07)",
+          "oklch(60.71% 0.0050 248.07)",
+          "oklch(72.14% 0.0050 248.07)",
+          "oklch(83.57% 0.0050 248.07)",
+          "oklch(95.00% 0.0050 248.07)"
+        ]
+      },
+      "dark-ring-y": {
+        "role": "primary",
+        "displayName": "Fokusring, yttre · mörkt",
+        "canonical": "#FFC61A",
+        "tonalRamp": [
+          "oklch(15.00% 0.1706 86.92)",
+          "oklch(26.43% 0.1706 86.92)",
+          "oklch(37.86% 0.1706 86.92)",
+          "oklch(49.29% 0.1706 86.92)",
+          "oklch(60.71% 0.1706 86.92)",
+          "oklch(72.14% 0.1706 86.92)",
+          "oklch(83.57% 0.1706 86.92)",
+          "oklch(95.00% 0.1706 86.92)"
+        ]
+      },
+      "dark-fara": {
+        "role": "neutral",
+        "displayName": "Fara · mörkt",
+        "canonical": "#FF9C93",
+        "tonalRamp": [
+          "oklch(15.00% 0.1199 25.69)",
+          "oklch(26.43% 0.1199 25.69)",
+          "oklch(37.86% 0.1199 25.69)",
+          "oklch(49.29% 0.1199 25.69)",
+          "oklch(60.71% 0.1199 25.69)",
+          "oklch(72.14% 0.1199 25.69)",
+          "oklch(83.57% 0.1199 25.69)",
+          "oklch(95.00% 0.1199 25.69)"
+        ]
+      },
+      "dark-fara-h": {
+        "role": "neutral",
+        "displayName": "Fara, hover · mörkt",
+        "canonical": "#FFB5AE",
+        "tonalRamp": [
+          "oklch(15.00% 0.0874 25.13)",
+          "oklch(26.43% 0.0874 25.13)",
+          "oklch(37.86% 0.0874 25.13)",
+          "oklch(49.29% 0.0874 25.13)",
+          "oklch(60.71% 0.0874 25.13)",
+          "oklch(72.14% 0.0874 25.13)",
+          "oklch(83.57% 0.0874 25.13)",
+          "oklch(95.00% 0.0874 25.13)"
+        ]
+      },
+      "dark-fara-yta": {
+        "role": "neutral",
+        "displayName": "Fara, yta · mörkt",
+        "canonical": "#3A2422",
+        "tonalRamp": [
+          "oklch(15.00% 0.0341 25.13)",
+          "oklch(26.43% 0.0341 25.13)",
+          "oklch(37.86% 0.0341 25.13)",
+          "oklch(49.29% 0.0341 25.13)",
+          "oklch(60.71% 0.0341 25.13)",
+          "oklch(72.14% 0.0341 25.13)",
+          "oklch(83.57% 0.0341 25.13)",
+          "oklch(95.00% 0.0341 25.13)"
+        ]
+      },
+      "dark-pa-fara": {
+        "role": "neutral",
+        "displayName": "Text på fara · mörkt",
+        "canonical": "#2A0F0C",
+        "tonalRamp": [
+          "oklch(15.00% 0.0458 28.08)",
+          "oklch(26.43% 0.0458 28.08)",
+          "oklch(37.86% 0.0458 28.08)",
+          "oklch(49.29% 0.0458 28.08)",
+          "oklch(60.71% 0.0458 28.08)",
+          "oklch(72.14% 0.0458 28.08)",
+          "oklch(83.57% 0.0458 28.08)",
+          "oklch(95.00% 0.0458 28.08)"
+        ]
+      },
+      "dark-spelar": {
+        "role": "neutral",
+        "displayName": "Spelar in · mörkt",
+        "canonical": "#B3261E",
+        "tonalRamp": [
+          "oklch(15.00% 0.1783 28.70)",
+          "oklch(26.43% 0.1783 28.70)",
+          "oklch(37.86% 0.1783 28.70)",
+          "oklch(49.29% 0.1783 28.70)",
+          "oklch(60.71% 0.1783 28.70)",
+          "oklch(72.14% 0.1783 28.70)",
+          "oklch(83.57% 0.1783 28.70)",
+          "oklch(95.00% 0.1783 28.70)"
+        ]
+      },
+      "dark-scen": {
+        "role": "neutral",
+        "displayName": "Videoscen · mörkt",
+        "canonical": "#0A0B0C",
+        "tonalRamp": [
+          "oklch(15.00% 0.0027 248.08)",
+          "oklch(26.43% 0.0027 248.08)",
+          "oklch(37.86% 0.0027 248.08)",
+          "oklch(49.29% 0.0027 248.08)",
+          "oklch(60.71% 0.0027 248.08)",
+          "oklch(72.14% 0.0027 248.08)",
+          "oklch(83.57% 0.0027 248.08)",
+          "oklch(95.00% 0.0027 248.08)"
+        ]
+      },
+      "dark-spar": {
+        "role": "neutral",
+        "displayName": "Tidslinjens spår · mörkt",
+        "canonical": "#5A6269",
+        "tonalRamp": [
+          "oklch(15.00% 0.0150 244.47)",
+          "oklch(26.43% 0.0150 244.47)",
+          "oklch(37.86% 0.0150 244.47)",
+          "oklch(49.29% 0.0150 244.47)",
+          "oklch(60.71% 0.0150 244.47)",
+          "oklch(72.14% 0.0150 244.47)",
+          "oklch(83.57% 0.0150 244.47)",
+          "oklch(95.00% 0.0150 244.47)"
+        ]
+      },
+      "dark-fonsterkant": {
+        "role": "neutral",
+        "displayName": "Fönsterkant i Windows · mörkt",
+        "canonical": "#4B5258",
+        "tonalRamp": [
+          "oklch(15.00% 0.0134 243.90)",
+          "oklch(26.43% 0.0134 243.90)",
+          "oklch(37.86% 0.0134 243.90)",
+          "oklch(49.29% 0.0134 243.90)",
+          "oklch(60.71% 0.0134 243.90)",
+          "oklch(72.14% 0.0134 243.90)",
+          "oklch(83.57% 0.0134 243.90)",
+          "oklch(95.00% 0.0134 243.90)"
         ]
       }
     },
     "typographyMeta": {
-      "headline": {
-        "displayName": "Huvudrubrik",
-        "purpose": "Arbetsytans huvudrubrik; 1.5rem vid högst 540 px."
-      },
       "title": {
-        "displayName": "Sektionsrubrik",
-        "purpose": "Granskare, promptpanel och dialog."
+        "displayName": "Stoppets rubrik",
+        "purpose": "Rubriken på varje stopp och frågan i Windows hem."
+      },
+      "section": {
+        "displayName": "Avsnitt",
+        "purpose": "Avsnitt och frågan i en dialog."
+      },
+      "card": {
+        "displayName": "Radnamn i hemmet",
+        "purpose": "Namnen på de tre raderna i Windows hem."
+      },
+      "heading": {
+        "displayName": "Gruppnamn",
+        "purpose": "Grupper i en panel."
       },
       "subheading": {
-        "displayName": "Gruppnamn",
-        "purpose": "Bildurval och videoredigering."
+        "displayName": "Underrubrik",
+        "purpose": "Underrubriker och starka ord."
+      },
+      "lead": {
+        "displayName": "Ingress",
+        "purpose": "Meningen under rubriken på Spela in."
+      },
+      "prompt": {
+        "displayName": "Promptutkast",
+        "purpose": "Webbens promptfält. Windows använder 16 px, och 15 px i smalt fönster."
       },
       "body": {
         "displayName": "Grundtext",
-        "purpose": "Appens bastext och arv till kontroller."
+        "purpose": "Löptext och fält."
       },
-      "field": {
-        "displayName": "Textfält",
-        "purpose": "Originalinmatning och redigerbart promptutkast."
+      "status": {
+        "displayName": "Besked",
+        "purpose": "Webbens fot. Windows använder 14 px."
+      },
+      "support": {
+        "displayName": "Stödtext",
+        "purpose": "Förklaringar och metadata."
       },
       "label": {
-        "displayName": "Stödtext",
-        "purpose": "Metadata, etiketter, instruktioner och platshållare."
+        "displayName": "Etikett",
+        "purpose": "Etiketten ovanför ett fält."
+      },
+      "smallest": {
+        "displayName": "Minsta text",
+        "purpose": "Tidslinjens axel, sidfot och version."
       },
       "control": {
-        "displayName": "Kontroll",
-        "purpose": "Knappens grundstil; flera verktygsvarianter använder 0.75rem."
+        "displayName": "Knapp",
+        "purpose": "Sekundära och tysta knappar."
+      },
+      "control-primary": {
+        "displayName": "Primärknapp",
+        "purpose": "Primär, lägets handling och fara."
+      },
+      "control-large": {
+        "displayName": "Stor primärknapp",
+        "purpose": "Fotens primärknapp på webben."
       },
       "control-small": {
-        "displayName": "Kompakt huvudhandling",
-        "purpose": "Källbandets handlingar och promptpanelens huvudhandlingar."
+        "displayName": "Liten knapp",
+        "purpose": "Knappar på 36 px."
+      },
+      "key": {
+        "displayName": "Kortkommando",
+        "purpose": "Tangenten i en knapp."
+      },
+      "clock": {
+        "displayName": "Inspelningstid",
+        "purpose": "Klockan på webben under inspelning."
+      },
+      "stop-here": {
+        "displayName": "Nuvarande stopp",
+        "purpose": "Webbens band. Windows använder 18 px, kompakt 14 px."
+      },
+      "stop": {
+        "displayName": "Övriga stopp",
+        "purpose": "Webbens band. Windows använder 16 px, kompakt 14 px."
+      },
+      "stop-state": {
+        "displayName": "Stoppets läge",
+        "purpose": "Webbens band. Windows använder 13 px, kompakt 14 px."
       }
     },
     "shadows": [
       {
-        "name": "dialog",
-        "value": "0 22px 80px #0006",
-        "purpose": "Bildredigeringens dialog; arbetsytans paneler har inga kortskuggor."
+        "name": "fraga",
+        "value": "0 14px 34px rgba(27,26,23,.22)",
+        "purpose": "Webbens frågeruta i ljust tema."
+      },
+      {
+        "name": "fraga-mork",
+        "value": "0 14px 34px rgba(0,0,0,.5)",
+        "purpose": "Webbens frågeruta i mörkt tema."
       }
     ],
     "motion": [
       {
-        "name": "image-added",
-        "value": "180ms cubic-bezier(.16,1,.3,1)",
-        "purpose": "Bildcellen flyttas från translateY(5px) till translateY(0). Körs bara under prefers-reduced-motion:no-preference."
+        "name": "sp-snurr",
+        "value": "1s linear infinite",
+        "purpose": "Ringen vid pågående arbete på webben. Står still vid prefers-reduced-motion: reduce."
+      },
+      {
+        "name": "pulsera",
+        "value": "1.6s ease-in-out infinite",
+        "purpose": "Pricken vid Inspelning pågår, ned till 35 % opacitet. Står still vid prefers-reduced-motion: reduce."
+      },
+      {
+        "name": "rubrikpil",
+        "value": "transform .15s",
+        "purpose": "Pilen i en utfällbar rubrik på webben."
       }
     ],
     "breakpoints": [
       {
-        "name": "narrow-columns",
-        "value": "1100px"
+        "name": "smalare-kolumner",
+        "value": "1300px"
       },
       {
-        "name": "stacked-workspace",
-        "value": "820px"
+        "name": "en-kolumn",
+        "value": "1000px"
       },
       {
-        "name": "mobile-controls",
-        "value": "540px"
+        "name": "mobil",
+        "value": "760px"
       }
     ]
   },
   "components": [
     {
+      "name": "Ledbandet",
+      "kind": "nav",
+      "refersTo": "way-band",
+      "description": "De tre stoppen med läget i ord. Exemplet visar stoppet Granska: Spela in är passerat och Lämna över är kvar.",
+      "html": "<nav class=\"ds-band\" aria-label=\"Stopp på vägen\"><button class=\"ds-stop ds-klar\"><span class=\"ds-nod\"><svg aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m5 12.5 4.5 4.5L19 7\"/></svg></span><span class=\"ds-ord\"><b>Spela in</b><small>42 s inspelat</small></span></button><i class=\"ds-linje\"></i><button class=\"ds-stop ds-har\" aria-current=\"step\"><span class=\"ds-nod\"></span><span class=\"ds-ord\"><b>Granska</b><small>3 bilder valda</small></span></button><i class=\"ds-linje ds-streckad\"></i><button class=\"ds-stop\"><span class=\"ds-nod\"></span><span class=\"ds-ord\"><b>Lämna över</b><small>Ingen text</small></span></button></nav>",
+      "css": ".ds-band{display:flex;align-items:stretch;min-height:80px;padding:0 24px;background:var(--band,#FFC61A);color:var(--band-text,#1B1A17);font-family:Overpass,\"Segoe UI\",sans-serif}.ds-stop{display:flex;align-items:center;gap:12px;border:0;border-radius:0;background:none;padding:0 4px;color:inherit;font-family:inherit;text-align:left;white-space:nowrap;cursor:pointer}.ds-nod{flex:none;display:grid;place-items:center;box-sizing:border-box;width:28px;height:28px;border-radius:50%;border:3px solid var(--band-text,#1B1A17)}.ds-klar .ds-nod{background:var(--band-text,#1B1A17);color:var(--band,#FFC61A)}.ds-ord{display:flex;flex-direction:column;line-height:1.25}.ds-ord b{font-size:18px;font-weight:600}.ds-ord small{font-size:14px;font-variant-numeric:tabular-nums}.ds-har{background:var(--plats,#1B1A17);color:var(--plats-text,#FFC61A);padding:0 24px 0 20px}.ds-har .ds-nod{background:var(--plats-text,#FFC61A);border-color:var(--plats-text,#FFC61A)}.ds-har b{font-size:20px;font-weight:700}.ds-har small{font-weight:600}.ds-linje{flex:1;align-self:center;min-width:14px;height:4px;margin:0 14px;background:var(--band-text,#1B1A17)}.ds-streckad{background:repeating-linear-gradient(90deg,var(--band-text,#1B1A17) 0 8px,transparent 8px 16px)}.ds-stop:hover:not(.ds-har) b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}.ds-stop:focus-visible{outline:none;box-shadow:0 0 0 2px var(--ring-i,#FFC61A),0 0 0 5px var(--ring-y,#1B1A17)}"
+    },
+    {
       "name": "Primär handling",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "Kopiera prompt, Starta inspelning och övriga primära handlingar delar samma form. Färgerna följer dokumentets tema via CSS-variabler.",
-      "html": "<button class=\"ds-primary\">Kopiera prompt</button>",
-      "css": ".ds-primary{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:8px 13px;border:1px solid var(--border,#cbd1da);border-radius:6px;font-family:\"Segoe UI\",system-ui,sans-serif;font-size:.8125rem;font-weight:600;line-height:1.35;cursor:pointer;background:var(--accent,#235bcc);color:var(--accent-text,#fff);border-color:transparent}.ds-primary:hover{filter:brightness(.93)}.ds-primary:focus-visible{outline:3px solid var(--focus,#235bcc);outline-offset:3px}.ds-primary:disabled{opacity:.46;cursor:not-allowed}.ds-primary:disabled:hover{filter:none}"
+      "description": "Nästa handling. En per fönster eller stopp. Fotens knapp på webben är 56 px hög med 18 px text.",
+      "html": "<button class=\"ds-primar\"><svg aria-hidden=\"true\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"8.5\" y=\"8.5\" width=\"12\" height=\"12\" rx=\"1.5\"/><path d=\"M15.5 8.5v-5h-12v12h5\"/></svg>Kopiera prompt</button>",
+      "css": ".ds-primar{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:4px 16px;border:1px solid var(--kant,#858C92);border-radius:6px;font-family:Overpass,\"Segoe UI\",sans-serif;font-size:16px;line-height:1.2;font-weight:700;white-space:nowrap;cursor:pointer;background:var(--gul,#FFC61A);border-color:var(--gul,#FFC61A);color:var(--pa-gul,#1B1A17)}.ds-primar svg{width:20px;height:20px;flex:none}.ds-primar:hover{background:var(--gul-h,#F4B900);border-color:var(--gul-h,#F4B900)}.ds-primar:active{background:var(--gul-n,#DFA700);border-color:var(--gul-n,#DFA700)}.ds-primar:focus-visible{outline:none;box-shadow:0 0 0 2px var(--ring-i,#FFC61A),0 0 0 5px var(--ring-y,#1B1A17)}.ds-primar:disabled{background:var(--sjunk,#E9EBEC);border-color:var(--linje,#D3D7DA);color:var(--sparr,#666D73);cursor:default}"
+    },
+    {
+      "name": "Lägets handling",
+      "kind": "button",
+      "refersTo": "button-strong",
+      "description": "Huvudsaken i den öppna fliken eller raden.",
+      "html": "<button class=\"ds-lage\"><svg aria-hidden=\"true\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 7h3.5L9 4.5h6L16.5 7H20v12H4Z\"/><circle cx=\"12\" cy=\"13\" r=\"3.5\"/></svg>Ta bild</button>",
+      "css": ".ds-lage{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:4px 16px;border:1px solid var(--kant,#858C92);border-radius:6px;font-family:Overpass,\"Segoe UI\",sans-serif;font-size:16px;line-height:1.2;font-weight:700;white-space:nowrap;cursor:pointer;background:var(--yta,#FFFFFF);color:var(--text,#1B1A17);border:2px solid var(--text,#1B1A17)}.ds-lage svg{width:20px;height:20px;flex:none}.ds-lage:hover{background:var(--sjunk,#E9EBEC);border-color:var(--text,#1B1A17)}.ds-lage:active{background:var(--sjunk2,#DDE0E2);border-color:var(--text,#1B1A17)}.ds-lage:focus-visible{outline:none;box-shadow:0 0 0 2px var(--ring-i,#FFC61A),0 0 0 5px var(--ring-y,#1B1A17)}.ds-lage:disabled{background:var(--sjunk,#E9EBEC);border-color:var(--linje,#D3D7DA);color:var(--sparr,#666D73);cursor:default}"
     },
     {
       "name": "Sekundär handling",
       "kind": "button",
       "refersTo": "button-secondary",
-      "description": "Panelyta, tunn ram och SVG för Ta bild. Saknad källa låser handlingen i appen.",
-      "html": "<button class=\"ds-secondary\"><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><circle cx=\"8\" cy=\"9\" r=\"1.5\"/><path d=\"m4 18 6-6 4 4 3-3 4 4\"/></svg>Ta bild</button>",
-      "css": ".ds-secondary{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:8px 13px;border:1px solid var(--border,#cbd1da);border-radius:6px;font-family:\"Segoe UI\",system-ui,sans-serif;font-size:.8125rem;font-weight:600;line-height:1.35;cursor:pointer;background:var(--surface,#fff);color:var(--text,#20252e)}.ds-secondary svg{width:18px;height:18px;flex-shrink:0}.ds-secondary:hover{background:var(--surface2,#e9ecf0);border-color:var(--muted,#586170)}.ds-secondary:focus-visible{outline:3px solid var(--focus,#235bcc);outline-offset:3px}.ds-secondary:disabled{opacity:.46;cursor:not-allowed}"
+      "description": "Övriga handlingar med synlig kant.",
+      "html": "<button class=\"ds-sekundar\"><svg aria-hidden=\"true\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3v12m-4.5-4.5L12 15l4.5-4.5M4 16v4h16v-4\"/></svg>Ladda ned</button>",
+      "css": ".ds-sekundar{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:4px 16px;border:1px solid var(--kant,#858C92);border-radius:6px;font-family:Overpass,\"Segoe UI\",sans-serif;font-size:16px;line-height:1.2;font-weight:600;white-space:nowrap;cursor:pointer;background:var(--yta,#FFFFFF);color:var(--text,#1B1A17)}.ds-sekundar svg{width:20px;height:20px;flex:none}.ds-sekundar:hover{background:var(--sjunk,#E9EBEC);border-color:var(--text,#1B1A17)}.ds-sekundar:active{background:var(--sjunk2,#DDE0E2);border-color:var(--text,#1B1A17)}.ds-sekundar:focus-visible{outline:none;box-shadow:0 0 0 2px var(--ring-i,#FFC61A),0 0 0 5px var(--ring-y,#1B1A17)}.ds-sekundar:disabled{background:var(--sjunk,#E9EBEC);border-color:var(--linje,#D3D7DA);color:var(--sparr,#666D73);cursor:default}"
     },
     {
-      "name": "Diskret handling",
+      "name": "Tyst handling",
       "kind": "button",
       "refersTo": "button-quiet",
-      "description": "Rensa arbete och sekundära texthandlingar använder genomskinlig bakgrund i vila.",
-      "html": "<button class=\"ds-quiet\">Rensa arbete</button>",
-      "css": ".ds-quiet{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:8px 13px;border:1px solid var(--border,#cbd1da);border-radius:6px;font-family:\"Segoe UI\",system-ui,sans-serif;font-size:.8125rem;font-weight:600;line-height:1.35;cursor:pointer;padding:6px 9px;background:transparent;color:var(--text,#20252e);border-color:transparent}.ds-quiet:hover{background:var(--surface2,#e9ecf0)}.ds-quiet:focus-visible{outline:3px solid var(--focus,#235bcc);outline-offset:3px}.ds-quiet:disabled{opacity:.46;cursor:not-allowed}"
+      "description": "Handlingar som ska synas mindre. Utan yta och kant i vila.",
+      "html": "<button class=\"ds-tyst\"><svg aria-hidden=\"true\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m6 6 12 12M18 6 6 18\"/></svg>Stäng</button>",
+      "css": ".ds-tyst{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:4px 16px;border:1px solid var(--kant,#858C92);border-radius:6px;font-family:Overpass,\"Segoe UI\",sans-serif;font-size:16px;line-height:1.2;font-weight:600;white-space:nowrap;cursor:pointer;background:transparent;border-color:transparent;color:var(--text,#1B1A17)}.ds-tyst svg{width:20px;height:20px;flex:none}.ds-tyst:hover{background:var(--sjunk,#E9EBEC)}.ds-tyst:active{background:var(--sjunk2,#DDE0E2)}.ds-tyst:focus-visible{outline:none;box-shadow:0 0 0 2px var(--ring-i,#FFC61A),0 0 0 5px var(--ring-y,#1B1A17)}.ds-tyst:disabled{background:var(--sjunk,#E9EBEC);border-color:var(--linje,#D3D7DA);color:var(--sparr,#666D73);cursor:default}.ds-tyst:disabled{background:transparent;border-color:transparent}"
     },
     {
-      "name": "Promptfält",
+      "name": "Fara",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Svar som kastar arbete.",
+      "html": "<button class=\"ds-fara\">Stäng utan att spara</button>",
+      "css": ".ds-fara{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:4px 16px;border:1px solid var(--kant,#858C92);border-radius:6px;font-family:Overpass,\"Segoe UI\",sans-serif;font-size:16px;line-height:1.2;font-weight:700;white-space:nowrap;cursor:pointer;background:var(--fara,#B3261E);border-color:var(--fara,#B3261E);color:var(--pa-fara,#FFFFFF)}.ds-fara svg{width:20px;height:20px;flex:none}.ds-fara:hover{background:var(--fara-h,#971D16);border-color:var(--fara-h,#971D16)}.ds-fara:active{background:var(--fara-h,#971D16);border-color:var(--fara-h,#971D16)}.ds-fara:focus-visible{outline:none;box-shadow:0 0 0 2px var(--ring-i,#FFC61A),0 0 0 5px var(--ring-y,#1B1A17)}.ds-fara:disabled{background:var(--sjunk,#E9EBEC);border-color:var(--linje,#D3D7DA);color:var(--sparr,#666D73);cursor:default}"
+    },
+    {
+      "name": "Tidsfält",
       "kind": "input",
-      "refersTo": "prompt-field",
-      "description": "Redigerbart textområde med stödtextfärgad platshållare, vertikal storleksändring och synligt fokus. Appens utkast har minst 250 px höjd, 220 px vid högst 820 px.",
-      "html": "<label class=\"ds-field-label\">Redigerbart promptutkast<textarea class=\"ds-prompt\" rows=\"5\" placeholder=\"Beskriv målet och hänvisa till dina valda bilder.\"></textarea></label>",
-      "css": ".ds-field-label{display:block;color:var(--text,#20252e);font-family:\"Segoe UI\",system-ui,sans-serif;font-size:.75rem;font-weight:600}.ds-prompt{display:block;width:100%;min-width:0;margin-top:10px;padding:8px 10px;border:1px solid var(--border,#cbd1da);border-radius:5px;background:var(--surface,#fff);color:var(--text,#20252e);font-family:\"Segoe UI\",system-ui,sans-serif;font-size:.8125rem;font-weight:400;line-height:1.65;resize:vertical;caret-color:var(--accent,#235bcc)}.ds-prompt::placeholder{color:var(--muted,#586170);opacity:1}.ds-prompt:focus-visible{outline:3px solid var(--focus,#235bcc);outline-offset:3px}.ds-prompt[readonly]{background:var(--surface2,#e9ecf0)}"
+      "refersTo": "field",
+      "description": "Fält med etikett ovanför. Det andra fältet visar fel med 2 px kant och en mening.",
+      "html": "<div class=\"ds-falt\"><label>Från (s)<input type=\"number\" value=\"18\" step=\"0.05\"></label><label>Till (s)<input class=\"ds-fel\" type=\"number\" value=\"12\" step=\"0.05\" aria-invalid=\"true\" aria-describedby=\"ds-felord\"></label><p id=\"ds-felord\">Ange ett slut efter starten.</p></div>",
+      "css": ".ds-falt{display:grid;grid-template-columns:1fr 1fr;gap:5px 12px;max-width:420px;font-family:Overpass,\"Segoe UI\",sans-serif;color:var(--text,#1B1A17)}.ds-falt label{font-size:14px;font-weight:600;line-height:1.3}.ds-falt input{box-sizing:border-box;display:block;width:100%;height:44px;margin-top:5px;padding:2px 12px 0;border:1px solid var(--kant,#858C92);border-radius:6px;background:var(--yta,#FFFFFF);color:var(--text,#1B1A17);font:400 16px/1.45 Overpass,\"Segoe UI\",sans-serif;font-variant-numeric:tabular-nums}.ds-falt input:focus-visible{outline:none;border-color:var(--ring-y,#1B1A17);box-shadow:0 0 0 2px var(--ring-i,#FFC61A),0 0 0 5px var(--ring-y,#1B1A17)}.ds-falt .ds-fel{border:2px solid var(--fara,#B3261E)}.ds-falt input:disabled{background:var(--sjunk,#E9EBEC);border-color:var(--linje,#D3D7DA);color:var(--sparr,#666D73)}.ds-falt p{grid-column:1/-1;margin:0;color:var(--fara,#B3261E);font-size:15px;font-weight:600}"
     },
     {
-      "name": "Temaval",
-      "kind": "custom",
-      "description": "Synligt, etiketterat native select-fält. De tre alternativen finns i appen; denna statiska förhandsvisning sparar inget val.",
-      "html": "<label class=\"ds-theme-label\">Tema<select class=\"ds-theme\"><option>System</option><option>Ljust</option><option>Mörkt</option></select></label>",
-      "css": ".ds-theme-label{display:inline-flex;align-items:center;gap:8px;color:var(--muted,#586170);font-family:\"Segoe UI\",system-ui,sans-serif;font-size:.75rem}.ds-theme{min-width:0;min-height:34px;padding:6px 24px 6px 9px;border:1px solid var(--border,#cbd1da);border-radius:5px;background:var(--surface,#fff);color:var(--text,#20252e);font:inherit}.ds-theme:focus-visible{outline:3px solid var(--focus,#235bcc);outline-offset:3px}.ds-theme:disabled{opacity:.46;cursor:not-allowed}"
+      "name": "Flikar",
+      "kind": "nav",
+      "description": "Byter panel under videon. Den valda har fet text och en 4 px gul linje.",
+      "html": "<div class=\"ds-flikar\" role=\"tablist\" aria-label=\"Videoverktyg\"><button role=\"tab\" aria-selected=\"true\"><svg aria-hidden=\"true\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><circle cx=\"8.5\" cy=\"9.5\" r=\"1.6\"/><path d=\"m4 18 6-6 4 4 3-3 4 4\"/></svg>Bild</button><button role=\"tab\" aria-selected=\"false\"><svg aria-hidden=\"true\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"6\" cy=\"7\" r=\"2.6\"/><circle cx=\"6\" cy=\"17\" r=\"2.6\"/><path d=\"M8.3 8.4 20 16.5M8.3 15.6 20 7.5\"/></svg>Klipp<span>1</span></button><button role=\"tab\" aria-selected=\"false\"><svg aria-hidden=\"true\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7 2v15h15M2 7h15v15\"/></svg>Beskär</button></div>",
+      "css": ".ds-flikar{display:flex;gap:4px;border-bottom:1px solid var(--linje,#D3D7DA);font-family:Overpass,\"Segoe UI\",sans-serif}.ds-flikar button{display:flex;align-items:center;gap:9px;min-height:50px;padding:4px 18px 0;border:0;border-bottom:4px solid transparent;border-radius:0;background:none;color:var(--damp,#555B61);font:600 16px/1.45 Overpass,\"Segoe UI\",sans-serif;white-space:nowrap;cursor:pointer}.ds-flikar button:hover{background:var(--sjunk,#E9EBEC);color:var(--text,#1B1A17)}.ds-flikar button[aria-selected=true]{background:var(--yta,#FFFFFF);color:var(--text,#1B1A17);font-weight:700;border-bottom-color:var(--gul,#FFC61A)}.ds-flikar button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--ring-i,#FFC61A),0 0 0 5px var(--ring-y,#1B1A17)}.ds-flikar span{min-width:20px;box-sizing:border-box;padding:3px 6px 1px;border-radius:10px;background:var(--sjunk,#E9EBEC);color:var(--text,#1B1A17);font-size:13px;line-height:1.2;text-align:center}"
     },
     {
-      "name": "Webb-märke",
+      "name": "Vald tidpunkt",
       "kind": "chip",
-      "description": "Statisk produktetikett. Ingen interaktiv eller vald variant finns. Märket döljs i appen vid högst 540 px.",
-      "html": "<span class=\"ds-badge\">Webb</span>",
-      "css": ".ds-badge{display:inline-block;padding:2px 7px;border:1px solid var(--border,#cbd1da);border-radius:4px;color:var(--muted,#586170);font-family:\"Segoe UI\",system-ui,sans-serif;font-size:.75rem;font-weight:500;letter-spacing:0}"
+      "refersTo": "time-chip-selected",
+      "description": "Tidpunkter i fliken Bild. Den valda är gul, och siffran får mörk platta med gul text.",
+      "html": "<div class=\"ds-tider\"><button aria-pressed=\"false\"><i>1</i>4,20 s</button><button aria-pressed=\"true\"><i>2</i>12,80 s</button></div>",
+      "css": ".ds-tider{display:flex;gap:8px;font-family:Overpass,\"Segoe UI\",sans-serif}.ds-tider button{display:flex;align-items:center;gap:10px;min-height:52px;padding:6px 12px;border:1px solid var(--kant,#858C92);border-radius:6px;background:var(--yta,#FFFFFF);color:var(--text,#1B1A17);font:700 16px/1.25 Overpass,\"Segoe UI\",sans-serif;font-variant-numeric:tabular-nums;cursor:pointer}.ds-tider i{display:grid;place-items:center;box-sizing:border-box;width:26px;height:26px;padding-top:2px;border:2px solid var(--text,#1B1A17);border-radius:4px;font-size:14px;font-style:normal;line-height:1}.ds-tider button:hover{background:var(--sjunk,#E9EBEC)}.ds-tider button[aria-pressed=true]{background:var(--gul,#FFC61A);border-color:var(--gul,#FFC61A);color:var(--pa-gul,#1B1A17)}.ds-tider button[aria-pressed=true] i{background:var(--pa-gul,#1B1A17);border-color:var(--pa-gul,#1B1A17);color:var(--gul,#FFC61A)}.ds-tider button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--ring-i,#FFC61A),0 0 0 5px var(--ring-y,#1B1A17)}"
     },
     {
-      "name": "Bildcell",
-      "kind": "card",
-      "refersTo": "image-cell",
-      "description": "Valruta, källtid och kompakta handlingar samlas under förhandsbilden. SVG-ytan är en platshållare enbart för denna dokumentationsvy; appen använder den utplattade bildens miniatyr.",
-      "html": "<article class=\"ds-image-cell\"><div class=\"ds-preview\" role=\"img\" aria-label=\"Plats för bildens förhandsvisning\"><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><circle cx=\"8\" cy=\"9\" r=\"1.5\"/><path d=\"m4 18 6-6 4 4 3-3 4 4\"/></svg></div><div class=\"ds-image-body\"><label><input type=\"checkbox\" checked> Bild 1 · 0.00 s</label><div class=\"ds-image-actions\"><button>Upp</button><button>Ned</button><button>Kopiera</button><button>PNG</button><button>Ta bort</button></div></div></article>",
-      "css": ".ds-image-cell{max-width:300px;min-width:0;border:1px solid var(--border,#cbd1da);border-radius:6px;overflow:hidden;background:var(--surface,#fff);color:var(--text,#20252e);font-family:\"Segoe UI\",system-ui,sans-serif}.ds-preview{height:118px;display:grid;place-items:center;background:var(--stage,#171c25);color:#9aa7bd}.ds-preview svg{width:44px;height:44px}.ds-image-body{padding:10px}.ds-image-body label{font-size:.75rem;font-weight:600}.ds-image-body input{width:16px;height:16px;margin:0 5px 0 0;accent-color:var(--accent,#235bcc);vertical-align:-3px}.ds-image-actions{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px}.ds-image-actions button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:8px 13px;border:1px solid var(--border,#cbd1da);border-radius:6px;font-family:\"Segoe UI\",system-ui,sans-serif;font-size:.8125rem;font-weight:600;line-height:1.35;cursor:pointer;min-height:32px;padding:4px 7px;background:var(--surface,#fff);color:var(--text,#20252e);font-size:.75rem}.ds-image-actions button:hover{background:var(--surface2,#e9ecf0);border-color:var(--muted,#586170)}.ds-image-actions button:focus-visible,.ds-image-body input:focus-visible{outline:3px solid var(--focus,#235bcc);outline-offset:3px}"
-    },
-    {
-      "name": "Tom granskare",
+      "name": "Tidslinjen",
       "kind": "custom",
-      "refersTo": "media-stage",
-      "description": "Den mörka bildytans tomläge visar inspelning och import som vägar in. Det är ett HTML- och SVG-tillstånd utan raster.",
-      "html": "<div class=\"ds-stage\"><span class=\"ds-empty-image\"><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><circle cx=\"8\" cy=\"9\" r=\"1.5\"/><path d=\"m4 18 6-6 4 4 3-3 4 4\"/></svg></span><p>Ingen video inläst</p><small>Välj Starta inspelning<br> eller Importera video.</small></div>",
-      "css": ".ds-stage{display:flex;flex-direction:column;align-items:center;justify-content:center;aspect-ratio:16/9;min-height:200px;padding:24px;border-radius:8px;overflow:hidden;background:var(--stage,#171c25);color:#dce2ee;text-align:center;font-family:\"Segoe UI\",system-ui,sans-serif}.ds-empty-image{display:grid;place-items:center;width:64px;height:64px;margin-bottom:13px;color:#9aa7bd}.ds-empty-image svg{width:44px;height:44px;stroke-width:1.1}.ds-stage p{margin:0 0 6px;font-size:1rem;font-weight:500}.ds-stage small{font-size:.75rem;color:#aeb9cc;line-height:1.7}"
-    },
-    {
-      "name": "Dialogens slutlayout",
-      "kind": "custom",
-      "description": "Statisk dokumentationsvy av separat innehållsskroll och sparrad. Appen öppnar motsvarande native dialog med showModal och har fler verktyg än utdraget.",
-      "html": "<section class=\"ds-dialog\" role=\"dialog\" aria-label=\"Gör bilden tydlig\"><div class=\"ds-dialog-heading\"><h2>Gör bilden tydlig</h2><button>Stäng</button></div><div class=\"ds-dialog-body\"><p>Placera med tangentbord eller exakta värden</p><label>Slut Y<input type=\"number\" min=\"0\" max=\"1\" step=\"0.01\" value=\"0.86\"></label><button>Lägg till markering</button><p class=\"ds-dialog-detail\">Dra i bilden eller använd positionsfälten.</p></div><div class=\"ds-dialog-footer\"><button class=\"ds-dialog-save\">Behåll bilden</button></div></section>",
-      "css": ".ds-dialog{display:flex;flex-direction:column;max-width:1120px;max-height:94vh;padding:22px;border-radius:12px;background:var(--surface,#fff);color:var(--text,#20252e);box-shadow:0 22px 80px #0006;font-family:\"Segoe UI\",system-ui,sans-serif;font-size:14px;line-height:1.5}.ds-dialog-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-shrink:0;padding-bottom:16px;border-bottom:1px solid var(--border,#cbd1da)}.ds-dialog-heading h2{margin:0;font-size:1.0625rem;font-weight:650;line-height:1.3;letter-spacing:-.015em}.ds-dialog button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:8px 13px;border:1px solid var(--border,#cbd1da);border-radius:6px;font-family:\"Segoe UI\",system-ui,sans-serif;font-size:.8125rem;font-weight:600;line-height:1.35;cursor:pointer;font-size:.75rem;background:var(--surface,#fff);color:var(--text,#20252e)}.ds-dialog button:hover{background:var(--surface2,#e9ecf0);border-color:var(--muted,#586170)}.ds-dialog-body{flex:1;min-height:0;overflow:auto;padding:8px 4px;margin:0 -4px;scroll-padding:12px}.ds-dialog-body label{display:block;margin:12px 0;color:var(--muted,#586170);font-size:.75rem}.ds-dialog-body input{display:block;min-width:0;width:100%;margin-top:5px;padding:8px 10px;border:1px solid var(--border,#cbd1da);border-radius:5px;background:var(--surface,#fff);color:var(--text,#20252e);font:inherit;font-variant-numeric:tabular-nums}.ds-dialog button:focus-visible,.ds-dialog input:focus-visible{outline:3px solid var(--focus,#235bcc);outline-offset:3px;scroll-margin:12px}.ds-dialog-detail{color:var(--muted,#586170);font-size:.75rem;line-height:1.6}.ds-dialog-footer{position:static;display:flex;justify-content:flex-end;flex-shrink:0;margin-top:12px;padding-top:12px;border-top:1px solid var(--border,#cbd1da)}.ds-dialog .ds-dialog-save{background:var(--accent,#235bcc);color:var(--accent-text,#fff);border-color:transparent;font-size:.8125rem}.ds-dialog .ds-dialog-save:hover{filter:brightness(.93)}.ds-dialog button:disabled{opacity:.46;cursor:not-allowed}"
+      "description": "Statisk bild av tidslinjen: flaggor, spår, borttagen del, svart ruta och spelhuvud. I appen går delarna att välja och dra.",
+      "html": "<div class=\"ds-tid\" role=\"img\" aria-label=\"Tidslinje med två tidpunkter, en borttagen del och spelhuvudet\"><b style=\"left:10%\">1</b><b class=\"ds-vald\" style=\"left:30%\">2</b><div class=\"ds-spar\"><span>Borttaget</span></div><div class=\"ds-rutor\"><span>Svart ruta</span></div><em></em></div>",
+      "css": ".ds-tid{position:relative;min-width:320px;font-family:Overpass,\"Segoe UI\",sans-serif;font-size:13px;color:var(--text,#1B1A17)}.ds-tid b{position:absolute;top:0;display:grid;place-items:center;box-sizing:border-box;width:26px;height:26px;margin-left:-13px;padding-top:2px;border:2px solid var(--text,#1B1A17);border-radius:4px;background:var(--text,#1B1A17);color:var(--yta,#FFFFFF);font-size:14px;line-height:1}.ds-tid .ds-vald{background:var(--gul,#FFC61A);border-color:var(--pa-gul,#1B1A17);color:var(--pa-gul,#1B1A17)}.ds-spar{position:relative;top:32px;height:36px;margin-bottom:37px;border-radius:3px;background:var(--spar,#B9C0C5)}.ds-spar span{position:absolute;left:45%;width:25%;top:0;bottom:0;display:grid;place-items:center;box-sizing:border-box;border:2px dashed var(--kant,#858C92);border-radius:3px;background:var(--mark,#F3F4F4);font-weight:600}.ds-rutor{position:relative;height:20px}.ds-rutor span{position:absolute;left:18%;width:24%;height:20px;box-sizing:border-box;padding:0 8px;overflow:hidden;border-radius:3px;background:#000;color:#fff;font-size:12px;font-weight:600;line-height:21px;white-space:nowrap}.ds-tid em{position:absolute;left:30%;top:26px;bottom:-4px;width:6px;margin-left:-3px;box-sizing:border-box;border:1px solid var(--pa-gul,#1B1A17);border-radius:3px;background:var(--gul,#FFC61A)}"
     }
   ],
   "narrative": {
-    "northStar": "Kontaktarket",
-    "overview": "ScreenPrompt använder redigeringsverktygets visuella språk: neutrala arbetsytor, tydliga separatorer och kontroller nära materialet. Du arbetar med en stor bildgranskare och ett sammanhängande bildurval. Promptutkastet har en egen panel, så att du kan läsa det som ska lämnas över medan du granskar bilderna.\n\nSegoe UI bär hela gränssnittet. De blå handlingarna får uppmärksamhet genom kontrast mot ljusa neutrala eller mörka grafitytor. Bildytan förblir mörk i båda teman; innehållet i en video eller bild behåller sina egna färger.\n\nDetta dokument beskriver webbimplementationen i `web/styles.css`, `web/index.html` och `web/app.mjs`. Det gäller inte den separata Windows-appens utseende. De sju granskade bilderna under `.impeccable/review/` visar syntetiskt provmaterial, märkt i mediet. De är granskningsunderlag, inte levererade bildtillgångar eller bevis för fysisk inspelning, ljudenheter, faktisk inklistring eller användaracceptans.",
+    "northStar": "Vägvisaren",
+    "overview": "ScreenPrompt har tre stopp: Spela in, Granska och Lämna över. Ett ledband överst visar vilket stopp du står vid, vilka du har passerat och vad varje stopp innehåller just nu. En gul knapp visar nästa handling.\n\nFärgen, typsnittet och de stora orden kommer från svensk vägvisning. Runt det gula ledbandet ligger neutrala ytor med mörk text. Kontrollerna är vanliga knappar, fält, flikar och listor. Overpass bär all text i gränssnittet.\n\nDokumentet beskriver webben (`web/styles.css`, `web/index.html`, `web/app.mjs`) och Windows-appen (`src/ScreenPrompt.Windows`, WinForms). Båda använder samma färgvärden. Måtten skiljer sig på några ställen, och skillnaderna står under Components. Alla mått i Windows gäller vid 100 % skalning och följer skärmens skalning.",
     "keyCharacteristics": [
-      "En stor granskare, ett kontaktark och en separat promptpanel.",
-      "En blå handlingsfärg tillsammans med neutrala ytor.",
-      "Fast typografisk skala, kompakta etiketter och tabellsiffror för tid.",
-      "Synligt temaval, tydligt tangentbordsfokus och vanliga HTML-kontroller."
+      "Ett ledband med tre stopp och läget i ord, till exempel `42 s inspelat`, `3 bilder valda` och `Text klar`.",
+      "En signalgul färg med mörk text, avgränsad till bandet, primärknappen, det valda och spelhuvudet.",
+      "Overpass i tre vikter: 400, 600 och 700. Siffror i tidsvärden har tabellbredd på webben.",
+      "Kontroller som är 44 px höga, med radien 6 px.",
+      "Ljust och mörkt tema med samma roller."
     ],
     "rules": [
       {
-        "name": "The Action Color Rule",
-        "body": "Använd blått för handling, val och fokus enligt de befintliga komponenterna. Låt innehållets egna färger stanna i mediet.",
+        "name": "The Yellow Rule",
+        "body": "Använd gult för ledbandet, primärknappen, vald sak och spelhuvudet. Reglagets knopp, textmarkering och fokusringen använder samma gula. Rubriker, ikoner och ytor i vila är neutrala.",
+        "section": "colors"
+      },
+      {
+        "name": "The Dark On Yellow Rule",
+        "body": "Text och ikoner på gul yta har alltid `pa-gul`, även i mörkt tema. Gul text förekommer bara på bandets mörka ytor, i den valda tidpunktens siffra och i kryssrutan på en vald rad i Windows.",
         "section": "colors"
       },
       {
         "name": "The Theme Pair Rule",
-        "body": "Byt hela den semantiska färgrollen när temat ändras. Behåll både stödtext, ram och kontrollens textpar.",
+        "body": "Byt hela rollen när temat ändras: yta, text, kant och hover tillsammans.",
         "section": "colors"
       },
       {
-        "name": "The Workhorse Type Rule",
-        "body": "Behåll samma sansfamilj i rubriker, data, fält och handlingar. Storlek och vikt beskriver hierarkin.",
+        "name": "The One Family Rule",
+        "body": "Använd Overpass i rubriker, fält, knappar och data. Storlek och vikt bär hierarkin.",
         "section": "typography"
       },
       {
-        "name": "The Flat Workspace Rule",
-        "body": "Bygg panelhierarki med ytfärg, mellanrum och separatorer. Spara dialogdjupet till bildredigeringen.",
+        "name": "The Fixed Step Rule",
+        "body": "Välj ett steg ur skalan. I Windows finns stegen i `TextStep`, och ny egenritad text hämtar sitt typsnitt med `Ui.FontFor`.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Surface Rule",
+        "body": "Skilj grupper med avstånd, `linje` och ytfärg. Ge skugga bara till en ruta som ligger över arbetet.",
         "section": "elevation"
       }
     ],
     "dos": [
-      "Do behåll samma semantiska färgroll i ljust och mörkt tema.",
-      "Do håll granskare, spelrad och bildurval nära varandra.",
-      "Do placera prompt och överlämning före de separata videoverktygen på smal skärm.",
-      "Do använd samma sansfamilj och befintliga fasta typografiska steg.",
-      "Do visa tangentbordsfokus med luft runt ringen och fri yta vid dialogens sparrad.",
-      "Do ge dragbara bildverktyg en väg via etiketterade positionsfält.",
-      "Do använd verkliga statusmeddelanden och förloppsvärden för den pågående uppgiften."
+      "Do visa läget i ord vid varje stopp i bandet.",
+      "Do ha en gul primärknapp per fönster eller stopp, och namnge den efter det som händer.",
+      "Do använd `pa-gul` för text och ikoner på gul yta i båda teman.",
+      "Do hämta färger från rollerna i `web/styles.css` och `Palette`, och ändra båda i samma ändring.",
+      "Do ge vald sak ett andra tecken utöver det gula: fetare text, bock, mörk kant eller mörk siffra.",
+      "Do visa fokusringens båda delar med fri yta runt kontrollen.",
+      "Do skriv vad som är fel i en mening intill den röda kanten eller i foten.",
+      "Do ge allt som dras i bilden eller tidslinjen ett fält med exakta värden.",
+      "Do skriv frågan som rubrik och svaren som knappar."
     ],
     "donts": [
-      "Don't använd mediets färger eller ritfärg som extra dekorativa UI-accenter.",
-      "Don't lägg kortskuggor på arbetsytans befintliga plana paneler.",
-      "Don't ersätt ett uttryckligt temaval när systempreferensen ändras.",
-      "Don't lägg en fast sparrad ovanpå fokuserbara positionsfält.",
-      "Don't behandla provbilderna som bevis för verkligt ljudstöd eller färdig mottagarinklistring."
+      "Don't använd skyltattrapper: stolpar, skyltramar, vägnummer eller knappar formade som skyltar.",
+      "Don't bygg ett trafiktema med vägbilder, sneda ränder eller varningstrianglar som dekor.",
+      "Don't sätt små ögonbrynsrubriker ovanför rubriker.",
+      "Don't markera paneler, rader eller besked med en färgad kant längs sidan.",
+      "Don't lägg kort i kort. Dela en panel med linjer och avstånd.",
+      "Don't använd gult på rubriker, ikoner eller ytor i vila.",
+      "Don't skriv ljus text på gul yta.",
+      "Don't lägg skugga på paneler i arbetsytan.",
+      "Don't använd ritfärgen eller bildens färger i kontrollerna."
     ]
   }
 }

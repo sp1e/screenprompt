@@ -23,10 +23,11 @@ internal static class TrayMessages
     public static void Failure(Exception error, bool hidden) => MessageForm.Tell(null, Split(Explain(error)) with { ExcludeFromCapture = hidden });
 
     public static void CaptureFailed() => MessageForm.Tell(null, "Skärmbilden kunde inte tas", "Kontrollera skärmen och försök igen.");
-    public static void StartupDisabled() => MessageForm.Tell(null, Split(StartupRegistration.DisabledInWindowsMessage));
-    public static void StartupBlocked(string reason) =>
-        MessageForm.Tell(null, reason == StartupRegistration.BlockedMessage ? new("Autostart är spärrad", BlockedExplanation) : Split(reason));
-    public static void StartupFailed() => MessageForm.Tell(null, "Autostart kunde inte ändras", "Försök igen eller kontrollera Windows-inställningarna.");
+    public static void StartupDisabled(bool hidden = false) => MessageForm.Tell(null, Split(StartupRegistration.DisabledInWindowsMessage) with { ExcludeFromCapture = hidden });
+    public static void StartupBlocked(string reason, bool hidden = false) =>
+        MessageForm.Tell(null, (reason == StartupRegistration.BlockedMessage ? new("Autostart är spärrad", BlockedExplanation) : Split(reason)) with { ExcludeFromCapture = hidden });
+    public static void StartupFailed(bool hidden = false) =>
+        MessageForm.Tell(null, new MessageText("Autostart kunde inte ändras", "Försök igen eller kontrollera Windows-inställningarna.") { ExcludeFromCapture = hidden });
 
     /// <summary>The window must stay out of the recording it asks about.</summary>
     public static bool Discard(IWin32Window? owner) => MessageForm.Ask(owner, new MessageText("Kasta den här inspelningen?", "Filerna tas bort. Det går inte att ångra.") { ExcludeFromCapture = true },

@@ -125,5 +125,8 @@ internal static partial class Program
         Record("Files that remain are located", text.Contains(@"C:\data\work\session-1") && text.Contains("rensas automatiskt"));
         Shown(() => { TrayMessages.Failure(new IOException("Fönstret finns inte längre."), hidden: true); return true; }, form => form.Close());
         Record("A failure during a recording stays out of the video", hidden && text.Contains("Fönstret finns inte längre"));
+        bool StaysOut(Action<bool> tell, bool recording) { Shown(() => { tell(recording); return true; }, form => form.Close()); return hidden; }
+        Action<bool>[] startup = [TrayMessages.StartupDisabled, value => TrayMessages.StartupBlocked(StartupRegistration.BlockedMessage, value), TrayMessages.StartupFailed];
+        Record("Messages about autostart stay out of the video during a recording", startup.All(tell => StaysOut(tell, true)) && startup.All(tell => !StaysOut(tell, false)));
     }
 }

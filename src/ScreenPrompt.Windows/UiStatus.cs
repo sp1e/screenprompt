@@ -87,7 +87,7 @@ public sealed class UiProgress : Control, IThemed
     {
         var g = e.Graphics; Ui.Fill(g, ClientRectangle, BackColor);
         var bar = new Rectangle(0, (Height - Ui.Scale(this, 12)) / 2, Width, Ui.Scale(this, 12));
-        Ui.FillRounded(g, bar, bar.Height / 2, Colors.SunkenDeep);
+        Ui.FillRounded(g, bar, bar.Height / 2, Colors.Contrast ? Colors.Track : Colors.SunkenDeep);
         var part = value is { } share ? bar with { Width = (int)(bar.Width * share) } : Rectangle.Intersect(bar, new(bar.Width * step / 100, bar.Top, bar.Width * 34 / 100, bar.Height));
         if (part.Width >= bar.Height) Ui.FillRounded(g, part, part.Height / 2, Colors.Foreground);
     }

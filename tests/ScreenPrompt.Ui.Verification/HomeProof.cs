@@ -25,15 +25,21 @@ internal static class HomeProof
             Ui.DpiOverride = 96 * scale / 100;
             try
             {
-                Render(new HomeForm(() => { }, true, true), Path.Combine(directory, $"hem-{scale}.png"));
-                Render(new RecordingSetupForm(Catalog()) { DiagnosticMode = true }, Path.Combine(directory, $"val-{scale}.png"));
+                Render(Scaled(new HomeForm(() => { }, true, true)), Path.Combine(directory, $"hem-{scale}.png"));
+                Render(Scaled(new RecordingSetupForm(Catalog()) { DiagnosticMode = true }), Path.Combine(directory, $"val-{scale}.png"));
                 using var ink = Ink();
-                Render(Bar(ink), Path.Combine(directory, $"rad-{scale}.png"));
+                Render(Scaled(Bar(ink)), Path.Combine(directory, $"rad-{scale}.png"));
             }
             finally { Ui.DpiOverride = null; }
         }
     }
 
+    /// <summary>Labels have their size in points, which Windows rescales on a real monitor. The scale of the proof has to do the same.</summary>
+    private static Form Scaled(Form form)
+    {
+        foreach (var label in Descendants(form).OfType<Label>()) label.Font = new Font(label.Font.FontFamily, label.Font.Size * (Ui.DpiOverride ?? 96) / 96, label.Font.Style, label.Font.Unit);
+        return form;
+    }
     internal static CatalogResult Catalog() => new()
     {
         Displays = [new("display", "Skärm 1 (1920 × 1080)", X: 0, Y: 0, Width: 1920, Height: 1080)], Windows = [new("window", "Hamnkontoret – Ny bokning", 1)],
@@ -111,9 +117,9 @@ internal static class HomeProof
         Take("besked-radda", () => TrayMessages.OfferCopy(folder + @"\recording.mp4", new IOException("Videon har ingen längd.")));
         Take("besked-kvar", () => TrayMessages.FilesRemain(null, folder));
         Take("besked-skarmbild", TrayMessages.CaptureFailed);
-        Take("besked-autostart-av", TrayMessages.StartupDisabled);
+        Take("besked-autostart-av", () => TrayMessages.StartupDisabled());
         Take("besked-autostart-sparr", () => TrayMessages.StartupBlocked(StartupRegistration.BlockedMessage));
-        Take("besked-autostart-fel", TrayMessages.StartupFailed);
+        Take("besked-autostart-fel", () => TrayMessages.StartupFailed());
         Take("besked-verktyg", () => TrayMessages.Failure(new IOException("Videoverktyget ffmpeg kunde inte startas. Installera ffmpeg och starta om ScreenPrompt innan du spelar in."), true));
         Take("besked-ovantat", () => TrayMessages.Failure(new NullReferenceException(), false));
         Take("besked-start", () => TrayMessages.StartFailed(true));

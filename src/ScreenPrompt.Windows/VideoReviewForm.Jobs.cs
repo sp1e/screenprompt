@@ -171,6 +171,7 @@ public sealed partial class VideoReviewForm
             promptReview?.RefreshImages();
             FollowEditor(frame);
             if (recordRequested is not null) editor.RecordRequested += (_, _) => recordRequested?.Invoke();
+            editor.HandOverRequested += (_, _) => OpenPrompt();
             editor.Show(this);
             SetMessage("Bildrutan är öppen i bildeditorn. Ctrl+C där kopierar bilden med dina markeringar.", StatusKind.Done);
         }

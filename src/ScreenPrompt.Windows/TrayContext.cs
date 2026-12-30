@@ -122,16 +122,16 @@ public sealed class TrayContext : ApplicationContext
         return built;
     }
 
-    private static void ToggleStartup()
+    private void ToggleStartup()
     {
         try
         {
             var enable = !StartupRegistration.IsEnabled(Environment.ProcessPath!);
             StartupRegistration.SetEnabled(Environment.ProcessPath!, enable);
-            if (enable && StartupRegistration.IsDisabledInWindows(Environment.ProcessPath!)) TrayMessages.StartupDisabled();
+            if (enable && StartupRegistration.IsDisabledInWindows(Environment.ProcessPath!)) TrayMessages.StartupDisabled(HiddenFromCapture);
         }
-        catch (InvalidOperationException e) { TrayMessages.StartupBlocked(e.Message); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { TrayMessages.StartupFailed(); }
+        catch (InvalidOperationException e) { TrayMessages.StartupBlocked(e.Message, HiddenFromCapture); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { TrayMessages.StartupFailed(HiddenFromCapture); }
     }
 
     /// <summary>A recording runs or is about to start or end, so that a window that opens now could end up in it.</summary>

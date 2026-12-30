@@ -134,7 +134,7 @@ internal static partial class Program
                 Adopt(Child("image", testRoot));
                 var data = Clipboard.GetDataObject() ?? throw new InvalidOperationException("Missing clipboard data");
                 Require(data.GetDataPresent("PNG", false) && data.GetDataPresent(DataFormats.Bitmap), "PNG/Bitmap formats missing");
-                using (var bitmap = Clipboard.GetImage()) { Require(bitmap is Bitmap, "Bitmap unavailable"); AssertRedacted((Bitmap)bitmap!); }
+                using (var bitmap = Settled(Clipboard.GetImage)) { Require(bitmap is Bitmap, "Bitmap unavailable"); AssertRedacted((Bitmap)bitmap!); }
                 var value = data.GetData("PNG", false);
                 using var png = value switch { MemoryStream ms => new MemoryStream(ms.ToArray()), byte[] bytes => new MemoryStream(bytes), _ => throw new InvalidOperationException("PNG stream unavailable") };
                 using var decoded = new Bitmap(png); AssertRedacted(decoded);
@@ -145,7 +145,7 @@ internal static partial class Program
                 using var d = Document(); using var rendered = d.Render();
                 Mutate(() => ClipboardService.CopyImageFile(rendered), out var lease);
                 using var file = new Bitmap(lease!); AssertRedacted(file);
-                Equal(lease, Clipboard.GetFileDropList().Cast<string>().Single(), "Copied file reference");
+                Equal(lease, SingleFile(), "Copied file reference");
             }, snapshotReason);
             ClipboardRun("clipboard.file-child-exit-byte-identity", () =>
             {
@@ -155,25 +155,25 @@ internal static partial class Program
                 var child = Child("file", source); Adopt(child);
                 Require(child.Lease is not null && Path.GetFullPath(child.Lease) != Path.GetFullPath(source), "Original source exported");
                 File.Delete(source);
-                Equal(child.Lease, Clipboard.GetFileDropList().Cast<string>().Single(), "FileDrop after child exit");
+                Equal(child.Lease, SingleFile(), "FileDrop after child exit");
                 Require(hash.SequenceEqual(SHA256.HashData(File.ReadAllBytes(child.Lease!))), "Lease bytes changed");
             }, snapshotReason);
             ClipboardRun("clipboard.stale-cleanup-protects-current-file", () =>
             {
-                var current = Clipboard.GetFileDropList().Cast<string>().Single();
+                var current = SingleFile();
                 File.SetLastWriteTimeUtc(current, DateTime.UtcNow.AddDays(-9));
                 var old = Path.Combine(AppPaths.ClipboardCache, "clip-test-old.png"); File.WriteAllText(old, "synthetic cache"); File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-9));
                 ClipboardService.CleanStaleFiles();
                 Require(File.Exists(current) && !File.Exists(old), "Cleanup removed active lease or retained stale file");
             }, snapshotReason);
-            ClipboardRun("clipboard.text-roundtrip", () => { Mutate(() => { ClipboardService.CopyText("ScreenPrompt verifier synthetic text"); return (string?)null; }, out _); Equal("ScreenPrompt verifier synthetic text", Clipboard.GetText(), "Text roundtrip"); }, snapshotReason);
+            ClipboardRun("clipboard.text-roundtrip", () => { Mutate(() => { ClipboardService.CopyText("ScreenPrompt verifier synthetic text"); return (string?)null; }, out _); Equal("ScreenPrompt verifier synthetic text", Settled(() => Clipboard.GetText() is { Length: > 0 } text ? text : null), "Text roundtrip"); }, snapshotReason);
             var video = Argument(args, "--video-source");
             if (video is null) Results.Add(new("clipboard.video-file-child-exit", "skipped", "No synthetic video source supplied; PNG file identity tested separately."));
             else ClipboardRun("clipboard.video-file-child-exit", () =>
             {
                 Require(File.Exists(video), "Video fixture missing");
                 var before = SHA256.HashData(File.ReadAllBytes(video)); var child = Child("file", video); Adopt(child);
-                Equal(child.Lease, Clipboard.GetFileDropList().Cast<string>().Single(), "Video FileDrop");
+                Equal(child.Lease, SingleFile(), "Video FileDrop");
                 Require(before.SequenceEqual(SHA256.HashData(File.ReadAllBytes(child.Lease!))), "Video copied bytes differ");
             }, snapshotReason);
         }
@@ -239,6 +239,13 @@ internal static partial class Program
     private static void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
     private static void Equal<T>(T expected, T actual, string message) { Require(EqualityComparer<T>.Default.Equals(expected, actual), message); }
     private static void Throws<T>(Action action) where T : Exception { try { action(); } catch (T) { return; } throw new InvalidOperationException("Expected " + typeof(T).Name); }
+    /// <summary>A read comes back empty while another program, such as the clipboard history, has the clipboard open.</summary>
+    private static T? Settled<T>(Func<T?> read) where T : class
+    {
+        for (var attempt = 0; attempt < 20; attempt++) { if (read() is { } value) return value; Thread.Sleep(50); }
+        return null;
+    }
+    private static string SingleFile() => Settled(() => Clipboard.GetFileDropList() is { Count: > 0 } files ? files : null)!.Cast<string>().Single();
     private static string? Argument(string[] args, string key) { var index = Array.IndexOf(args, key); return index < 0 ? null : args[index + 1]; }
     private static double Contrast(Color a, Color b) { static double L(Color c) { static double C(byte b) { var v = b / 255d; return v <= .04045 ? v / 12.92 : Math.Pow((v + .055) / 1.055, 2.4); } return .2126 * C(c.R) + .7152 * C(c.G) + .0722 * C(c.B); } var x = L(a); var y = L(b); return (Math.Max(x, y) + .05) / (Math.Min(x, y) + .05); }
 

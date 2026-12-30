@@ -197,6 +197,8 @@ public sealed partial class VideoReviewForm
     }
     private void MarkInterval()
     {
+        // New times belong to the next cut or cover. A part that stays chosen would put its own times back at the next refresh.
+        if (timeline.Selection.Part is TimelinePart.Cut or TimelinePart.Cover) timeline.Selection = TimelineSelection.None;
         timeline.Interval = MarkedInterval();
         if (timeline.Interval is not null && timeline.Selection.Part == TimelinePart.None) timeline.Selection = new(TimelinePart.Interval);
     }

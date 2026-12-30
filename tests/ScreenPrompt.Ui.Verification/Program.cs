@@ -14,6 +14,8 @@ internal static partial class Program
     private static int Main(string[] args)
     {
         var root = Path.GetFullPath(Argument(args, "--data-root") ?? "artifacts/verification/ui-close");
+        // Draws the pictures below in a contrast theme without changing Windows.
+        if (Argument(args, "--contrast") is { } contrast) Palette.Forced = ContrastTheme(contrast == "black");
         if (Argument(args, "--components") is { } components)
         {
             Environment.SetEnvironmentVariable("SCREENPROMPT_DATA_ROOT", Path.Combine(root, "components"));

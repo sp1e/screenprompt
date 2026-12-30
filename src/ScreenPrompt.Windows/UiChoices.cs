@@ -66,7 +66,7 @@ public sealed class UiCheckBox : CheckBox, IThemed
         // On a yellow row the box turns dark, so that it still stands out.
         onAccent &= enabled;
         var fill = !enabled ? p.Sunken : !on ? p.Surface : onAccent ? p.AccentText : p.Accent;
-        var border = !enabled ? p.Border : onAccent ? p.AccentText : !on ? p.ControlBorder : p.Dark ? p.Accent : p.AccentText;
+        var border = !enabled ? p.Border : onAccent ? p.AccentText : !on ? p.ControlBorder : p.AccentEdge;
         Ui.DrawBox(g, mark, Ui.Scale(c, 4), fill, border, Ui.Scale(c, 2));
         if (!on) return;
         // Heavier than the ordinary check icon, to read at this size.
@@ -97,7 +97,7 @@ public sealed class UiRadioButton : RadioButton, IThemed
         var p = Colors; var g = e.Graphics;
         var mark = ChoicePainter.Begin(g, this, p, 22, 22, Focused && ShowFocusCues, 11, round: true);
         var edge = Ui.Scale(this, 2);
-        Ui.FillCircle(g, mark, !Enabled ? p.Border : !Checked ? p.ControlBorder : p.Dark ? p.Accent : p.AccentText);
+        Ui.FillCircle(g, mark, !Enabled ? p.Border : !Checked ? p.ControlBorder : p.AccentEdge);
         Ui.FillCircle(g, Rectangle.Inflate(mark, -edge, -edge), !Enabled ? p.Sunken : Checked ? p.Accent : p.Surface);
         if (!Checked) return;
         var dot = (mark.Width - Ui.Scale(this, 8)) / 2;
@@ -124,7 +124,7 @@ public sealed class UiSwitch : CheckBox, IThemed
         var p = Colors; var g = e.Graphics;
         var mark = ChoicePainter.Begin(g, this, p, 52, 30, Focused && ShowFocusCues, 17);
         var fill = !Enabled || !Checked ? p.Sunken : p.Accent;
-        var border = !Enabled ? p.Border : !Checked ? p.ControlBorder : p.Dark ? p.Accent : p.AccentText;
+        var border = !Enabled ? p.Border : !Checked ? p.ControlBorder : p.AccentEdge;
         Ui.DrawBox(g, mark, mark.Height / 2, fill, border, Ui.Scale(this, 2));
         var knob = Ui.Scale(this, 20); var side = (mark.Height - knob) / 2;
         Ui.FillCircle(g, new(Checked ? mark.Right - side - knob : mark.Left + side, mark.Top + side, knob, knob), !Enabled ? p.Disabled : Checked ? p.AccentText : p.Muted);

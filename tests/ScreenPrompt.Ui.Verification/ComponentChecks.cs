@@ -84,11 +84,16 @@ internal static partial class Program
         return (Math.Max(one, two) + 0.05) / (Math.Min(one, two) + 0.05);
     }
 
+    /// <summary>Colors like those of Windows' black and white contrast themes.</summary>
+    internal static Palette ContrastTheme(bool dark) => dark
+        ? Palette.FromContrast(Color.Black, Color.White, Color.FromArgb(0x1a, 0xeb, 0xff), Color.Black, Color.FromArgb(0x3f, 0xf2, 0x3f))
+        : Palette.FromContrast(Color.White, Color.Black, Color.FromArgb(0x37, 0, 0x6e), Color.White, Color.FromArgb(0x60, 0, 0));
+
     private static void CheckContrast()
     {
-        foreach (var choice in new[] { ThemeChoice.Light, ThemeChoice.Dark })
+        var palettes = new (string Choice, Palette Colors)[] { ("Light", Palette.For(ThemeChoice.Light)), ("Dark", Palette.For(ThemeChoice.Dark)), ("a black contrast theme", ContrastTheme(true)), ("a white contrast theme", ContrastTheme(false)) };
+        foreach (var (choice, p) in palettes)
         {
-            var p = Palette.For(choice);
             var pairs = new (string Name, Color Ink, Color Ground)[]
             {
                 ("text", p.Foreground, p.Background), ("text on surface", p.Foreground, p.Surface), ("text on sunken", p.Foreground, p.Sunken), ("muted", p.Muted, p.Background), ("muted on surface", p.Muted, p.Surface),
@@ -98,7 +103,16 @@ internal static partial class Program
             var low = pairs.Where(pair => Contrast(pair.Ink, pair.Ground) < 4.5).Select(pair => $"{pair.Name} {Contrast(pair.Ink, pair.Ground):0.00}").ToArray();
             Record($"Text has at least 4.5:1 contrast in {choice}{(low.Length > 0 ? ": " + string.Join(", ", low) : "")}", low.Length == 0);
             Record($"Control outlines and focus have at least 3:1 contrast in {choice}", Contrast(p.ControlBorder, p.Surface) >= 3 && Contrast(p.FocusOuter, p.Background) >= 3 && Contrast(p.FocusOuter, p.Surface) >= 3);
+            Record($"A chosen box has an outline of at least 3:1 in {choice}", Contrast(p.AccentEdge, p.Surface) >= 3);
         }
+        try
+        {
+            Palette.Forced = ContrastTheme(true);
+            using var button = new UiButton { Text = "Spara" }; using var stand = new Stand(button);
+            Record("A contrast theme in Windows goes before the choice in the app", ((IThemed)button).Colors.Contrast && stand.BackColor.ToArgb() == Color.Black.ToArgb() && Palette.For(ThemeChoice.Light) == Palette.For(ThemeChoice.Dark));
+        }
+        finally { Palette.Forced = null; }
+        Record("Without a contrast theme the choice in the app decides", SystemInformation.HighContrast || !Palette.For(ThemeChoice.Light).Dark && Palette.For(ThemeChoice.Dark).Dark);
     }
 
     private static void CheckBand()

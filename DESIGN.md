@@ -1,149 +1,309 @@
 ---
 name: ScreenPrompt
-description: Ett lokalt arbetsverktyg för granskade bilder och redigerbara promptutkast.
+description: Ett lokalt arbetsverktyg som leder från inspelning till granskad prompt i tre stopp.
 colors:
-  bg: "#f3f4f6"
-  surface: "#fff"
-  surface2: "#e9ecf0"
-  text: "#20252e"
-  muted: "#586170"
-  border: "#cbd1da"
-  accent: "#235bcc"
-  accent-text: "#fff"
-  focus: "#235bcc"
-  danger: "#af263b"
-  stage: "#171c25"
-  on-stage: "#dce2ee"
-  on-stage-muted: "#aeb9cc"
-  on-stage-icon: "#9aa7bd"
-  dark-bg: "#171a20"
-  dark-surface: "#20242d"
-  dark-surface2: "#292f3b"
-  dark-text: "#edf0f7"
-  dark-muted: "#b1bacb"
-  dark-border: "#424b5b"
-  dark-accent: "#a5bfff"
-  dark-accent-text: "#102658"
-  dark-focus: "#a5bfff"
-  dark-danger: "#ffacb9"
-  dark-stage: "#101319"
+  mark: "#F3F4F4"
+  yta: "#FFFFFF"
+  sjunk: "#E9EBEC"
+  sjunk2: "#DDE0E2"
+  text: "#1B1A17"
+  damp: "#555B61"
+  linje: "#D3D7DA"
+  kant: "#858C92"
+  sparr: "#666D73"
+  gul: "#FFC61A"
+  gul-h: "#F4B900"
+  gul-n: "#DFA700"
+  pa-gul: "#1B1A17"
+  band: "#FFC61A"
+  band-text: "#1B1A17"
+  plats: "#1B1A17"
+  plats-text: "#FFC61A"
+  ring-i: "#FFC61A"
+  ring-y: "#1B1A17"
+  fara: "#B3261E"
+  fara-h: "#971D16"
+  fara-yta: "#FBECEA"
+  pa-fara: "#FFFFFF"
+  spelar: "#FF5A4F"
+  scen: "#26282A"
+  scen-text: "#F2F2EF"
+  spar: "#B9C0C5"
+  ram: "#E5352B"
+  fonsterkant: "#8D959B"
+  dark-mark: "#16181A"
+  dark-yta: "#1F2225"
+  dark-sjunk: "#2B2F33"
+  dark-sjunk2: "#393E43"
+  dark-text: "#F2F2EF"
+  dark-damp: "#B3B8BD"
+  dark-linje: "#363B40"
+  dark-kant: "#7B838A"
+  dark-sparr: "#8E959B"
+  dark-gul-h: "#FFD24D"
+  dark-gul-n: "#E8B000"
+  dark-band: "#0A0B0C"
+  dark-band-text: "#FFC61A"
+  dark-plats: "#FFC61A"
+  dark-plats-text: "#1B1A17"
+  dark-ring-i: "#16181A"
+  dark-ring-y: "#FFC61A"
+  dark-fara: "#FF9C93"
+  dark-fara-h: "#FFB5AE"
+  dark-fara-yta: "#3A2422"
+  dark-pa-fara: "#2A0F0C"
+  dark-spelar: "#B3261E"
+  dark-scen: "#0A0B0C"
+  dark-spar: "#5A6269"
+  dark-fonsterkant: "#4B5258"
 typography:
-  headline:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
-    fontSize: "1.25rem"
-    fontWeight: 650
-    lineHeight: 1.25
-    letterSpacing: "-0.025em"
   title:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
-    fontSize: "1.0625rem"
-    fontWeight: 650
+    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontSize: "28px"
+    fontWeight: 700
+    lineHeight: 1.2
+  section:
+    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontSize: "22px"
+    fontWeight: 700
+    lineHeight: 1.25
+  card:
+    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontSize: "20px"
+    fontWeight: 700
+  heading:
+    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontSize: "18px"
+    fontWeight: 700
     lineHeight: 1.3
-    letterSpacing: "-0.015em"
   subheading:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
-    fontSize: "0.875rem"
-    fontWeight: 650
-    lineHeight: 1.5
+    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontSize: "16px"
+    fontWeight: 700
+    lineHeight: 1.35
+  lead:
+    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontSize: "18px"
+    fontWeight: 400
+    lineHeight: 1.45
+  prompt:
+    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontSize: "17px"
+    fontWeight: 400
+    lineHeight: 1.55
   body:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
+    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontSize: "16px"
+    fontWeight: 400
+    lineHeight: 1.45
+  status:
+    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontSize: "15px"
+    fontWeight: 400
+    lineHeight: 1.4
+  support:
+    fontFamily: "Overpass, Segoe UI, sans-serif"
     fontSize: "14px"
     fontWeight: 400
-    lineHeight: 1.5
-  field:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
-    fontSize: "0.8125rem"
-    fontWeight: 400
-    lineHeight: 1.65
+    lineHeight: 1.45
   label:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
-    fontSize: "0.75rem"
-    fontWeight: 400
-    lineHeight: 1.5
-  control:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
+    fontFamily: "Overpass, Segoe UI, sans-serif"
     fontSize: "14px"
     fontWeight: 600
-    lineHeight: 1.35
-  control-small:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
-    fontSize: "0.8125rem"
+    lineHeight: 1.3
+  smallest:
+    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontSize: "13px"
+    fontWeight: 400
+    lineHeight: 1.45
+  control:
+    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontSize: "16px"
     fontWeight: 600
-    lineHeight: 1.35
+    lineHeight: 1.2
+  control-primary:
+    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontSize: "16px"
+    fontWeight: 700
+    lineHeight: 1.2
+  control-large:
+    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontSize: "18px"
+    fontWeight: 700
+    lineHeight: 1.2
+  control-small:
+    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontSize: "14px"
+    fontWeight: 600
+    lineHeight: 1.2
+  key:
+    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontSize: "13px"
+    fontWeight: 600
+    lineHeight: 1
+  clock:
+    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontSize: "44px"
+    fontWeight: 700
+    lineHeight: 1
+  stop-here:
+    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontSize: "20px"
+    fontWeight: 700
+    lineHeight: 1.25
+  stop:
+    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontSize: "18px"
+    fontWeight: 600
+    lineHeight: 1.25
+  stop-state:
+    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontSize: "14px"
+    fontWeight: 400
+    lineHeight: 1.25
 rounded:
-  badge: "4px"
-  field: "5px"
+  band: "0px"
+  timeline: "3px"
+  small: "4px"
   control: "6px"
-  panel: "8px"
-  dialog: "12px"
 spacing:
   tight: "4px"
   row: "8px"
-  inset-small: "12px"
-  section: "16px"
+  inset: "12px"
+  group: "16px"
   panel: "20px"
-  column: "24px"
-  stack: "28px"
-  page: "32px"
+  page: "24px"
+  block: "28px"
+  section: "32px"
 components:
+  way-band:
+    backgroundColor: "{colors.band}"
+    textColor: "{colors.band-text}"
+    rounded: "{rounded.band}"
+    height: "80px"
+  way-band-dark:
+    backgroundColor: "{colors.dark-band}"
+    textColor: "{colors.dark-band-text}"
+    rounded: "{rounded.band}"
+    height: "80px"
+  way-stop-here:
+    backgroundColor: "{colors.plats}"
+    textColor: "{colors.plats-text}"
+    typography: "{typography.stop-here}"
+    rounded: "{rounded.band}"
+    padding: "0 24px 0 20px"
+  way-stop-here-dark:
+    backgroundColor: "{colors.dark-plats}"
+    textColor: "{colors.dark-plats-text}"
+    typography: "{typography.stop-here}"
+    rounded: "{rounded.band}"
+    padding: "0 24px 0 20px"
   button-primary:
-    backgroundColor: "{colors.accent}"
-    textColor: "{colors.accent-text}"
-    typography: "{typography.control}"
+    backgroundColor: "{colors.gul}"
+    textColor: "{colors.pa-gul}"
+    typography: "{typography.control-primary}"
     rounded: "{rounded.control}"
-    padding: "8px 13px"
-  button-primary-dark:
-    backgroundColor: "{colors.dark-accent}"
-    textColor: "{colors.dark-accent-text}"
-    typography: "{typography.control}"
+    padding: "4px 16px"
+    height: "44px"
+  button-primary-hover:
+    backgroundColor: "{colors.gul-h}"
+    textColor: "{colors.pa-gul}"
+  button-primary-active:
+    backgroundColor: "{colors.gul-n}"
+    textColor: "{colors.pa-gul}"
+  button-primary-large:
+    backgroundColor: "{colors.gul}"
+    textColor: "{colors.pa-gul}"
+    typography: "{typography.control-large}"
     rounded: "{rounded.control}"
-    padding: "8px 13px"
+    padding: "6px 26px"
+    height: "56px"
+  button-strong:
+    backgroundColor: "{colors.yta}"
+    textColor: "{colors.text}"
+    typography: "{typography.control-primary}"
+    rounded: "{rounded.control}"
+    padding: "4px 16px"
+    height: "44px"
   button-secondary:
-    backgroundColor: "{colors.surface}"
+    backgroundColor: "{colors.yta}"
     textColor: "{colors.text}"
     typography: "{typography.control}"
     rounded: "{rounded.control}"
-    padding: "8px 13px"
+    padding: "4px 16px"
+    height: "44px"
   button-secondary-hover:
-    backgroundColor: "{colors.surface2}"
+    backgroundColor: "{colors.sjunk}"
     textColor: "{colors.text}"
+  button-secondary-dark:
+    backgroundColor: "{colors.dark-yta}"
+    textColor: "{colors.dark-text}"
+    typography: "{typography.control}"
+    rounded: "{rounded.control}"
+    padding: "4px 16px"
+    height: "44px"
   button-quiet:
     backgroundColor: "transparent"
     textColor: "{colors.text}"
+    typography: "{typography.control}"
+    rounded: "{rounded.control}"
+    padding: "4px 16px"
+    height: "44px"
+  button-danger:
+    backgroundColor: "{colors.fara}"
+    textColor: "{colors.pa-fara}"
+    typography: "{typography.control-primary}"
+    rounded: "{rounded.control}"
+    padding: "4px 16px"
+    height: "44px"
+  button-danger-dark:
+    backgroundColor: "{colors.dark-fara}"
+    textColor: "{colors.dark-pa-fara}"
+    typography: "{typography.control-primary}"
+    rounded: "{rounded.control}"
+    padding: "4px 16px"
+    height: "44px"
+  button-disabled:
+    backgroundColor: "{colors.sjunk}"
+    textColor: "{colors.sparr}"
+  button-small:
+    backgroundColor: "{colors.yta}"
+    textColor: "{colors.text}"
     typography: "{typography.control-small}"
     rounded: "{rounded.control}"
-    padding: "6px 9px"
-  prompt-field:
-    backgroundColor: "{colors.surface}"
+    padding: "2px 12px"
+    height: "36px"
+  field:
+    backgroundColor: "{colors.yta}"
     textColor: "{colors.text}"
-    typography: "{typography.field}"
-    rounded: "{rounded.field}"
-    padding: "8px 10px"
-    width: "100%"
-  prompt-field-dark:
-    backgroundColor: "{colors.dark-surface}"
+    typography: "{typography.body}"
+    rounded: "{rounded.control}"
+    padding: "2px 12px 0"
+    height: "44px"
+  field-dark:
+    backgroundColor: "{colors.dark-yta}"
     textColor: "{colors.dark-text}"
-    typography: "{typography.field}"
-    rounded: "{rounded.field}"
-    padding: "8px 10px"
-    width: "100%"
-  capture-panel:
-    backgroundColor: "{colors.surface}"
+    typography: "{typography.body}"
+    rounded: "{rounded.control}"
+    padding: "2px 12px 0"
+    height: "44px"
+  field-readonly:
+    backgroundColor: "{colors.sjunk}"
     textColor: "{colors.text}"
-    rounded: "{rounded.panel}"
-    padding: "16px 18px"
-  prompt-panel:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.text}"
-    rounded: "{rounded.panel}"
-    padding: "20px"
-  image-cell:
-    backgroundColor: "{colors.surface}"
+  time-chip-selected:
+    backgroundColor: "{colors.gul}"
+    textColor: "{colors.pa-gul}"
+    rounded: "{rounded.control}"
+    padding: "6px 12px"
+  panel:
+    backgroundColor: "{colors.yta}"
     textColor: "{colors.text}"
     rounded: "{rounded.control}"
+    padding: "20px"
   media-stage:
-    backgroundColor: "{colors.stage}"
-    rounded: "{rounded.panel}"
+    backgroundColor: "{colors.scen}"
+    textColor: "{colors.scen-text}"
+    rounded: "{rounded.control}"
     width: "100%"
 ---
 
@@ -151,197 +311,347 @@ components:
 
 ## Overview
 
-**Creative North Star: "Kontaktarket"**
+**Creative North Star: "Vägvisaren"**
 
-ScreenPrompt använder redigeringsverktygets visuella språk: neutrala arbetsytor, tydliga separatorer och kontroller nära materialet. Du arbetar med en stor bildgranskare och ett sammanhängande bildurval. Promptutkastet har en egen panel, så att du kan läsa det som ska lämnas över medan du granskar bilderna.
+ScreenPrompt har tre stopp: Spela in, Granska och Lämna över. Ett ledband överst visar vilket stopp du står vid, vilka du har passerat och vad varje stopp innehåller just nu. En gul knapp visar nästa handling.
 
-Segoe UI bär hela gränssnittet. De blå handlingarna får uppmärksamhet genom kontrast mot ljusa neutrala eller mörka grafitytor. Bildytan förblir mörk i båda teman; innehållet i en video eller bild behåller sina egna färger.
+Färgen, typsnittet och de stora orden kommer från svensk vägvisning. Runt det gula ledbandet ligger neutrala ytor med mörk text. Kontrollerna är vanliga knappar, fält, flikar och listor. Overpass bär all text i gränssnittet.
 
-Detta dokument beskriver webbimplementationen i `web/styles.css`, `web/index.html` och `web/app.mjs`. Det gäller inte den separata Windows-appens utseende. De sju granskade bilderna under `.impeccable/review/` visar syntetiskt provmaterial, märkt i mediet. De är granskningsunderlag, inte levererade bildtillgångar eller bevis för fysisk inspelning, ljudenheter, faktisk inklistring eller användaracceptans.
+Dokumentet beskriver webben (`web/styles.css`, `web/index.html`, `web/app.mjs`) och Windows-appen (`src/ScreenPrompt.Windows`, WinForms). Båda använder samma färgvärden. Måtten skiljer sig på några ställen, och skillnaderna står under Components. Alla mått i Windows gäller vid 100 % skalning och följer skärmens skalning.
 
 **Key Characteristics:**
 
-- En stor granskare, ett kontaktark och en separat promptpanel.
-- En blå handlingsfärg tillsammans med neutrala ytor.
-- Fast typografisk skala, kompakta etiketter och tabellsiffror för tid.
-- Synligt temaval, tydligt tangentbordsfokus och vanliga HTML-kontroller.
+- Ett ledband med tre stopp och läget i ord, till exempel `42 s inspelat`, `3 bilder valda` och `Text klar`.
+- En signalgul färg med mörk text, avgränsad till bandet, primärknappen, det valda och spelhuvudet.
+- Overpass i tre vikter: 400, 600 och 700. Siffror i tidsvärden har tabellbredd på webben.
+- Kontroller som är 44 px höga, med radien 6 px.
+- Ljust och mörkt tema med samma roller.
 
-Rubriker ska namnge funktionen och instruktioner beskriva vad användaren ska göra. Undvik slogans. Använd den installerade stop-slop-skillen vid framtida arbete med gränssnittstext och annan prosa.
+Rubriker namnger funktionen eller ställer frågan. Knappar säger vad som händer: `Starta inspelning`, `Vidare till prompten`, `Stäng utan att spara`.
 
 ## Colors
 
-Paletten skiljer arbetsytan, panelerna och formulärens tillstånd utan att konkurrera med bildinnehållet. Frontmatter anger ljusa standardvärden och motsvarande `dark-`-värden. Koden byter de underliggande CSS-variablerna med dokumentets tema. Sidofilens åttastegsramper är härledda OKLCH-förhandsvisningar, inte ytterligare färgtokens i appen.
+Paletten består av neutrala grå ytor, varmsvart text och en signalgul färg. Frontmatter anger ljust tema utan prefix och mörkt tema med prefixet `dark-`. Namnen är webbens CSS-variabler. Windows har samma värden i `Palette` i `Theme.cs`. Roller utan `dark-` har samma värde i båda teman: `gul`, `pa-gul`, `scen-text` och `ram`.
 
 ### Primary
 
-- **Handlingsblått** (`accent` / `dark-accent`): primär inspelning, kopiering av prompt, videoexport och dialogens sparhandling. Samma familj används på aktiva kryssrutor, tidsreglage, märket och textmarkering.
-- **Text på handling** (`accent-text` / `dark-accent-text`): kontrastparet för fyllda blå kontroller.
-- **Fokusblått** (`focus` / `dark-focus`): den synliga tangentbordsringen. I den byggda paletten delar fokus och handling färgvärde.
+- **Signalgult** (`gul`): primärknappen, vald sak, spelhuvudet och bandet i ljust tema. Hover använder `gul-h` och nedtryckt `gul-n`.
+- **Text på gult** (`pa-gul`): all text och alla ikoner på en gul yta, i båda teman.
+- **Band** (`band`, `band-text`): gult band med mörk text i ljust tema, nästan svart band med gul text i mörkt.
+- **Nuvarande stopp** (`plats`, `plats-text`): blocket för stoppet du står vid. Mörkt block med gul text i ljust tema, gult block med mörk text i mörkt.
+- **Fokusring** (`ring-i`, `ring-y`): inre och yttre del av ringen.
 
 ### Neutral
 
-- **Arbetsbakgrund** (`bg` / `dark-bg`): sidans sammanhängande grund.
-- **Panelyta** (`surface` / `dark-surface`): källband, promptpanel, dialog och standardkontroller.
-- **Nedsänkt yta** (`surface2` / `dark-surface2`): bevarad skrivskyddad text, tomt bildurval och hover på neutrala kontroller.
-- **Lästext** (`text` / `dark-text`): rubriker, kontrollnamn och redigerbar text.
-- **Stödtext** (`muted` / `dark-muted`): metadata, instruktioner, platshållare och tid.
-- **Separator** (`border` / `dark-border`): enpixelramar och linjer mellan verktygsgrupper.
-- **Bildgrund** (`stage` / `dark-stage`): granskare, miniatyrernas fria yta och bildredigeringens arbetsyta.
-- **Text på bildgrund** (`on-stage`, `on-stage-muted`, `on-stage-icon`): tomlägets rubrik, hjälptext och ikon i granskaren. Samma värden i båda teman, eftersom bildgrunden alltid är mörk.
+- **Mark** (`mark`): sidans och fönstrets bakgrund.
+- **Yta** (`yta`): paneler, fält, knappar och foten.
+- **Nedsänkt** (`sjunk`, `sjunk2`): hover, skrivskyddat och spärrat på `sjunk`; nedtryckt och förloppets spår på `sjunk2`.
+- **Text** (`text`) och **dämpad text** (`damp`): brödtext, respektive stödtext och platshållare.
+- **Linje** (`linje`): avdelare och panelramar.
+- **Kant** (`kant`): ramen på knappar, fält och rutor.
+- **Spärrad text** (`sparr`): text och ikoner på kontroller som inte går att använda.
+- **Videoscen** (`scen`, `scen-text`): ytan bakom video och bild.
+- **Spår** (`spar`): videons spår i tidslinjen.
+- **Fönsterkant** (`fonsterkant`): ramen runt fönstret i Windows 11.
+
+### Fara och inspelning
+
+- **Fara** (`fara`, `fara-h`, `pa-fara`): fel, åtgärder som kastar arbete och pricken vid rubriken `Inspelning pågår`.
+- **Fara, yta** (`fara-yta`): hover och nedtryckt på farliga knappar utan fyllning i Windows. Webben definierar variabeln och använder den inte.
+- **Spelar in** (`spelar`): den röda noden i bandet medan inspelningen pågår.
+- **Ram** (`ram`): den färgade ramen i tidslinjen och webbens förvalda ritfärg. Den hör till bildens innehåll.
+
+### Uppmätt kontrast
+
+Räknat med WCAG:s formel på värdena i frontmatter.
+
+| Par | Ljust | Mörkt |
+|---|---|---|
+| `text` på `mark` | 15,79:1 | 15,87:1 |
+| `text` på `yta` | 17,40:1 | 14,25:1 |
+| `damp` på `mark` | 6,24:1 | 8,91:1 |
+| `damp` på `yta` | 6,87:1 | 8,00:1 |
+| `damp` på `sjunk` | 5,75:1 | 6,75:1 |
+| `pa-gul` på `gul` | 11,06:1 | 11,06:1 |
+| `pa-gul` på `gul-n` | 8,01:1 | 8,82:1 |
+| `band-text` på `band` | 11,06:1 | 12,52:1 |
+| `plats-text` på `plats` | 11,06:1 | 11,06:1 |
+| `fara` på `yta` | 6,54:1 | 7,94:1 |
+| `pa-fara` på `fara` | 6,54:1 | 8,90:1 |
+| `scen-text` på `scen` | 13,19:1 | 17,56:1 |
+| `kant` mot `yta` | 3,41:1 | 4,15:1 |
+| `kant` mot `mark` | 3,09:1 | 4,62:1 |
+| `sparr` på `sjunk` | 4,39:1 | 4,45:1 |
+
+`sparr` på `sjunk` ligger under 4,5:1 och gäller bara spärrade kontroller. Signalgult mot `yta` ger 1,57:1 i ljust tema. Därför har gula markeringar i tidslinjen, reglaget och kryssrutan en mörk kant eller ett mörkt tecken i ljust tema.
 
 ### Named Rules
 
-**The Action Color Rule.** Använd blått för handling, val och fokus enligt de befintliga komponenterna. Låt innehållets egna färger stanna i mediet.
+**The Yellow Rule.** Använd gult för ledbandet, primärknappen, vald sak och spelhuvudet. Reglagets knopp, textmarkering och fokusringen använder samma gula. Rubriker, ikoner och ytor i vila är neutrala.
 
-**The Theme Pair Rule.** Byt hela den semantiska färgrollen när temat ändras. Behåll både stödtext, ram och kontrollens textpar.
+**The Dark On Yellow Rule.** Text och ikoner på gul yta har alltid `pa-gul`, även i mörkt tema. Gul text förekommer bara på bandets mörka ytor, i den valda tidpunktens siffra och i kryssrutan på en vald rad i Windows.
 
-Fel och pågående inspelningsjobb använder `danger` / `dark-danger`. Den färgen hör till tillstånd, inte till en andra dekorativ accent. Bildverktygets valbara ritfärg hör till bildinnehållet och ersätter inte UI-paletten.
+**The Theme Pair Rule.** Byt hela rollen när temat ändras: yta, text, kant och hover tillsammans.
 
 ## Typography
 
 **Display Font:** Ingen separat displayfamilj.  
-**Body Font:** Segoe UI med system-ui och sans-serif som reserv.  
-**Label/Mono Font:** Samma familj. Tidsvärden och numeriska positionsfält använder tabellsiffror.
+**Body Font:** Overpass, med Segoe UI och sans-serif som reserv.  
+**Label/Mono Font:** Samma familj.
 
-**Character:** Rubrikerna skiljer sig från kontrollerna genom vikt och storlek inom samma familj. Svenska etiketter använder vanlig meningsform.
+**Character:** Overpass har öppna former som är lätta att läsa i stora ord. Vikten skiljer rubriker (700), kontroller (600) och löptext (400).
+
+Webben laddar Regular, SemiBold och Bold från `web/fonts/` med `font-display: swap`. Windows läser samma tre vikter ur programfilen och installerar inget. Saknas en fil i Windows används Segoe UI. Licensen är OFL och ligger bredvid filerna.
 
 ### Hierarchy
 
-- **Headline:** `headline` används för arbetsytans enda huvudrubrik. Rubriken och beskrivningen står på samma rad.
-- **Title:** `title` används för granskning, promptpanel och dialogrubrik.
-- **Subheading:** `subheading` används för bildurval och videoredigering.
-- **Body:** `body` anger grundtexten. Textfält ärver familjen.
-- **Field:** `field` används för originalinmatning och promptutkast. Bevarat original har mindre text i samma familj.
-- **Label:** `label` används för stödtext, metadata och formuläretiketter. Gruppnamn och vissa etiketter använder halvfet vikt.
-- **Control:** knappar har två storlekar. Standard är 36 px hög med 0.8125rem text. Kompakt är 30 px med 0.75rem och används i tidpunkts-, klipp- och rutlistor, i bildcellerna, för Nu-knapparna och för tysta knappar i rubriker. Vid grov pekare (`pointer: coarse`) är knappar och fält minst 44 px höga.
+- **Title** (`title`, 28/700): stoppets rubrik och frågan i Windows hem.
+- **Section** (`section`, 22/700): avsnitt och frågan i en dialog.
+- **Card** (`card`, 20/700): namnen på hemmets tre rader i Windows.
+- **Heading** (`heading`, 18/700): grupper i en panel.
+- **Subheading** (`subheading`, 16/700): underrubriker och starka ord.
+- **Lead** (`lead`, 18/400): meningen under rubriken på Spela in.
+- **Prompt** (`prompt`, 17/400): promptutkastet på webben. Windows använder 16 px, och 15 px i smalt fönster.
+- **Body** (`body`, 16/400): grundtext och fält.
+- **Status** (`status`, 15/400): fotens besked på webben. Windows använder 14 px.
+- **Support** (`support`, 14/400): stödtext. Fältetiketter har samma storlek i 600.
+- **Smallest** (`smallest`, 13/400): tidslinjens axel, sidfot och version.
+- **Control** (`control`, 16/600): knappar. Primärknappen och farliga fyllda knappar har 700. Stora knappar har 18 px och små 14 px.
+- **Key** (`key`, 13/600): kortkommandot i sin ruta.
+- **Clock** (`clock`, 44/700): inspelningstiden på webben.
 
-**The Workhorse Type Rule.** Behåll samma sansfamilj i rubriker, data, fält och handlingar. Storlek och vikt beskriver hierarkin.
+Bandets text har egna steg, som står under Ledbandet. Texten i tidslinjens rutor är 12/600.
 
-## Layout
-
-Sidhuvudet har en fast höjd på 56 px. Huvudinnehållet centreras inom 1680 px och har 32 px sidmarginal och 16 px toppmarginal. `main` är ett rutnät med två kolumner: den vänstra får återstående utrymme och promptpanelen är 360 px bred, med 24 px kolumngap. `.workspace-grid` har `display: contents`, så granskaren och promptpanelen placeras direkt i det rutnätet. Källbandet och granskaren ligger i vänsterkolumnen; promptpanelen börjar i höjd med källbandet och spänner över båda raderna.
-
-Källbandet har tre rader: åtgärderna med klockan till höger, statusraden och ljudvalen med länken till hjälptexten. Statusraden ligger på nedsänkt yta (`surface2`) med en enpixelram som blir `danger` vid fel. Avbryt jobb visas bara när det finns ett jobb att avbryta.
-
-Granskaren, spelraden och kontaktarket hör ihop. Källinformationen står i granskarens rubrikrad. Kontaktarket använder ett automatiskt kolumnantal med minst 280 px breda bildceller, så att cellens fem kompakta handlingar får plats på en rad, och 12 px mellanrum. En vald bild har 2 px ram i `accent`. Redigera video är en egen panel; exportraden står först i panelen efter rubriken och inledningen, på nedsänkt yta, och ligger på samma plats i DOM så att tabbordningen följer det man ser. Sekundfälten är 11 tecken breda. Promptfältets minsta höjd är 220 px. På skärmar som är bredare än 960 px och minst 640 px höga följer promptpanelen med när sidan skrollas (16 px från överkanten, högst `100vh - 126px` hög, med egen skroll). Raden med Kopiera prompt och Ladda ned promptpaket sitter fast längst ned i panelen.
-
-Responsiva ändringar är strukturella:
-
-- Vid högst 1100 px blir promptkolumnen 320 px, kolumngapet 20 px och sidans padding 24 px. Vid högst 1000 px får spelraden radbrytas.
-- Vid högst 960 px blir arbetsytan en kolumn. JavaScript flyttar samma promptpanel till platsen direkt efter bildurvalet och före videoredigeringen. Fälten och deras händelselyssnare följer med; det finns ingen kopia av formuläret. Promptfältets minsta höjd blir 220 px.
-- Vid högst 540 px får sidan 16 px sidpadding. Källbandets åtgärder blir ett rutnät: Starta inspelning och klockan, sedan Stoppa och Markera tidpunkt, sedan Importera video i full bredd. Spelraden blir ett rutnät med Ta bild bredvid tiden. Tidpunktsraden får tiden överst och knapparna två och två. Bildcellen får miniatyr till vänster och kontroller till höger. Fältgruppers handlingar får egen rad.
-- Över 540 px är granskarens höjd `max(220px, min(56.25cqi, 100vh - 370px))`, där `cqi` är granskningskolumnens bredd. Spelraden med Ta bild ligger då inom första skärmen från 1024 × 768 och 1280 × 720. Canvas fyller ytan med bibehållna proportioner. Vid högst 540 px används 16:9, med minst 200 px höjd.
-
-Den byggda desktopvyn anpassar ytbeskrivningens ursprungliga 16:9-idé med en begränsad höjd, så att spelraden och början av bildurvalet får plats tidigare i dokumentet.
-
-## Elevation & Depth
-
-Arbetsytans paneler använder ytfärg och tunna ramar för djup. De har inga kortskuggor. Bara bildredigeringens dialog har en bred skugga och en mörk bakgrund över resten av arbetsytan.
-
-### Shadow Vocabulary
-
-- **Dialog:** `0 22px 80px #0006`. Används tillsammans med dialogens bakgrund `#0b111ccb`. Värdena finns även i sidofilens tillägg och dialogexempel.
+Overpass står högt i raden. Kontroller med fast höjd sänker texten 0,09 em på webben (`top: .09em`) och lika mycket i Windows (`UiFonts.Drop`). Mittpunkten saknar bredd i Overpass. Webben hämtar det tecknet från reservtypsnittet och Windows rättar typsnittet i minnet.
 
 ### Named Rules
 
-**The Flat Workspace Rule.** Bygg panelhierarki med ytfärg, mellanrum och separatorer. Spara dialogdjupet till bildredigeringen.
+**The One Family Rule.** Använd Overpass i rubriker, fält, knappar och data. Storlek och vikt bär hierarkin.
 
-Bildceller flyttas upp 5 px under ett tillägg på 180 ms, med `cubic-bezier(.16,1,.3,1)`. Rörelsen körs bara när användaren inte begär reducerad rörelse. Kontrollerna har ingen egen CSS-transition och sidan har ingen introduktionssekvens.
+**The Fixed Step Rule.** Välj ett steg ur skalan. I Windows finns stegen i `TextStep`, och ny egenritad text hämtar sitt typsnitt med `Ui.FontFor`.
+
+## Layout
+
+### Nästa handling
+
+Nästa handling är gul och har en fast plats.
+
+- **Webben:** foten ligger fast i fönstrets nederkant med beskedet till vänster och primärknappen längst till höger, 56 px hög. Den heter `Starta inspelning` eller `Stoppa` på Spela in, `Vidare till prompten` på Granska, `Kopiera prompt` på Lämna över och `Behåll bilden` i bildeditorn.
+- **Windows, granskning:** foten har beskedet till vänster och primärknappen till höger: `Transkript och prompt…` i videogranskningen, `Kopiera prompt och bilder` i promptgranskningen och `Kopiera bild` i bildeditorn.
+- **Windows, hemmet och snabbpanelen:** primärknappen ligger överst, `Ny skärmbild`. Under inspelning är `Stoppa och granska` gul i snabbpanelen.
+- **Windows, inspelningsraden:** `Stoppa och granska` ligger först i raden, under bandet.
+
+### Webben
+
+Ett stopp visas i taget. Innehåll, band och fot delar en bredd på högst 1632 px med minst 24 px marginal. Bandet är minst 80 px högt och foten minst 88 px.
+
+- **Spela in:** en flexibel kolumn och en hjälpkolumn på 460 px, med 56 px mellanrum.
+- **Granska:** videon med spelrad, tidslinje och flikar till vänster, `Bilder till prompten` på 360 px till höger, med 24 px mellanrum. Videoscenens höjd är `clamp(300px, 100vh - 500px, 720px)`. Flikarna är Bild, Klipp, Täck över, Beskär och Exportera, och bara den valda flikens fält syns.
+- **Lämna över:** prompten till vänster och `Vad följer med?` på 480 px till höger, med 32 px mellanrum.
+- **Bildeditorn:** ligger i sidan under stoppet Granska, med en sidokolumn på 320 px.
+
+Brytpunkter:
+
+| Villkor | Ändring |
+|---|---|
+| högst 1300 px | Texten `Lokalt i din webbläsare` döljs. Högerkolumnen blir 380 px på Spela in och 420 px på Lämna över. Klippfälten får två kolumner och tidpunkterna tre. |
+| högst 1000 px | Stoppen får en egen rad under märket. Alla stopp och bildeditorn får en kolumn. |
+| högst 760 px | Bandet visar de tre namnen och lägena i tre fält bredvid varandra, utan noder och linjer. Kortkommandon döljs. Flikarnas ikon står över texten. Spelraden blir ett rutnät med tiden överst. Foten lägger beskedet på egen rad och knapparna under. |
+| högst 520 px högt | Foten släpper fönstrets nederkant och ligger sist på sidan. |
+
+### Windows
+
+- **Fönster:** hemmet är 640 px brett och minst 560 × 480. Videogranskningen öppnas i 1280 × 983, promptgranskningen i 1180 × 788 och bildeditorn i 1190 × 760. Minsta innehåll är 640 × 480 för granskningarna och 640 × 500 för bildeditorn. Snabbpanelen är 412 px bred och inspelningsraden 640 px.
+- **Videogranskningen:** två kolumner från 1190 px, med tidpunkterna på 312 px till höger. Under den bredden ligger de under flikarna. Flikarna är Klipp, Täck över, Ljud och Exportera.
+- **Promptgranskningen:** två kolumner från 940 px, med bilderna på 336 px till höger. Under den bredden ligger bilderna i rad.
+- **Utseendevalet:** sitter i bandet när bredden räcker, från 908 px i videogranskningen och 940 px i promptgranskningen. Annars ligger det sist i innehållet.
+
+### Avstånd
+
+Webbens steg är 4, 8, 12, 16, 20, 24, 28 och 32 px. Paneler har 20 px inre marginal och 16 px vid högst 760 px. Granskningsfönstren i Windows har 20 px sidmarginal och hemmet 32 px.
+
+## Elevation & Depth
+
+Arbetsytan är platt. Djup kommer av ytfärg, linjer och kanter. Skuggan hör till det som ligger ovanpå arbetet.
+
+### Shadow Vocabulary
+
+- **Fråga, ljust** (`0 14px 34px rgba(27,26,23,.22)`): webbens frågeruta.
+- **Fråga, mörkt** (`0 14px 34px rgba(0,0,0,.5)`): samma ruta i mörkt tema.
+
+Bakom frågan ligger `rgba(10,11,12,.6)`. Områdesvalet i Windows använder samma toning över skärmen. Snabbpanelen i Windows har systemets egen skugga, och övriga fönster får `fonsterkant` som ram i Windows 11.
+
+Rörelse används för pågående arbete: ringen snurrar ett varv på 1 s på webben och pricken vid `Inspelning pågår` pulserar på 1,6 s. Båda står still när användaren begär mindre rörelse. I Windows står ringen still när systemets effekter är avstängda. Pilen i en utfällbar rubrik vrids på 0,15 s. Bandet och stoppen byter läge utan övergång.
+
+### Named Rules
+
+**The Flat Surface Rule.** Skilj grupper med avstånd, `linje` och ytfärg. Ge skugga bara till en ruta som ligger över arbetet.
 
 ## Shapes
 
-Små rundningar följer komponentens roll: fält, knappar, paneler och dialog har var sin radie i frontmatter. Bildytor och bildceller klipper innehållet vid kanten. Kontroller och panelytor använder enpixelramar; detaljer och verktygsgrupper använder linjer över hela den tillgängliga bredden.
+- **0 px:** ledbandet och blocket för nuvarande stopp.
+- **3 px:** delar i tidslinjen och miniatyrernas ram på webben.
+- **4 px:** kortkommandon, kryssrutor, tidpunkternas flaggor och färgprover.
+- **6 px:** knappar, fält, paneler, videoscenen och frågerutan.
+- **Runt:** noderna i bandet, radioknappar, reglagets knopp och växlar.
 
-Ikonerna består av inbäddad SVG med gemensamt streckuttryck. De hör ihop med ett synligt kontrollnamn eller ett tillgängligt namn. Textknapparna Upp och Ned anger bildordningen utan fristående piltecken.
+Kanter är 1 px. Lägets handling, kryssrutor, växlar och fel har 2 px. Ikonerna är konturer på 24 × 24 med strecket 1,7 och runda ändar, 18, 20 eller 24 px stora i knappar. De står bredvid ett ord eller har ett tillgängligt namn. Appikonen är en gul platta med hörn och pil i mörkt.
 
 ## Components
 
+### Ledbandet
+
+Bandet är navigering och lägesrad. Varje stopp visar en nod, namnet och läget i ord.
+
+- **Här:** ett block i `plats` med fylld nod och fetare namn. Det går över bandets hela höjd.
+- **Passerat:** fylld nod med bock. Det kompakta bandet saknar bocken. Linjen fram till stoppet är heldragen.
+- **Kvar:** ihålig nod och streckad linje, 8 px streck och 8 px lucka.
+- **Spelar in:** noden vid Spela in är röd (`spelar`) och läget visar tiden.
+- **Hover:** namnet får en 2 px understrykning.
+- **Spärrat, Windows:** stoppets färg blandas med 35 % av bandets färg och går inte att välja. Webbens stopp går alltid att välja.
+
+| | Webben | Windows | Windows, kompakt |
+|---|---|---|---|
+| Höjd | minst 80 px | 64 px | 44 px |
+| Nod | 28 px | 24 px | 14 px |
+| Namn, här | 20/700 | 18/700 | 14/700 |
+| Namn, övriga | 18/600 | 16/600 | 14/600 |
+| Läge | 14/400, här 14/600 | 13/400, här 13/600 | 14/400, bara här |
+| Linje | 4 px | 4 px | 3 px |
+
+På webben räknas ett tidigare stopp som passerat när det har innehåll: en video, respektive minst en vald bild. Linjen fram till nuvarande stopp är streckad när stoppet före saknar innehåll. Windows följer ordningen mellan stoppen, och fönstret kan sätta ett eget läge.
+
+Webbens band finns på alla sidor. Kontrollfönstret under inspelning visar ett band på 44 px med ett stopp. I Windows finns det höga bandet i bildeditorn, videogranskningen och promptgranskningen. Snabbpanelen och inspelningsraden har det kompakta. Hemmet, inspelningsinställningarna, förberedelserutan och frågerutor saknar band.
+
+Tangentbord: webbens stopp är tre knappar i en lista, och det aktuella har `aria-current="step"`. I Windows är bandet ett tabbstopp med vänsterpil, högerpil, Home, End och Enter eller blanksteg. Saknar bandet plats i Windows försvinner namnen på övriga stopp först och därefter läget.
+
 ### Buttons
 
-Knapparna har samma grundform och ett vanligt HTML-knappbeteende.
+Alla knappar är 44 px höga med radien 6 px och 16 px sidmarginal. Den stora är 56 px med 26 px och den lilla 36 px med 12 px. Snabbpanelens knappar är minst 48 px.
 
-- **Primary:** fylld handlingsfärg med dess textpar. Grundhöjden är minst 40 px. Källband och promptpanel använder mindre kontrolltext.
-- **Secondary:** panelyta och separatorram. Hover byter till den nedsänkta ytan och stödtextens ramfärg.
-- **Quiet:** genomskinlig knapp utan synlig ram i vila. Hover får den nedsänkta ytan.
-- **Active:** en tryckt neutral knapp får den nedsänkta ytan, och en tryckt primärknapp sänker ljusstyrkan till 0.86.
-- **Hover / Focus:** primärknappen sänker ljusstyrkan till 0.93 vid hover. Tangentbordsfokus får en 3 px ring med 3 px avstånd.
-- **Disabled:** kontroller som inte kan användas har 0.46 opacitet och förbjuden muspekare. Koden låser relevanta handlingar när källa saknas eller ett jobb pågår. Kopiera prompt kräver text utöver blanktecken.
-- **Compact:** bildcellers handlingar har minst 32 px höjd. Vissa liståtgärder har minst 30 px. Dessa mått är observerade kompakta varianter, inte en generell minsta målstorlek för nya ytor.
+| Roll | Webben | Windows | Utseende |
+|---|---|---|---|
+| Primär | `.kn.p` | `Primary` | Gul yta, mörk text i 700. |
+| Lägets handling | `.kn.r` | `Strong` | `yta` med 2 px kant i `text`. |
+| Sekundär | `.kn` | `Secondary` | `yta` med 1 px `kant`. |
+| Tyst | `.kn.q` | `Quiet` | Utan yta och kant i vila. |
+| Fara | `.kn.fa2` | `Danger` | Fylld med `fara`, text i `pa-fara`. |
+| Fara, text | `.kn.fa1` | `DangerText`, `QuietDanger` | Text i `fara`, med eller utan kant. |
 
-### Chips
+- **Primär:** en per fönster eller stopp.
+- **Lägets handling:** huvudsaken i den öppna fliken eller raden, till exempel `Ta bild` eller `Ta bort mittavsnitt`.
+- **Hover och nedtryckt:** neutrala knappar går till `sjunk` och `sjunk2`, och kanten blir `text`. Primärknappen går till `gul-h` och `gul-n`.
+- **Intryckt val:** gul yta, mörk text och kant i `text`.
+- **Spärrad:** `sjunk`, `linje` och `sparr`. En tyst knapp behåller sin genomskinliga yta.
+- **Upptagen, Windows:** en ring ersätter ikonen och klick ignoreras. Webben visar ringen i foten.
+- **Kortkommando:** står efter texten i en ruta med 1 px kant och radien 4 px.
 
-Webb-märket vid produktnamnet är en statisk, inramad etikett med stödtextfärg. Det är inget filter eller val. Märket döljs vid högst 540 px.
+### Fokus
 
-### Cards / Containers
+Fokusringen har två delar: 2 px `ring-i` närmast kontrollen och 3 px `ring-y` utanför. I ljust tema är den gul och mörk, i mörkt tema mörk och gul. Webben lägger ringen utanför kontrollen och Windows ritar den innanför kontrollens yta. Yttre delen har 15,79:1 mot `mark` i ljust tema och 11,31:1 i mörkt.
 
-Källbandet samlar inspelning, import och ljudval i en sammanhängande panelyta. Promptpanelen har egen ram och inre padding. Bildcellen avgränsar en förhandsbild och dess ordnings-, kopierings- och nedladdningshandlingar. Tomt bildurval visar en instruktion på den nedsänkta ytan.
-
-Det finns ingen generell funktionskortsstruktur. Granskarens omgivande sektion har sidans bakgrund och använder linjer för att skilja grupper.
+Segmentknappar på webben har en 3 px ring innanför kanten. Listrader i Windows har en 2 px ram innanför raden. Efter en fråga eller ett byte av stopp på webben hamnar fokus på en synlig kontroll eller stoppets rubrik.
 
 ### Inputs / Fields
 
-Fälten använder panelyta, fältradie och en egen fältram (`--field-border`, `#7a8393` ljust och `#77839a` mörkt) med minst 3:1 mot panelytan. Platshållaren har stödtextens färg utan extra genomskinlighet. Textområden kan ändras i höjd av användaren. Bevarat original är skrivskyddat och använder den nedsänkta ytan.
+- **Fält:** 44 px högt, `yta`, 1 px `kant`, radien 6 px. Etiketten står ovanför i 14/600.
+- **Nu-knapp:** sitter ihop med tidsfältet och hämtar spelhuvudets tid.
+- **Skrivskyddat:** `sjunk` med kant i `linje`. Texten behåller full färg.
+- **Spärrat:** samma yta och kant, med text i `sparr`.
+- **Fel:** 2 px kant i `fara`. En mening intill eller i foten säger vad som är fel.
+- **Kryssruta och radioknapp:** 22 px, 2 px kant. Vald är gul med mörkt tecken. Webben använder kryssrutor, växlar och segment.
+- **Växel:** 52 × 30 px med 20 px knopp. Används för mikrofon och datorljud.
+- **Reglage:** 6 px spår och 22 px gul knopp med 3 px mörk kant.
+- **Listruta:** 44 px hög, 40 px på bandet. I Windows är den valda raden gul med bock. Webben använder webbläsarens lista.
 
-Kryssrutor och tidsreglage använder webbläsarens kontroller med handlingsfärgen. Importhandlingen är en etikett med ett transparent filfält över samma klickyta. Fokus inom filhandlingen visar samma ring som andra kontroller.
+### Flikar och segment
 
-Fel visas med röd statustext på arbetsytan. Koden har ingen egen röd fältram eller särskild CSS för tryckt knapp, laddningsskelett eller lyckad åtgärd. Dokumentationen förutsätter inte sådana tillstånd.
+Flikar byter panel. Den valda har `yta`, full textfärg, 700 och en 4 px gul linje under. Antalet står i en liten rundad ruta. Fliken är 50 px hög på webben och 46 px i Windows. Segment väljer ett av få alternativ i en gemensam ram, och valt segment är gult med mörk text. Bildeditorns verktyg ligger i en rad med ett valt verktyg i gult. I Windows försvinner först siffertangenterna och sedan namnen när raden saknar plats.
+
+### Tidslinjen
+
+Tidslinjen visar tidpunkter, borttagna delar, rutor och spelhuvud på samma tidsaxel.
+
+- **Spår:** 36 px högt i `spar`.
+- **Tidpunkt:** numrerad flagga på 26 px. Fylld med `text` när den har en bild, gul när den är vald.
+- **Borttaget:** 2 px streckad kant och ordet `Borttaget`.
+- **Ruta:** svart fält, eller fält med 3 px röd ram, på en egen rad på 20 px.
+- **Valt intervall:** 3 px gul ram med 1 px mörk linje och handtag i kanterna.
+- **Spelhuvud:** 6 px brett, gult med 1 px mörk kant.
+
+Tidsfälten ger samma val med exakta värden, så att allt går att göra med tangentbord.
+
+### Chips
+
+En tidpunkt på webben är en knapp på minst 52 px med siffra och tid. Vald tidpunkt är gul, och siffran får mörk platta med gul text.
+
+### Cards / Containers
+
+En panel har `yta`, 1 px `linje` och radien 6 px. Rader i en panel skiljs med linjer. En bild som inte följer med visas med 45 % opacitet på webben. I Windows visar kryssrutan om bilden följer med, och den valda raden är gul.
+
+Hemmet i Windows har tre breda rader med ikon, namn i 20/700, förklaring i 14/400 och kortkommando till höger. Den första är gul.
+
+### Besked och fel
+
+Besked står i foten med en ikon före texten. Webben använder `role="status"` och `aria-live="polite"`.
+
+| Läge | Webben | Windows |
+|---|---|---|
+| Vanligt | text utan ikon | text utan ikon |
+| Klart | text utan ikon | bock |
+| Pågår | ring | ring |
+| Fel | varningsikon, `fara`, 600 | varningsikon, `fara`, 600 |
+| Upplysning | text utan ikon | infoikon |
+
+Förlopp med känd andel visas i en 12 px stapel i `text` på `sjunk2`. Varningsikonen används bara vid fel.
+
+### Frågor
+
+Rubriken är frågan och knapparna är svaren, till exempel `Fortsätt redigera` och `Stäng utan att spara`. Svaret som behåller arbetet står först och har fokus på webben. I Windows står det först i en rad och sist när knapparna ligger under varandra. Esc och stängknappen ger det svaret. Svar som kastar arbete har rollen Fara. Webbens ruta är högst 520 px bred.
 
 ### Navigation
 
-Sidhuvudet innehåller produktlänken, uppgiftens lokala kontext och ett etiketterat temaval. Det finns ingen separat sidnavigation.
+Ledbandet är navigeringen. Temat väljs i bandet på webben, där etiketten är `Tema` med System, Ljust och Mörkt. Windows visar `Utseende` med Följ systemet, Ljust och Mörkt i bandet eller i hemmet. Ett uttryckligt val sparas. Systemvalet på webben följer systemet medan sidan är öppen.
 
-Temavalet har System, Ljust och Mörkt. System är utgångsläget. Ett uttryckligt val sparas i `screenprompt-theme` när lokal lagring fungerar; systemvalet tar bort det sparade undantaget. Ändrad systempreferens påverkar sidan bara när System är valt. På mobil döljs den extra lokala kontexten, medan temaväljaren finns kvar.
+### Skillnader mellan webben och Windows
 
-### Granskare och kontaktark
+- Webben visar ett stopp i taget i samma sida. Windows har ett fönster för videogranskning och ett för promptgranskning, och bandet går mellan dem.
+- Webbens band, flikar och primärknapp är högre. Måtten står i tabellerna ovan.
+- Fotens primärknapp är 56 px på webben och 44 px i Windows.
+- Farliga knappar utan fyllning får `fara-yta` vid hover i Windows och `sjunk` på webben.
+- Mikrofon och datorljud har en enhetslista i Windows.
+- Förvald ritfärg är `#E5352B` på webben, `#DB2F43` i bildeditorn i Windows och `#DC143C` vid ritning under inspelning.
 
-Den mörka bildgrunden visar materialet utan omfärgning. Tomläget ger två konkreta vägar in: spela in eller importera. Ta bild sitter vid spelhuvudet. Bildurvalet ligger direkt under spelraden med antal, förhandsbild, valruta och handlingar per bild.
+### Hög kontrast
 
-Valrutan avgör om en bild ingår i promptpaketet. Den byggda bilden har ingen särskild blå ytterram för valt tillstånd; en bild som inte är vald visas med 45 % opacitet. Koden skapar förhandsbilden från det utplattade bildinnehållet.
+Är ett kontrasttema på i Windows går det före valet under Utseende. `Palette.FromContrast` bygger då paletten av systemfärgerna: `Window` för alla ytor, `WindowText` för text och linjer, `Highlight` med `HighlightText` för nuvarande stopp, primärknapp och vald sak, och `GrayText` för spärrad text. Fara skiljs ut med ord och ikon. Appen läser temat när ett fönster öppnas eller när Utseende ändras.
 
-### Bildredigeringens dialog
-
-En native `dialog` öppnas med `showModal()` och ett namngivet rubrikfält. Bredden är högst 1120 px och 96 vw. Den öppna dialogen använder höjden `min(900px, 94vh)` och en vertikal flexlayout.
-
-Rubrikrad och sparrad ligger utanför den separata skrollande innehållsdelen. Innehållet har 12 px skrollpadding och motsvarande fokusmarginal. Behåll bilden förblir synlig när verktyg och positionsfält skrollas. De sista CSS-reglerna anger denna layout och ersätter en äldre sticky-regel.
-
-Verktygsfältet använder vanliga select-, färg- och nummerfält. Exakta positionsfält kompletterar dragning i bilden. Dialogens Tab-hantering omsluter de synliga aktiva kontrollerna; stängningen frigör redigeringsmodellen. På smal skärm får sparhandlingen hela bredden.
-
-### Status och tillgänglighet
-
-Arbetsytans statustext använder `role="status"` och `aria-live="polite"`. Separata statusfält finns för urklipp och bildredigering. Exportens verkliga förlopp visas med `progress`; andra jobb använder text och låsta kontroller.
-
-En synlig fokuslänk leder till arbetsytan. Namngivna sektioner, fältetiketter, kontrollnamn och bilders alttexter finns i HTML och genererad DOM. Canvas har beskrivande namn; numeriska positionsfält ger en tangentbordsväg för markeringar. De granskade dialogbilderna visar en fri fokusring runt Slut Y i båda teman. Full tillgänglighetscertifiering ingår inte i detta dokument.
-
-### Windows-appen
-
-Windows-appen använder samma färgvärden via `Palette` i `src/ScreenPrompt.Windows/Theme.cs`. Varje kontroll får en roll (`UiRole`): Muted, Heading, Title, Surface, Sunken, Stage, Danger eller Frame. `Palette.Apply` färgar om hela fönstret vid temabyte.
-
-- **Knappar.** `UiButton` har rollerna Primary, Secondary och Quiet. Ett fönster har en Primary-knapp, den som levererar resultatet. Kortkommandot står i knappen som dämpad text, till exempel Ctrl+C.
-- **Fält.** Textrutor och listor sitter i `Ui.Framed`, en ram på 1 px i Border. Skrivskyddad text ligger på Sunken.
-- **Listval och reglage.** `UiComboBox` ritar egen pil och ram, med accentram vid fokus. `UiSlider` ersätter TrackBar.
-- **Fot.** Granskningsfönster och dialoger har en fot på Surface: status till vänster, knappar högerställda.
-- **Mörkt tema.** Titelrad, rullister och listor följer temat via DWM och `SetWindowTheme`.
-- **Bevis.** `--ui-proof <mapp>` och `--video-ui-proof <video> <mapp>` renderar fönstren i båda teman.
+Webben låter webbläsaren byta färger och har inga regler för `forced-colors`. `:focus-visible` har en genomskinlig kontur som webbläsaren ritar i sin egen färg.
 
 ## Do's and Don'ts
 
 ### Do:
 
-- **Do** behåll samma semantiska färgroll i ljust och mörkt tema.
-- **Do** håll granskare, spelrad och bildurval nära varandra.
-- **Do** placera prompt och överlämning före de separata videoverktygen på smal skärm.
-- **Do** använd samma sansfamilj och befintliga fasta typografiska steg.
-- **Do** visa tangentbordsfokus med luft runt ringen och fri yta vid dialogens sparrad.
-- **Do** ge dragbara bildverktyg en väg via etiketterade positionsfält.
-- **Do** använd verkliga statusmeddelanden och förloppsvärden för den pågående uppgiften.
+- **Do** visa läget i ord vid varje stopp i bandet.
+- **Do** ha en gul primärknapp per fönster eller stopp, och namnge den efter det som händer.
+- **Do** använd `pa-gul` för text och ikoner på gul yta i båda teman.
+- **Do** hämta färger från rollerna i `web/styles.css` och `Palette`, och ändra båda i samma ändring.
+- **Do** ge vald sak ett andra tecken utöver det gula: fetare text, bock, mörk kant eller mörk siffra.
+- **Do** visa fokusringens båda delar med fri yta runt kontrollen.
+- **Do** skriv vad som är fel i en mening intill den röda kanten eller i foten.
+- **Do** ge allt som dras i bilden eller tidslinjen ett fält med exakta värden.
+- **Do** skriv frågan som rubrik och svaren som knappar.
 
 ### Don't:
 
-- **Don't** använd mediets färger eller ritfärg som extra dekorativa UI-accenter.
-- **Don't** lägg kortskuggor på arbetsytans befintliga plana paneler.
-- **Don't** ersätt ett uttryckligt temaval när systempreferensen ändras.
-- **Don't** lägg en fast sparrad ovanpå fokuserbara positionsfält.
-- **Don't** behandla provbilderna som bevis för verkligt ljudstöd eller färdig mottagarinklistring.
+- **Don't** använd skyltattrapper: stolpar, skyltramar, vägnummer eller knappar formade som skyltar.
+- **Don't** bygg ett trafiktema med vägbilder, sneda ränder eller varningstrianglar som dekor.
+- **Don't** sätt små ögonbrynsrubriker ovanför rubriker.
+- **Don't** markera paneler, rader eller besked med en färgad kant längs sidan.
+- **Don't** lägg kort i kort. Dela en panel med linjer och avstånd.
+- **Don't** använd gult på rubriker, ikoner eller ytor i vila.
+- **Don't** skriv ljus text på gul yta.
+- **Don't** lägg skugga på paneler i arbetsytan.
+- **Don't** använd ritfärgen eller bildens färger i kontrollerna.
 
-Ej kanoniserat: grund-CSS anger tunn, färgad scrollbar. Det är befintlig implementation och ingen regel för nya ytor. Inga kodändringar eller reparationer ingår i dokumentationspasset.
-
+Ej kanoniserat: raderna för klipp och rutor på webben (`.andringar li`) har egen ram inne i flikens panel. Videobilden i Windows visar fokus med en enkel gul linje på 3 px. Bandets streck på webben har luckan 6 px före nuvarande stopp och 8 px i övrigt. De tre är befintlig implementation och ingen förebild för nya ytor.

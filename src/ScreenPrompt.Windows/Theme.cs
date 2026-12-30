@@ -28,6 +28,8 @@ public static class MiddleDot
 public readonly record struct Palette
 {
     public bool Dark { get; private init; }
+    /// <summary>The colors come from the contrast theme that is on in Windows.</summary>
+    public bool Contrast { get; private init; }
     public Color Background { get; private init; }
     public Color Surface { get; private init; }
     public Color Sunken { get; private init; }
@@ -44,6 +46,8 @@ public readonly record struct Palette
     public Color AccentHover { get; private init; }
     public Color AccentPressed { get; private init; }
     public Color AccentText { get; private init; }
+    /// <summary>Outline of a chosen box on the surface: the accent where the accent stands out by itself, otherwise its dark text.</summary>
+    public Color AccentEdge => Dark || Contrast ? Accent : AccentText;
     public Color Danger { get; private init; }
     public Color DangerHover { get; private init; }
     public Color DangerSurface { get; private init; }
@@ -55,6 +59,8 @@ public readonly record struct Palette
     public Color HereText { get; private init; }
     public Color Recording { get; private init; }
     public Color Track { get; private init; }
+    /// <summary>The rest of a slider or progress bar. In a contrast theme the lines have the same ink as the filled part.</summary>
+    public Color Groove => Contrast ? Track : Border;
     public Color Stage { get; private init; }
     public Color StageText { get; private init; }
     public Color FocusInner { get; private init; }
@@ -89,7 +95,25 @@ public readonly record struct Palette
         return key?.GetValue("AppsUseLightTheme") is int value && value == 0;
     }
 
-    public static Palette For(ThemeChoice choice) => IsDark(choice) ? DarkPalette : LightPalette;
+    /// <summary>A contrast theme in Windows goes before the choice in the app.</summary>
+    public static Palette For(ThemeChoice choice) => Forced ?? (SystemInformation.HighContrast
+        ? FromContrast(SystemColors.Window, SystemColors.WindowText, SystemColors.Highlight, SystemColors.HighlightText, SystemColors.GrayText)
+        : IsDark(choice) ? DarkPalette : LightPalette);
+    /// <summary>Lets the proofs draw a contrast theme without changing Windows.</summary>
+    internal static Palette? Forced { get; set; }
+
+    /// <summary>One surface, one ink and one pair for what is chosen, all from Windows. Meaning rests on text, icons and outlines.</summary>
+    internal static Palette FromContrast(Color window, Color ink, Color highlight, Color highlightText, Color gray) => new()
+    {
+        Contrast = true, Dark = window.GetBrightness() < 0.5f,
+        Background = window, Surface = window, Sunken = window, SunkenDeep = window,
+        Foreground = ink, Muted = ink, Disabled = gray,
+        Border = ink, ControlBorder = ink, WindowBorder = ink,
+        Accent = highlight, AccentHover = highlight, AccentPressed = highlight, AccentText = highlightText,
+        Danger = ink, DangerHover = ink, DangerSurface = window, DangerText = window,
+        Band = window, BandText = ink, Here = highlight, HereText = highlightText, Recording = highlightText,
+        Track = Mix(window, ink, 0.5), Stage = window, StageText = ink, FocusInner = window, FocusOuter = ink,
+    };
 
     public static Color Mix(Color from, Color to, double amount) => Color.FromArgb(
         (int)Math.Round(from.R + (to.R - from.R) * amount), (int)Math.Round(from.G + (to.G - from.G) * amount), (int)Math.Round(from.B + (to.B - from.B) * amount));
@@ -209,7 +233,7 @@ public readonly record struct Palette
                 control.BackColor = background;
                 break;
         }
-        Ui.ThemeNative(control, p.Dark);
+        Ui.ThemeNative(control, p.Dark && !p.Contrast);
         if (control is IThemed) control.Invalidate();
         foreach (Control child in control.Controls) ApplyControl(child, p, BackgroundFor(child, p, inside), inside);
     }

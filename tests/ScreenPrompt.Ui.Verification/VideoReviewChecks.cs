@@ -15,6 +15,7 @@ internal static partial class Program
             Group("Review band", () => CheckReviewBand(source, root));
             Group("Review timeline", () => CheckReviewTimeline(source, root));
             Group("Review timeline keys", () => CheckReviewTimelineKeys(source, root));
+            Group("Review new times", () => CheckReviewNewTimes(source, root));
             Group("Review lists", () => CheckReviewLists(source, root));
             Group("Review marked times", () => CheckReviewMarks(source, root));
             Group("Review picture", () => CheckReviewPicture(source, root));
@@ -73,6 +74,12 @@ internal static partial class Program
         Press(band, Keys.End); Press(band, Keys.Enter);
         Record("Lämna över opens the prompt window", Application.OpenForms.OfType<PromptReviewForm>().Count() == 1);
         Record("The review closes with its prompt window", Closes(review));
+        using var pictures = OpenReview(NewProject(source), root);
+        var editor = OpenFrame(pictures);
+        var editorBand = Field<WayBand>(editor, "band");
+        Press(editorBand, Keys.End); Press(editorBand, Keys.Enter);
+        Record("Lämna över in a picture from the video opens the prompt window", Application.OpenForms.OfType<PromptReviewForm>().Count() == 1 && Says(editorBand, WayStop.HandOver) == "Sparas när du stänger");
+        Record("The review closes with its picture and prompt window", Closes(pictures));
         // A recording lies in the session's own folder.
         var session = new WorkSession(Path.Combine(root, "band")); var film = Path.Combine(session.DirectoryPath, "recording.mp4"); File.Copy(source, film);
         using var recorded = new VideoReviewForm(NewProject(film), session) { DiagnosticMode = true };
@@ -140,6 +147,30 @@ internal static partial class Program
         Record("The arrow keys step a time that has the button Nu in place of arrows", typed.Value == 0.8m && !((UiField)typed.Parent!).Arrows);
         Call(review, "AddCut");
         Record("A new cut is chosen on the timeline and in the list", CurrentProject(review).Cuts.Count == 2 && line.Selection == new TimelineSelection(TimelinePart.Cut, 1) && Field<ListBox>(review, "cuts").SelectedIndex == 1 && line.Interval is null);
+        Closes(review);
+    }
+
+    /// <summary>New times beside a chosen part belong to the next part. A refresh in between must not bring the chosen part's times back.</summary>
+    private static void CheckReviewNewTimes(string source, string root)
+    {
+        using var review = OpenReview(EditedProject(source), root);
+        var line = Line(review); NumericUpDown from = Number(review, "rangeStart"), to = Number(review, "rangeEnd");
+        void Mark(TimelineSelection chosen, decimal start, decimal end)
+        {
+            line.Selection = chosen;
+            to.Value = end; from.Value = start;
+            Call(review, "SyncControls");
+        }
+        Mark(new(TimelinePart.Cover), 1.1m, 1.4m);
+        Record("New times beside a chosen cover survive a refresh", from.Value == 1.1m && to.Value == 1.4m && line.Selection.Part == TimelinePart.Interval);
+        Call(review, "AddCover");
+        Record("A new cover gets the times that were typed", CurrentProject(review).Redactions is [{ Start: 0.25, End: 1 }, { Start: 1.1, End: 1.4 }]);
+        Mark(new(TimelinePart.Cut, 0), 1.1m, 1.4m);
+        Call(review, "AddCut");
+        Record("A new cut gets the times that were typed", CurrentProject(review).Cuts.Any(cut => cut is { Start: 1.1, End: 1.4 }) && CurrentProject(review).Cuts.Count == 3);
+        line.Selection = new(TimelinePart.Cover);
+        Call(review, "SyncControls");
+        Record("A chosen cover still shows its own times", from.Value == 0.25m && to.Value == 1 && line.Selection == new TimelineSelection(TimelinePart.Cover));
         Closes(review);
     }
 

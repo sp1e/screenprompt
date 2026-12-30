@@ -54,7 +54,7 @@ public sealed class UiSlider : Control, IThemed
         Ui.Fill(g, ClientRectangle, BackColor);
         var track = Track();
         var x = track.Left + (int)Math.Round((double)value / maximum * track.Width);
-        Ui.FillRounded(g, track, track.Height / 2, p.Border);
+        Ui.FillRounded(g, track, track.Height / 2, p.Groove);
         if (x > track.Left) Ui.FillRounded(g, track with { Width = x - track.Left }, track.Height / 2, Enabled ? p.Foreground : p.Disabled);
         var r = Ui.Scale(this, 11);
         var thumb = new Rectangle(x - r, Height / 2 - r, r * 2, r * 2);
