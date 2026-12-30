@@ -2,7 +2,7 @@ using System.ComponentModel;
 
 namespace ScreenPrompt;
 
-public enum StatusKind { Plain, Done, Busy, Error }
+public enum StatusKind { Plain, Done, Busy, Error, Info }
 
 /// <summary>Status line with an icon beside the text. The text wraps inside the width.</summary>
 public sealed class UiStatus : Control, IThemed
@@ -43,7 +43,7 @@ public sealed class UiStatus : Control, IThemed
         var size = Ui.Scale(this, 20);
         var top = Ui.Scale(this, 2);
         if (kind == StatusKind.Busy) Ui.DrawSpinner(g, new(1, top + 1, size - 2, size - 2), ink, 0, Ui.Scale(this, 3));
-        else if (kind != StatusKind.Plain) UiIcons.Draw(g, kind == StatusKind.Done ? UiIcon.Check : UiIcon.Warning, new(0, top, size, size), ink);
+        else if (kind != StatusKind.Plain) UiIcons.Draw(g, kind switch { StatusKind.Done => UiIcon.Check, StatusKind.Info => UiIcon.Info, _ => UiIcon.Warning }, new(0, top, size, size), ink);
         Ui.DrawParagraph(g, Text, TextFont, new(TextLeft, top + Ui.Drop(TextFont), Math.Max(1, Width - TextLeft), Height), ink);
     }
 }

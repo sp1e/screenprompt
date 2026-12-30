@@ -79,7 +79,10 @@ public sealed class UiField : Panel, IThemed
 
     private bool ShowsFocus => Inner.ContainsFocus || PreviewFocus;
     private int AttachedWidth => attached is null ? 0 : Math.Max(Ui.Scale(this, 44), attached.GetPreferredSize(Size.Empty).Width);
-    private int SpinWidth => spin is null ? 0 : Ui.Scale(this, 26);
+    /// <summary>False hides the arrows of a number field that has a button instead. Up and down on the keyboard still step the value.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool Arrows { get; set { if (field == value) return; field = value; if (spin is not null) spin.Visible = value; PerformLayout(); Invalidate(); } } = true;
+    private int SpinWidth => spin is null || !Arrows ? 0 : Ui.Scale(this, 26);
 
     public override Size GetPreferredSize(Size proposedSize) => line ? new(Width, Ui.Scale(this, 44)) : base.GetPreferredSize(proposedSize);
 
@@ -90,7 +93,7 @@ public sealed class UiField : Panel, IThemed
         // The focus ring is five pixels wide and is drawn inside the edge.
         int edge = Ui.Scale(this, line ? 5 : 1), right = Width - edge;
         if (attached is not null) { right -= AttachedWidth; attached.Bounds = new(right + 1, edge, AttachedWidth - 1, Math.Max(1, Height - edge * 2)); }
-        if (spin is not null) { right -= SpinWidth; spin.Bounds = new(right, edge, SpinWidth, Math.Max(1, Height - edge * 2)); }
+        if (spin is not null && Arrows) { right -= SpinWidth; spin.Bounds = new(right, edge, SpinWidth, Math.Max(1, Height - edge * 2)); }
         var pad = Ui.Scale(this, inset) + (line ? 0 : Ui.Scale(this, 1));
         if (!line) { Inner.Bounds = new(pad, pad, Math.Max(1, right + edge - pad * 2), Math.Max(1, Height - pad * 2)); return; }
         // The space for the native arrows lies under the field's own.
