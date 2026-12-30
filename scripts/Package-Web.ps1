@@ -34,40 +34,49 @@ $files=@(foreach($relative in $allowed){
   [ordered]@{path=$relative;bytes=$file.Length;sha256=Get-ScreenPromptSha256 $source}
 })
 if($Preflight){@{preflightPassed=$true;version=$Version;sourceCommit=$commit;fileCount=$files.Count;noArchiveWritten=$true}|ConvertTo-Json;return}
-[void][IO.Directory]::CreateDirectory($packageRoot)
-foreach($entry in $files){
-  $target=Join-Path $packageRoot $entry.path
-  [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
-  Copy-Item -LiteralPath (Join-Path $repoRoot $entry.path) -Destination $target
-  if((Get-ScreenPromptSha256 $target) -ne $entry.sha256){throw 'Source changed during packaging'}
-}
-$manifest=@{version=$Version;sourceCommit=$commit;sourceDirty=$false;createdUtc=[DateTime]::UtcNow.ToString('o');files=$files}
-$manifestPath=Join-Path $packageRoot 'manifest.json'
-$manifest|ConvertTo-Json -Depth 5|Set-Content -LiteralPath $manifestPath -Encoding UTF8
-$archiveFiles=@($files)+@(@{path='manifest.json';bytes=(Get-Item -LiteralPath $manifestPath).Length;sha256=Get-ScreenPromptSha256 $manifestPath})
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-Add-Type -AssemblyName System.IO.Compression
-$createdZip=[IO.Compression.ZipFile]::Open($zipPath,[IO.Compression.ZipArchiveMode]::Create)
+# The ZIP gets its release name last, after verification, so an interrupted run never leaves a finished-looking package.
+$stagedZip="$zipPath.partial-"+[Guid]::NewGuid().ToString('N')
+$completed=$false
 try{
+  [void][IO.Directory]::CreateDirectory($packageRoot)
+  foreach($entry in $files){
+    $target=Join-Path $packageRoot $entry.path
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
+    Copy-Item -LiteralPath (Join-Path $repoRoot $entry.path) -Destination $target
+    if((Get-ScreenPromptSha256 $target) -ne $entry.sha256){throw 'Source changed during packaging'}
+  }
+  $manifest=@{version=$Version;sourceCommit=$commit;sourceDirty=$false;createdUtc=[DateTime]::UtcNow.ToString('o');files=$files}
+  $manifestPath=Join-Path $packageRoot 'manifest.json'
+  $manifest|ConvertTo-Json -Depth 5|Set-Content -LiteralPath $manifestPath -Encoding UTF8
+  $archiveFiles=@($files)+@(@{path='manifest.json';bytes=(Get-Item -LiteralPath $manifestPath).Length;sha256=Get-ScreenPromptSha256 $manifestPath})
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  Add-Type -AssemblyName System.IO.Compression
+  $createdZip=[IO.Compression.ZipFile]::Open($stagedZip,[IO.Compression.ZipArchiveMode]::Create)
+  try{
+    foreach($entry in $archiveFiles){
+      [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($createdZip,(Join-Path $packageRoot $entry.path),$entry.path,[IO.Compression.CompressionLevel]::Optimal)
+    }
+  }finally{$createdZip.Dispose()}
+  $zip=[IO.Compression.ZipFile]::OpenRead($stagedZip)
+  try{
+    if($zip.Entries.Count -ne $archiveFiles.Count){throw 'Unexpected archive entry count'}
+    foreach($entry in $zip.Entries){
+      $expected=@($archiveFiles|Where-Object path -CEQ $entry.FullName)
+      if($expected.Count -ne 1 -or $entry.Length -ne $expected[0].bytes -or $entry.FullName.Contains('\')){throw 'Unexpected archive entry'}
+      $stream=$entry.Open();$hash=[Security.Cryptography.SHA256]::Create()
+      try{$actual=[BitConverter]::ToString($hash.ComputeHash($stream)).Replace('-','')}finally{$stream.Dispose();$hash.Dispose()}
+      if($actual -ne $expected[0].sha256){throw 'Archive bytes differ from source'}
+    }
+  }finally{$zip.Dispose()}
+  [IO.Compression.ZipFile]::ExtractToDirectory($stagedZip,$extractRoot)
   foreach($entry in $archiveFiles){
-    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($createdZip,(Join-Path $packageRoot $entry.path),$entry.path,[IO.Compression.CompressionLevel]::Optimal)
+    if((Get-ScreenPromptSha256 (Join-Path $extractRoot $entry.path)) -ne $entry.sha256){throw "Extracted file mismatch: $($entry.path)"}
   }
-}finally{$createdZip.Dispose()}
-$zip=[IO.Compression.ZipFile]::OpenRead($zipPath)
-try{
-  if($zip.Entries.Count -ne $archiveFiles.Count){throw 'Unexpected archive entry count'}
-  foreach($entry in $zip.Entries){
-    $expected=@($archiveFiles|Where-Object path -CEQ $entry.FullName)
-    if($expected.Count -ne 1 -or $entry.Length -ne $expected[0].bytes -or $entry.FullName.Contains('\')){throw 'Unexpected archive entry'}
-    $stream=$entry.Open();$hash=[Security.Cryptography.SHA256]::Create()
-    try{$actual=[BitConverter]::ToString($hash.ComputeHash($stream)).Replace('-','')}finally{$stream.Dispose();$hash.Dispose()}
-    if($actual -ne $expected[0].sha256){throw 'Archive bytes differ from source'}
-  }
-}finally{$zip.Dispose()}
-[IO.Compression.ZipFile]::ExtractToDirectory($zipPath,$extractRoot)
-foreach($entry in $archiveFiles){
-  if((Get-ScreenPromptSha256 (Join-Path $extractRoot $entry.path)) -ne $entry.sha256){throw "Extracted file mismatch: $($entry.path)"}
+  $receipt=@{version=$Version;sourceCommit=$commit;sourceDirty=$false;zip=$zipPath;zipBytes=(Get-Item -LiteralPath $stagedZip).Length;zipSha256=Get-ScreenPromptSha256 $stagedZip;manifestSha256=Get-ScreenPromptSha256 $manifestPath;fileCount=$files.Count;extractedRoot=$extractRoot;allExtractedFilesMatch=$true;archiveEntriesVerified=$true}
+  $receipt|ConvertTo-Json -Depth 5|Set-Content -LiteralPath $receiptPath -Encoding UTF8
+  [IO.File]::Move($stagedZip,$zipPath)
+  $completed=$true
+}finally{
+  if(-not $completed){Remove-UnfinishedPackage @($stagedZip,$packageRoot,$extractRoot,$receiptPath)}
 }
-$receipt=@{version=$Version;sourceCommit=$commit;sourceDirty=$false;zip=$zipPath;zipBytes=(Get-Item -LiteralPath $zipPath).Length;zipSha256=Get-ScreenPromptSha256 $zipPath;manifestSha256=Get-ScreenPromptSha256 $manifestPath;fileCount=$files.Count;extractedRoot=$extractRoot;allExtractedFilesMatch=$true;archiveEntriesVerified=$true}
-$receipt|ConvertTo-Json -Depth 5|Set-Content -LiteralPath $receiptPath -Encoding UTF8
 $receipt|ConvertTo-Json -Compress

@@ -1,4 +1,4 @@
-param([switch]$NoOpen, [ValidateRange(1,65535)][int]$Port = 42730)
+﻿param([switch]$NoOpen, [ValidateRange(1,65535)][int]$Port = 42730)
 $ErrorActionPreference = 'Stop'
 $webRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\web'))
 $serverPath = Join-Path $PSScriptRoot 'Serve-Web.mjs'
