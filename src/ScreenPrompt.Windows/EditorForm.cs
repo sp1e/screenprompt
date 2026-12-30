@@ -7,6 +7,16 @@ public sealed class EditorForm : Form
 {
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool DiagnosticMode { get; set; }
+    /// <summary>Verification answers the close question here; otherwise a dialog asks.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Func<string, DialogResult>? Ask { get; set; }
+    /// <summary>True while closing would lose markings that have not been copied or saved.</summary>
+    public bool HasUnsavedChanges => !ownerSaves && Version != savedVersion && document.Count > 0;
+    /// <summary>Counts every change to the markings, so that an owner knows which state it last saved.</summary>
+    internal int Version { get; private set; }
+    internal event Action? Edited;
+    private int savedVersion;
+    private readonly bool ownerSaves;
     protected override bool ShowWithoutActivation => DiagnosticMode;
     private readonly AnnotationDocument document;
     private readonly AnnotationCanvas canvas;
@@ -17,8 +27,10 @@ public sealed class EditorForm : Form
     private bool syncingTheme;
     private readonly Action<Bitmap>? acceptedImage;
 
-    public EditorForm(AnnotationDocument document, Action<Bitmap>? acceptedImage = null)
+    /// <param name="ownerSaves">The owner saves the markings when the editor closes, so the editor does not ask.</param>
+    public EditorForm(AnnotationDocument document, Action<Bitmap>? acceptedImage = null, bool ownerSaves = false)
     {
+        this.ownerSaves = ownerSaves;
         this.acceptedImage = acceptedImage;
         this.document = document;
         Text = "ScreenPrompt · Granska skärmbild";
@@ -28,7 +40,7 @@ public sealed class EditorForm : Form
         KeyPreview = true;
         canvas = Ui.Role(new AnnotationCanvas(document) { Dock = DockStyle.Fill }, UiRole.Stage);
         canvas.Initialize();
-        canvas.Changed += UpdateStatus;
+        canvas.Changed += MarkEdited;
         Controls.Add(canvas);
 
         var toolbar = new ToolStrip { Dock = DockStyle.Top, GripStyle = ToolStripGripStyle.Hidden, Padding = new(10, 6, 10, 6), AutoSize = true, CanOverflow = true };
@@ -115,18 +127,23 @@ public sealed class EditorForm : Form
         colorButton.Image = swatch;
         previous?.Dispose();
     }
-    private void Undo() { document.Undo(); canvas.Invalidate(); UpdateStatus(); }
-    private void Redo() { document.Redo(); canvas.Invalidate(); UpdateStatus(); }
-    private void ShowError(string text) => MessageBox.Show(this, text, "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    private void MarkEdited() { Version++; UpdateStatus(); Edited?.Invoke(); }
+    private void Undo() { if (document.Undo()) MarkEdited(); canvas.Invalidate(); }
+    private void Redo() { if (document.Redo()) MarkEdited(); canvas.Invalidate(); }
+    private void ShowError(string text)
+    {
+        if (DiagnosticMode) message.Text = text;
+        else MessageBox.Show(this, text, "ScreenPrompt", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
 
     public void CopyImage()
     {
-        try { using var rendered = document.Render(); ClipboardService.CopyImage(rendered); acceptedImage?.Invoke(rendered); message.Text = "Bilden är kopierad med dina markeringar. Klistra in med Ctrl+V."; }
+        try { using var rendered = document.Render(); ClipboardService.CopyImage(rendered); savedVersion = Version; acceptedImage?.Invoke(rendered); message.Text = "Bilden är kopierad med dina markeringar. Klistra in med Ctrl+V."; }
         catch (Exception e) when (e is ExternalException or IOException or UnauthorizedAccessException) { ShowError("Bilden kunde inte kopieras. Försök igen."); }
     }
     private void CopyFile()
     {
-        try { using var rendered = document.Render(); ClipboardService.CopyImageFile(rendered); acceptedImage?.Invoke(rendered); message.Text = "PNG-filen är redo att klistras in. Du behöver inte spara projektet."; }
+        try { using var rendered = document.Render(); ClipboardService.CopyImageFile(rendered); savedVersion = Version; acceptedImage?.Invoke(rendered); message.Text = "PNG-filen är redo att klistras in. Du behöver inte spara projektet."; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ExternalException) { ShowError("Bilden kunde inte kopieras som fil. Kontrollera utrymme och försök igen."); }
     }
     private void SaveImage()
@@ -134,8 +151,11 @@ public sealed class EditorForm : Form
         try { Directory.CreateDirectory(AppPaths.Root); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { ShowError("Appens exportmapp kunde inte öppnas."); return; }
         using var dialog = new SaveFileDialog { Filter = "PNG-bild|*.png", FileName = $"ScreenPrompt-{DateTime.Now:yyyyMMdd-HHmmss}.png", InitialDirectory = AppPaths.Root };
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        try { using var image = document.Render(); image.Save(dialog.FileName, ImageFormat.Png); message.Text = "Bilden är sparad."; }
+        if (dialog.ShowDialog(this) == DialogResult.OK) SaveImageTo(dialog.FileName);
+    }
+    private void SaveImageTo(string path)
+    {
+        try { using var image = document.Render(); image.Save(path, ImageFormat.Png); savedVersion = Version; message.Text = "Bilden är sparad."; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ExternalException) { ShowError("Bilden kunde inte sparas på den valda platsen."); }
     }
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -144,9 +164,20 @@ public sealed class EditorForm : Form
         if (keyData == (Keys.Control | Keys.S)) { SaveImage(); return true; }
         if (keyData == (Keys.Control | Keys.Z)) { Undo(); return true; }
         if (keyData == (Keys.Control | Keys.Y) || keyData == (Keys.Control | Keys.Shift | Keys.Z)) { Redo(); return true; }
-        if (keyData == Keys.Escape) { Close(); return true; }
+        if (keyData == Keys.Escape) { if (!canvas.CancelPending()) Close(); return true; }
         if (keyData >= Keys.D1 && keyData <= Keys.D6) { SelectTool((AnnotationTool)(keyData - Keys.D1)); return true; }
         return base.ProcessCmdKey(ref msg, keyData);
+    }
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (!e.Cancel && HasUnsavedChanges && !DiagnosticMode)
+        {
+            const string question = "Bilden med dina markeringar är inte kopierad eller sparad. Vill du stänga och kasta den?";
+            Activate(); // Several editors can be open; show which picture the question is about.
+            var answer = Ask?.Invoke(question) ?? MessageBox.Show(this, question, "Osparade markeringar", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+            if (answer != DialogResult.Yes) e.Cancel = true;
+        }
+        base.OnFormClosing(e);
     }
     protected override void OnActivated(EventArgs e)
     {
