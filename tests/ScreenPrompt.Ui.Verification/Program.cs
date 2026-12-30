@@ -21,6 +21,13 @@ internal static partial class Program
             ComponentProof.Write(Path.GetFullPath(components));
             return 0;
         }
+        if (Argument(args, "--home") is { } home)
+        {
+            Environment.SetEnvironmentVariable("SCREENPROMPT_DATA_ROOT", Path.Combine(root, "home"));
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2); Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
+            HomeProof.Write(Path.GetFullPath(home));
+            return 0;
+        }
         var source = Path.GetFullPath(Argument(args, "--source") ?? "artifacts/verification/samples/video-probe.mp4");
         var report = Path.GetFullPath(Argument(args, "--report") ?? "artifacts/verification/ui-close-tests.json");
         Directory.CreateDirectory(root);
@@ -82,6 +89,8 @@ internal static partial class Program
             Record("No review windows remain in the verification process", !Application.OpenForms.OfType<VideoReviewForm>().Any());
             CheckReviewSafety(source, testRoot);
             CheckComponents();
+            CheckHome(); CheckTrayMenu(); CheckPanelBand(); CheckTrayMessages();
+            CheckRecordingBar(); CheckPreparation(); CheckSetup(); CheckShade();
         }
         catch (Exception error)
         {
