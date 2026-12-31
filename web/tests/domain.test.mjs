@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EDITS_FORMAT, FULL_FRAME, LIMITS, coverFieldRect, cropFieldRect, cropRect, cropSize, discardQuestion, frameTime, hasSourceWork, imageFilename, replaceQuestion, floorDecimals, keepIntervals, markerTimes, moveMarkerTime, normalizedRect, PromptModel, readEditsDocument, editsDocument, validateEdits, renderFrame, fitSize } from '../lib/domain.mjs';
-import { validateAction } from '../lib/annotations.mjs';
+import { EDITS_FORMAT, FULL_FRAME, LIMITS, coverFieldRect, cropFieldRect, cropRect, cropSize, discardQuestion, frameTime, hasSourceWork, imageFilename, missesCover, replaceQuestion, floorDecimals, keepIntervals, markerTimes, moveMarkerTime, normalizedRect, PromptModel, readEditsDocument, editsDocument, validateEdits, renderFrame, fitSize } from '../lib/domain.mjs';
+import { drawnCovers, validateAction } from '../lib/annotations.mjs';
 import { crc32, promptZip } from '../lib/zip.mjs';
 test('trim and overlapping cuts retain ordered half-open source ranges', () => { assert.deepEqual(keepIntervals(10, { start: 1, end: 9, cuts: [{ start: 4, end: 6 }, { start: 3, end: 5 }, { start: 7, end: 8 }] }), [{ start: 1, end: 3 }, { start: 6, end: 7 }, { start: 8, end: 9 }]); });
 test('nonfinite, invalid trim, empty result and invalid rectangles fail', () => { for (const edits of [{ start: NaN }, { start: 5, end: 2 }, { cuts: [{ start: 0, end: 10 }] }]) assert.throws(() => keepIntervals(10, edits)); assert.throws(() => normalizedRect({ x: .9, y: .1, width: .2, height: .2 })); assert.throws(() => validateEdits(5, { covers: [{ start: 0, end: 6, x: 0, y: 0, width: 1, height: 1 }] })); });
@@ -150,3 +150,18 @@ test('a cover follows the picture that is drawn, from its first picture until th
   assert.deepEqual([covered(4.05, 3.97, 4), covered(4.05, 4, 4), covered(3.95, 4, 4)], [true, false, true]);
 });
 test('a downloaded recording is asked about too, since the page cannot see a cancelled save', () => { assert.equal(replaceQuestion(false, false, true), 'Kontrollera att originalet är sparat på datorn. Inspelningen försvinner här. Redigeringarna, de markerade tidpunkterna och den exporterade videon försvinner. Bilderna och texten finns kvar.'); });
+test('an image misses a black cover that a new image at the same time would have', () => {
+  const box = { start: 2, end: 4, x: .2, y: .2, width: .2, height: .2, kind: 'cover' }, taken = (covers = [], crop = FULL_FRAME, time = 3) => ({ time, crop, covers });
+  assert.equal(missesCover(taken(), []), false); assert.equal(missesCover(taken(), [box]), true, 'The cover came after the image'); assert.equal(missesCover(taken([box]), [box]), false, 'The image has the cover');
+  assert.equal(missesCover(taken(), [{ ...box, kind: 'frame', color: '#e5352b' }]), false, 'A frame hides nothing'); assert.equal(missesCover(taken([{ ...box, kind: 'frame' }]), [box]), true, 'A frame in the image is no cover');
+  assert.deepEqual([1.9, 2, 3.9, 4].map(time => missesCover(taken([], FULL_FRAME, time), [box])), [false, true, true, false], 'Only covers of its time count');
+  assert.equal(missesCover(taken([box]), [{ ...box, x: .25 }]), true, 'A moved cover'); assert.equal(missesCover(taken([box]), [{ ...box, width: .1 }]), false, 'A smaller cover is already hidden');
+  assert.equal(missesCover(taken([{ ...box, start: 0, end: 2 }]), [box]), true, 'The cover in the video was not active when the image was taken');
+  assert.equal(missesCover(taken([{ ...box, width: .1 }, { ...box, x: .3, width: .1 }]), [box]), false, 'Two covers hide it together'); assert.equal(missesCover(taken([{ ...box, width: .1 }, { ...box, x: .31, width: .1 }]), [box]), true, 'A gap between them shows');
+  assert.equal(missesCover(taken([], { x: .5, y: .5, width: .5, height: .5 }), [box]), false, 'The crop left that part out'); assert.equal(missesCover(taken([], { x: .3, y: .3, width: .5, height: .5 }), [box]), true);
+});
+test('covers drawn in the image editor count, in the coordinates of the video', () => {
+  const action = (tool, a, b) => validateAction({ tool, points: [a, b] }), crop = { x: .5, y: .5, width: .5, height: .5 }, cover = { start: 0, end: 5, x: .6, y: .6, width: .2, height: .2, kind: 'cover' };
+  const drawn = drawnCovers([action('cover', { x: .8, y: .8 }, { x: .1, y: .1 }), action('rectangle', { x: 0, y: 0 }, { x: 1, y: 1 })], crop); assert.equal(drawn.length, 1); assert.ok(Math.abs(drawn[0].x - .55) < 1e-9 && Math.abs(drawn[0].width - .35) < 1e-9);
+  assert.equal(missesCover({ time: 1, crop, covers: [], drawn }, [cover]), false); assert.equal(missesCover({ time: 1, crop, covers: [], drawn: [] }, [cover]), true);
+});

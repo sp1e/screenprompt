@@ -60,6 +60,22 @@ export function renderFrame(ctx, video, time, covers = [], crop = FULL_FRAME, sh
   for (const c of active) if (c.kind !== 'frame') ctx.fillRect(...box(c));
   ctx.restore();
 }
+// What is left of rect outside hole, as up to four rectangles. Slivers from rounding are nothing.
+function outside(rect, hole) {
+  const right = rect.x + rect.width, bottom = rect.y + rect.height, x1 = Math.max(rect.x, hole.x), y1 = Math.max(rect.y, hole.y), x2 = Math.min(right, hole.x + hole.width), y2 = Math.min(bottom, hole.y + hole.height);
+  if (x2 <= x1 || y2 <= y1) return [rect];
+  return [{ x: rect.x, y: rect.y, width: rect.width, height: y1 - rect.y }, { x: rect.x, y: y2, width: rect.width, height: bottom - y2 }, { x: rect.x, y: y1, width: x1 - rect.x, height: y2 - y1 }, { x: x2, y: y1, width: right - x2, height: y2 - y1 }].filter(r => r.width > 1e-6 && r.height > 1e-6);
+}
+// shot is how an image was taken: its time, crop, covers and the covers drawn in the editor, all in source coordinates.
+// True when a black cover that applies at that time would hide something the image still shows.
+export function missesCover(shot, covers) {
+  const black = list => list.filter(c => c.kind !== 'frame' && coverShows(c, shot.time)), hidden = [...black(shot.covers), ...(shot.drawn ?? [])], { crop } = shot;
+  return black(covers).some(cover => {
+    const x = Math.max(cover.x, crop.x), y = Math.max(cover.y, crop.y), width = Math.min(cover.x + cover.width, crop.x + crop.width) - x, height = Math.min(cover.y + cover.height, crop.y + crop.height) - y;
+    if (width <= 1e-6 || height <= 1e-6) return false;
+    return hidden.reduce((rest, hole) => rest.flatMap(r => outside(r, hole)), [{ x, y, width, height }]).length > 0;
+  });
+}
 // Recording markers use the recorder clock; keep them inside the decoded file and at least 0,25 s apart.
 // A move keeps the rules of Markera: one marker per 0.25 s and time order, and it may not push out another marker.
 export function moveMarkerTime(times, index, time, duration) { const others = times.filter((_, i) => i !== index), next = markerTimes([...others, time], duration), moved = next.find(t => !others.includes(t)); return next.length === times.length && moved !== undefined ? { markers: next, index: next.indexOf(moved) } : null; }

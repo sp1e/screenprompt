@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -71,6 +72,31 @@ export async function wayChecks({check,context,Workspace,ROOT,OUT,baseURL,errors
     await page.keyboard.press('Escape');await app.id('annotation-view').waitFor({state:'hidden'});
     await app.tab('crop');await app.number('crop-width',.5);await refused('export-video',/^Beskärningen är inte använd/);await app.id('apply-crop').click();
     await app.id('capture-frame').click();await app.id('annotation-view').waitFor({state:'visible'});await page.keyboard.press('Escape');await app.id('annotation-view').waitFor({state:'hidden'});return {inside};
+  });
+  await check('a chosen image that lacks a later black cover says so in the list, at the handoff and in the package status',async()=>{
+    const box=async(from,to,kind='cover')=>{await app.coverKind(kind);for(const [id,value] of Object.entries({'cover-start':from,'cover-end':to,'cover-x':.1,'cover-y':.1,'cover-width':.2,'cover-height':.2}))await app.number(id,value);await app.id('add-cover').click();};
+    const goTo=async time=>{await page.evaluate(value=>{const seek=document.querySelector('#seek');seek.value=String(value);seek.dispatchEvent(new Event('input'));},time);await page.waitForFunction(value=>{const video=document.querySelector('#source-video');return !video.seeking&&Math.abs(video.currentTime-value)<.05;},time);};
+    const take=async()=>{const before=await page.locator('#image-list li').count();await app.id('capture-frame').click();await app.id('annotation-view').waitFor({state:'visible'});await app.id('save-annotation').click();await page.waitForFunction(count=>document.querySelectorAll('#image-list li').length===count+1,before);};
+    const warned=()=>page.evaluate(()=>['#image-list li','#handoff-rows tr'].map(rows=>[...document.querySelectorAll(rows)].map((row,i)=>row.querySelector('.saknar:not([hidden])')?i:null).filter(i=>i!==null)));
+    const status=()=>app.id('status').textContent();
+    await app.reset();await app.import(three);await goTo(1);await take();await goTo(5);await take();assert.deepEqual(await warned(),[[],[]]);
+    await box(0,2,'frame');assert.deepEqual(await warned(),[[],[]],'A frame hides nothing');
+    await box(0,2);assert.deepEqual(await warned(),[[0],[1]],'Only the image inside the time of the cover');assert.match(await status(),/Bild 1 saknar en svart ruta\. Ta om bilden\.$/);
+    const described=await page.evaluate(()=>{const box=document.querySelector('#image-list li input'),note=document.getElementById(box.getAttribute('aria-describedby'));return note?.textContent;});assert.match(described,/^En svart ruta saknas i bilden/);
+    for(const theme of ['light','dark']){await page.locator('#theme').selectOption(theme);await app.go('review');await page.locator('#image-list').scrollIntoViewIfNeeded();await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:join(OUT,`bildvarning-granska-${theme}.png`)});await app.go('handoff');await page.screenshot({path:join(OUT,`bildvarning-lamna-${theme}.png`)});}
+    await page.locator('#theme').selectOption('system');
+    const size=page.viewportSize();await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'The warning fits a phone');await page.locator('#handoff-rows .saknar:not([hidden])').evaluate(node=>node.scrollIntoView({block:'center'}));await page.screenshot({path:join(OUT,'bildvarning-mobil.png')});await page.setViewportSize(size);
+    const download=page.waitForEvent('download');await app.id('download-package').click();await download;assert.match(await status(),/2 valda PNG-bilder\. Bild 1 saknar en svart ruta\. Ta om bilden\.$/);
+    await app.go('review');const first=page.locator('#image-list li input').first();await first.uncheck();assert.deepEqual(await warned(),[[],[]],'An image that stays behind needs no warning');await first.check();assert.deepEqual(await warned(),[[0],[1]]);
+    await app.button('Ta bort svart ruta 2').click();assert.deepEqual(await warned(),[[],[]]);await app.id('undo-remove').click();assert.deepEqual(await warned(),[[0],[1]],'Undo brings the cover and the warning back');
+    await goTo(1);await take();assert.deepEqual(await warned(),[[0],[1]],'The new image has the cover');
+    await app.button('Ta bort bild 1').click();assert.deepEqual(await warned(),[[],[]]);await app.id('undo-remove').click();assert.match(await status(),/^Bild 1 är tillbaka\. Bild 1 saknar en svart ruta/);
+    const other=join(OUT,'another-video.mp4'),made=spawnSync('ffmpeg',['-v','error','-y','-f','lavfi','-i','color=c=lime:s=320x240:r=30:d=6','-c:v','libx264','-pix_fmt','yuv420p',other],{windowsHide:true});assert.equal(made.status,0);
+    await app.import(other);assert.deepEqual(await warned(),[[0],[1]],'A new video does not repair the old image');
+    await box(0,6);assert.deepEqual(await warned(),[[0],[1]],'Covers in another video say nothing about these images');
+    await app.import(three);assert.deepEqual(await warned(),[[0],[1]]);
+    await box(0,6);assert.deepEqual(await warned(),[[0,1],[1,2]],'The same video opened again is still the video of the images');
+    await app.button('Ta bort svart ruta 1').click();assert.deepEqual(await warned(),[[0],[1]],'Only the warning from this time goes');await app.reset();return {described};
   });
   await check('Overpass is served with the page and draws the text',async()=>{
     const fonts=await page.evaluate(async()=>{await document.fonts.ready;return {loaded:[...document.fonts].filter(font=>font.status==='loaded').map(font=>`${font.family.replaceAll('"','')} ${font.weight}`).sort(),body:getComputedStyle(document.body).fontFamily};});

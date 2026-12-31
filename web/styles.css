@@ -402,6 +402,13 @@ progress::-moz-progress-bar{background:var(--text);border-radius:6px}
 .bi.ovald .mini{opacity:.45}
 .image-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
 .bi:not(.opp) .image-actions{display:none}
+/* En vald bild som togs före en svart ruta. */
+.saknar{display:flex;align-items:flex-start;gap:8px;color:var(--fara);font-size:15px;font-weight:600;line-height:1.35}
+.saknar[hidden]{display:none}
+.bi .saknar{grid-column:1/-1}
+.foljer .bildrad:has(.saknar:not([hidden])){flex-wrap:wrap}
+.foljer .bildrad>.mini+span{flex:1 1 0;min-width:0}
+.foljer .saknar{flex:1 0 100%}
 
 /* 16. Lämna över */
 .lamna{display:grid;grid-template-columns:minmax(0,1fr) 480px;gap:32px;align-items:start}
