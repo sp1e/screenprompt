@@ -1,118 +1,68 @@
-using System.Text.Json;
 using ScreenPrompt.Media;
 
 namespace ScreenPrompt;
 
 public sealed partial class VideoReviewForm
 {
-    private readonly Stack<string> undo = [];
-    private readonly Stack<string> redo = [];
     // Times whose frame has been opened as an image. A recording takes one image per marked time.
     private readonly HashSet<double> openedMarks = [];
     private readonly int capturedImages;
 
-    private double EditedDuration()
-    {
-        var start = Math.Clamp(project.TrimStart, 0, project.DurationSeconds);
-        var end = Math.Clamp(project.TrimEnd, start, project.DurationSeconds);
-        double removed = 0, previousEnd = start;
-        foreach (var cut in project.Cuts.OrderBy(x => x.Start))
-        {
-            var cutStart = Math.Max(previousEnd, Math.Max(start, cut.Start));
-            var cutEnd = Math.Min(end, cut.End);
-            if (cutEnd <= cutStart) continue;
-            removed += cutEnd - cutStart;
-            previousEnd = cutEnd;
-        }
-        return Math.Max(0, end - start - removed);
-    }
-
     // ---- Changes with undo -------------------------------------------------------------------------------------
 
-    private void ApplyEdit(Action edit)
+    private void ApplyEdit(Action<VideoProject> edit)
     {
         if (busy || syncing || closing) return;
-        var previous = JsonSerializer.Serialize(project);
-        var workspace = project.Prompt;
-        var images = project.SelectedImagePaths;
-        edit();
-        try { _ = Timeline.KeepRanges(project); }
-        catch (ArgumentException)
-        {
-            project = JsonSerializer.Deserialize<VideoProject>(previous)!;
-            project.Prompt = workspace; project.SelectedImagePaths = images;
-            SyncControls();
-            ShowError("Ingen video blir kvar", "Redigeringen lämnar inget giltigt videoavsnitt. Behåll minst en del och kontrollera tiderna.");
-            return;
-        }
-        undo.Push(previous);
-        if (undo.Count > 40)
-        {
-            var recent = undo.Take(40).Reverse().ToArray();
-            undo.Clear(); foreach (var snapshot in recent) undo.Push(snapshot);
-        }
-        redo.Clear();
-        AfterEdit();
-    }
-    private void Undo() => Restore(undo, redo);
-    private void Redo() => Restore(redo, undo);
-    private void Restore(Stack<string> from, Stack<string> to)
-    {
-        if (busy || from.Count == 0) return;
-        to.Push(JsonSerializer.Serialize(project));
-        var selectedImages = project.SelectedImagePaths;
-        var workspace = project.Prompt;
-        project = JsonSerializer.Deserialize<VideoProject>(from.Pop()) ?? throw new InvalidOperationException("Projektet kunde inte återställas.");
-        project.SelectedImagePaths = selectedImages; project.Prompt = workspace;
-        AfterEdit();
-    }
-    // The prompt window warns when the transcript no longer matches the video.
-    private void AfterEdit()
-    {
-        MarkDirty();
+        if (edited.Edit(edit)) return;
         SyncControls();
-        promptReview?.RefreshSources();
+        ShowError("Ingen video blir kvar", "Redigeringen lämnar inget giltigt videoavsnitt. Behåll minst en del och kontrollera tiderna.");
+    }
+    private void Undo() { if (!busy) edited.Undo(); }
+    private void Redo() { if (!busy) edited.Redo(); }
+    private void ShowChange(ProjectChange change)
+    {
+        SyncControls();
+        if (change != ProjectChange.Video) return;
         quietPreview = false;
         QueuePreview();
     }
-    private void MarkDirty() { dirty = true; changeVersion++; }
 
     private bool ValidRange(out double start, out double end)
     {
         start = (double)rangeStart.Value; end = (double)rangeEnd.Value;
-        if (end > start && start >= 0 && end <= project.DurationSeconds) return true;
+        if (end > start && start >= 0 && end <= Project.DurationSeconds) return true;
         ShowError("Tidsintervallet går inte att använda", "Välj ett tidsintervall där Till är större än Från och ligger inom originalvideon.");
         return false;
     }
     private void AddCut()
     {
         if (!ValidRange(out var start, out var end)) return;
-        var count = project.Cuts.Count;
-        ApplyEdit(() => project.Cuts.Add(new(start, end)));
-        if (project.Cuts.Count > count) timeline.Selection = new(TimelinePart.Cut, count);
+        var count = Project.Cuts.Count;
+        ApplyEdit(video => video.Cuts.Add(new(start, end)));
+        if (Project.Cuts.Count > count) timeline.Selection = new(TimelinePart.Cut, count);
     }
     private void RemoveCut()
     {
         var index = cuts.SelectedIndex;
-        if (index >= 0) ApplyEdit(() => project.Cuts.RemoveAt(index));
+        if (index >= 0) ApplyEdit(video => video.Cuts.RemoveAt(index));
     }
     private void AddCover()
     {
         if (!ValidRange(out var start, out var end)) return;
         var x = (int)coverX.Value; var y = (int)coverY.Value;
         var width = (int)coverWidth.Value; var height = (int)coverHeight.Value;
-        if (width <= 0 || height <= 0 || x + width > project.Width || y + height > project.Height)
+        if (width <= 0 || height <= 0 || x + width > Project.Width || y + height > Project.Height)
         {
             ShowError("Rektangeln går inte att använda", "Välj en rektangel med bredd och höjd inom videobilden."); return;
         }
-        var count = project.Redactions.Count;
-        ApplyEdit(() => project.Redactions.Add(new(start, end, x, y, width, height)));
-        if (project.Redactions.Count > count) timeline.Selection = new(TimelinePart.Cover, count);
+        var count = Project.Redactions.Count;
+        ApplyEdit(video => video.Redactions.Add(new(start, end, x, y, width, height)));
+        if (Project.Redactions.Count > count) timeline.Selection = new(TimelinePart.Cover, count);
     }
     private void RemoveCover()
     {
         var index = covers.SelectedIndex;
-        if (index >= 0) ApplyEdit(() => project.Redactions.RemoveAt(index));
+        if (index >= 0) ApplyEdit(video => video.Redactions.RemoveAt(index));
     }
 
     // A rectangle drawn in the picture is the start of a cover, so its panel comes forward.
@@ -133,7 +83,7 @@ public sealed partial class VideoReviewForm
 
     private void ConnectTimeline()
     {
-        timeline.Duration = project.DurationSeconds;
+        timeline.Duration = Project.DurationSeconds;
         timeline.Seek += (_, _) => { if (!syncing) SetPosition(timeline.Position); };
         timeline.SelectionChanged += (_, _) => { if (!syncing) ShowSelection(); };
         timeline.RangeChanging += (_, e) => ShowTimes(e.Selection.Part, e.Range);
@@ -164,24 +114,24 @@ public sealed partial class VideoReviewForm
         var before = timeline.Selection;
         var changed = before.Part switch
         {
-            TimelinePart.Cut => timeline.Cuts.Count != project.Cuts.Count,
-            TimelinePart.Cover => timeline.Covers.Count != project.Redactions.Count,
+            TimelinePart.Cut => timeline.Cuts.Count != Project.Cuts.Count,
+            TimelinePart.Cover => timeline.Covers.Count != Project.Redactions.Count,
             _ => false,
         };
         if (changed) timeline.Selection = TimelineSelection.None;
-        timeline.Kept = new(project.TrimStart, project.TrimEnd);
-        timeline.SetCuts(project.Cuts.Select(cut => new TimelineRange(cut.Start, cut.End)));
-        timeline.SetCovers(project.Redactions.Select(cover => new TimelineCover(cover.Start, cover.End)));
-        timeline.SetMarks(project.Bookmarks.Select(time => new TimelineMark(time, capturedImages >= project.Bookmarks.Count || openedMarks.Contains(time))));
+        timeline.Kept = new(Project.TrimStart, Project.TrimEnd);
+        timeline.SetCuts(Project.Cuts.Select(cut => new TimelineRange(cut.Start, cut.End)));
+        timeline.SetCovers(Project.Redactions.Select(cover => new TimelineCover(cover.Start, cover.End)));
+        timeline.SetMarks(Project.Bookmarks.Select(time => new TimelineMark(time, capturedImages >= Project.Bookmarks.Count || openedMarks.Contains(time))));
         if (RangeOf(timeline.Selection) is { } range && timeline.Selection.Part is TimelinePart.Cut or TimelinePart.Cover) SetRangeFields(range);
         timeline.Interval = MarkedInterval();
     }
 
     private TimelineRange? RangeOf(TimelineSelection part) => part.Part switch
     {
-        TimelinePart.Cut when part.Index < project.Cuts.Count => new(project.Cuts[part.Index].Start, project.Cuts[part.Index].End),
-        TimelinePart.Cover when part.Index < project.Redactions.Count => new(project.Redactions[part.Index].Start, project.Redactions[part.Index].End),
-        TimelinePart.Kept => new(project.TrimStart, project.TrimEnd),
+        TimelinePart.Cut when part.Index < Project.Cuts.Count => new(Project.Cuts[part.Index].Start, Project.Cuts[part.Index].End),
+        TimelinePart.Cover when part.Index < Project.Redactions.Count => new(Project.Redactions[part.Index].Start, Project.Redactions[part.Index].End),
+        TimelinePart.Kept => new(Project.TrimStart, Project.TrimEnd),
         TimelinePart.Interval => timeline.Interval,
         _ => null,
     };
@@ -191,8 +141,8 @@ public sealed partial class VideoReviewForm
     {
         double start = (double)rangeStart.Value, end = (double)rangeEnd.Value;
         bool Same(double from, double to) => Math.Abs(from - start) < 0.0005 && Math.Abs(to - end) < 0.0005;
-        if (end <= start || Same(0, project.DurationSeconds) || Same(project.TrimStart, project.TrimEnd)
-            || project.Cuts.Any(cut => Same(cut.Start, cut.End)) || project.Redactions.Any(cover => Same(cover.Start, cover.End))) return null;
+        if (end <= start || Same(0, Project.DurationSeconds) || Same(Project.TrimStart, Project.TrimEnd)
+            || Project.Cuts.Any(cut => Same(cut.Start, cut.End)) || Project.Redactions.Any(cover => Same(cover.Start, cover.End))) return null;
         return new(start, end);
     }
     private void MarkInterval()
@@ -226,9 +176,9 @@ public sealed partial class VideoReviewForm
         ShowTimes(part.Part, range);
         switch (part.Part)
         {
-            case TimelinePart.Kept: ApplyEdit(() => { project.TrimStart = range.Start; project.TrimEnd = range.End; }); break;
-            case TimelinePart.Cut: ApplyEdit(() => project.Cuts[part.Index] = new(range.Start, range.End)); break;
-            case TimelinePart.Cover: ApplyEdit(() => project.Redactions[part.Index] = project.Redactions[part.Index] with { Start = range.Start, End = range.End }); break;
+            case TimelinePart.Kept: ApplyEdit(video => { video.TrimStart = range.Start; video.TrimEnd = range.End; }); break;
+            case TimelinePart.Cut: ApplyEdit(video => video.Cuts[part.Index] = new(range.Start, range.End)); break;
+            case TimelinePart.Cover: ApplyEdit(video => video.Redactions[part.Index] = video.Redactions[part.Index] with { Start = range.Start, End = range.End }); break;
         }
     }
 
@@ -250,7 +200,7 @@ public sealed partial class VideoReviewForm
                 SetRangeFields(range);
                 timeline.Interval = MarkedInterval();
             }
-            if (part.Part == TimelinePart.Cover) { var cover = project.Redactions[part.Index]; ShowRectangle(new(cover.X, cover.Y, cover.Width, cover.Height)); }
+            if (part.Part == TimelinePart.Cover) { var cover = Project.Redactions[part.Index]; ShowRectangle(new(cover.X, cover.Y, cover.Width, cover.Height)); }
         }
         finally { syncing = false; }
         UpdateListActions();
@@ -279,14 +229,14 @@ public sealed partial class VideoReviewForm
     private object BookmarkRow(double time) => new UiListRow(FormatTime(time), Thumbnail: thumbnails.TryGetValue(time, out var ready) ? ready.Image : null);
     private void SeekBookmark()
     {
-        if (bookmarks.SelectedIndex >= 0 && bookmarks.SelectedIndex < project.Bookmarks.Count)
-            SetPosition(project.Bookmarks[bookmarks.SelectedIndex]);
+        if (bookmarks.SelectedIndex >= 0 && bookmarks.SelectedIndex < Project.Bookmarks.Count)
+            SetPosition(Project.Bookmarks[bookmarks.SelectedIndex]);
     }
     private void OpenBookmark()
     {
         var index = bookmarks.SelectedIndex;
-        if (index < 0 || index >= project.Bookmarks.Count) return;
-        var time = project.Bookmarks[index];
+        if (index < 0 || index >= Project.Bookmarks.Count) return;
+        var time = Project.Bookmarks[index];
         SeekBookmark();
         _ = StartOperationAsync("Hämtar markerad bildruta…", async token => { await OpenFrameAsync(token); openedMarks.Add(time); SyncControls(); });
     }

@@ -8,7 +8,7 @@ namespace ScreenPrompt;
 /// PromptReviewForm.Layout.cs, transcription in PromptReviewForm.Jobs.cs and the picture list in PromptReviewForm.Pictures.cs.</summary>
 public sealed partial class PromptReviewForm : PromptScaledForm
 {
-    private readonly Func<VideoProject> getProject;
+    private readonly EditedProject edited;
     private readonly string workDirectory;
     private readonly Action? saveOpenImages;
     private Task? closeTask;
@@ -17,7 +17,6 @@ public sealed partial class PromptReviewForm : PromptScaledForm
     private bool allowClose;
     private bool disposed;
 
-    public event EventHandler? Changed;
     /// <summary>The user chose Spela in in the band. The stop is dimmed when nobody listens before the window is shown.</summary>
     public event EventHandler? RecordRequested;
     /// <summary>The user chose Granska in the band. Without a listener the window that owns this one comes forward.</summary>
@@ -30,11 +29,11 @@ public sealed partial class PromptReviewForm : PromptScaledForm
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Func<MessageText, DialogResult>? Ask { get; set; }
 
-    public PromptReviewForm(Func<VideoProject> getProject, string workDirectory, PromptTranscriptionOperation? transcribe = null, Action? saveOpenImages = null)
+    public PromptReviewForm(EditedProject edited, string workDirectory, PromptTranscriptionOperation? transcribe = null, Action? saveOpenImages = null)
     {
-        ArgumentNullException.ThrowIfNull(getProject);
+        ArgumentNullException.ThrowIfNull(edited);
         if (!Path.IsPathFullyQualified(workDirectory)) throw new ArgumentException("Arbetsmappen behöver en fullständig lokal sökväg.", nameof(workDirectory));
-        this.getProject = getProject;
+        this.edited = edited;
         this.workDirectory = workDirectory;
         this.transcribe = transcribe ?? TranscriptionServices.TranscribeAsync;
         injectedTranscriber = transcribe is not null;
@@ -45,6 +44,7 @@ public sealed partial class PromptReviewForm : PromptScaledForm
         StartPosition = FormStartPosition.CenterParent;
         BuildParts();
         ConnectParts();
+        edited.Changed += ShowChange;
         syncing = true;
         language.SelectedIndex = Array.IndexOf(Languages, Project.Prompt.Language) is var index && index >= 0 ? index : 0;
         provider.SelectedIndex = Project.Prompt.Provider == "external" ? 1 : 0;
@@ -62,21 +62,21 @@ public sealed partial class PromptReviewForm : PromptScaledForm
         draft.Select(0, 0);
     }
 
-    private VideoProject Project => getProject();
+    private VideoProject Project => edited.Current;
 
     private void ConnectParts()
     {
         cancel.Click += (_, _) => operationCancellation?.Cancel();
-        draft.TextChanged += (_, _) => { if (!syncing && !closing) { Project.Prompt.Draft = draft.Text; UpdateBand(); NotifyChanged(); } };
+        draft.TextChanged += (_, _) => { if (!syncing && !closing) { edited.EditPrompt(prompt => prompt.Draft = draft.Text); UpdateBand(); } };
         language.SelectedIndexChanged += (_, _) =>
         {
-            if (!syncing && language.SelectedIndex >= 0) { Project.Prompt.Language = Languages[language.SelectedIndex]; NotifyChanged(); }
+            if (!syncing && language.SelectedIndex >= 0) edited.EditPrompt(prompt => prompt.Language = Languages[language.SelectedIndex]);
         };
         provider.SelectedIndexChanged += (_, _) =>
         {
             consent.Checked = false;
             UpdateControls();
-            if (!syncing && provider.SelectedIndex >= 0) { Project.Prompt.Provider = provider.SelectedIndex == 1 ? "external" : "local"; NotifyChanged(); }
+            if (!syncing && provider.SelectedIndex >= 0) edited.EditPrompt(prompt => prompt.Provider = provider.SelectedIndex == 1 ? "external" : "local");
         };
         theme.SelectedIndexChanged += (_, _) =>
         {
@@ -88,9 +88,9 @@ public sealed partial class PromptReviewForm : PromptScaledForm
         images.ItemCheck += (_, e) =>
         {
             if (syncing || closing) return;
-            Project.Prompt.SelectedImagePaths = Rows.Where((_, i) => i == e.Index ? e.NewValue == CheckState.Checked : images.GetItemChecked(i)).Select(PathOf).ToList();
+            var chosen = Rows.Where((_, i) => i == e.Index ? e.NewValue == CheckState.Checked : images.GetItemChecked(i)).Select(PathOf).ToList();
+            edited.EditPrompt(prompt => prompt.SelectedImagePaths = chosen);
             UpdateBand();
-            NotifyChanged();
         };
         images.SelectedIndexChanged += (_, _) => { if (!syncing) ShowSelectedImage(); };
         band.StopSelected += (_, e) =>
@@ -119,16 +119,12 @@ public sealed partial class PromptReviewForm : PromptScaledForm
         var actual = p.Prompt.OriginalTranscript;
         sources.Text = $"Nästa jobb: {requestedText}. Transkriberar den behållna tidslinjen."
             + (actual is null ? "" : $"\nOriginalets källor: {string.Join(", ", actual.SourceNames.Select(SourceLabel))} · språk: {LanguageLabel(actual.Language)} · motor: {EngineLabel(actual.Engine)}.");
-        var warning = "";
-        if (actual is not null)
+        var warning = edited.Transcript switch
         {
-            try
-            {
-                if (!string.Equals(actual.SourceFingerprint, MediaEngine.GetTranscriptionFingerprint(p), StringComparison.OrdinalIgnoreCase))
-                    warning = "Originaltranskriptet gäller inte längre: ljudkällor eller tidslinje har ändrats. Transkribera igen innan du kopierar prompten.";
-            }
-            catch (ArgumentException) { warning = "Kontrollera projektets källor och tidslinje före nästa transkribering."; }
-        }
+            TranscriptState.Outdated => "Originaltranskriptet gäller inte längre: ljudkällor eller tidslinje har ändrats. Transkribera igen innan du kopierar prompten.",
+            TranscriptState.Unknown => "Kontrollera projektets källor och tidslinje före nästa transkribering.",
+            _ => "",
+        };
         stale = warning.Length > 0;
         if (staleWarning.Text != warning) staleWarning.Show(warning, StatusKind.Error);
         staleWarning.Visible = stale;
@@ -157,11 +153,10 @@ public sealed partial class PromptReviewForm : PromptScaledForm
             && Question(new("Ersätta din redigerade prompt med ett nytt förslag från originalet?") { Title = "Skapa nytt promptförslag" },
                 new("Behåll min text", DialogResult.No), new("Ersätt med nytt förslag", DialogResult.Yes, ButtonRole.Primary)) != DialogResult.Yes)
             return Task.CompletedTask;
-        workspace.Draft = PromptBuilder.Build(workspace.OriginalTranscript, workspace.SelectedImagePaths.Count);
+        edited.EditPrompt(prompt => prompt.Draft = PromptBuilder.Build(prompt.OriginalTranscript, prompt.SelectedImagePaths.Count));
         syncing = true;
         try { draft.Text = workspace.Draft; } finally { syncing = false; }
         UpdateBand();
-        NotifyChanged();
         return Task.CompletedTask;
     }
     private DialogResult Question(MessageText text, MessageChoice safe, MessageChoice other) => Ask?.Invoke(text) ?? MessageForm.Ask(this, text, safe, other);
@@ -186,7 +181,12 @@ public sealed partial class PromptReviewForm : PromptScaledForm
         return Task.CompletedTask;
     }
     private void SetStatus(string value, StatusKind kind = StatusKind.Plain) { if (!disposed && !IsDisposed) status.Show(value, kind); }
-    private void NotifyChanged() => Changed?.Invoke(this, EventArgs.Empty);
+    // This window makes the prompt changes itself and has already shown them.
+    private void ShowChange(ProjectChange change)
+    {
+        if (change == ProjectChange.Video) RefreshSources();
+        else if (change == ProjectChange.Pictures) RefreshImages();
+    }
 
     public Task CloseForParentAsync() => closeTask ??= CloseCoreAsync();
     private async Task CloseCoreAsync()
@@ -221,6 +221,7 @@ public sealed partial class PromptReviewForm : PromptScaledForm
         if (disposing && !disposed)
         {
             disposed = true;
+            edited.Changed -= ShowChange;
             operationCancellation?.Cancel();
             var bitmap = preview.Image; preview.Image = null; bitmap?.Dispose();
         }

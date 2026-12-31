@@ -34,10 +34,10 @@ internal static partial class Program
 
     // ---- Helpers -----------------------------------------------------------------------------------------------
 
-    private static VideoProject CurrentProject(VideoReviewForm review) => Field<VideoProject>(review, "project");
+    private static VideoProject CurrentProject(VideoReviewForm review) => Field<EditedProject>(review, "edited").Current;
     private static TimelineView Line(VideoReviewForm review) => Field<TimelineView>(review, "timeline");
     private static NumericUpDown Number(VideoReviewForm review, string name) => Field<NumericUpDown>(review, name);
-    private static int UndoSteps(VideoReviewForm review) => Field<Stack<string>>(review, "undo").Count;
+    private static int UndoSteps(VideoReviewForm review) => Field<EditedProject>(review, "edited").UndoCount;
     private static UiStatus Status(VideoReviewForm review) => Field<UiStatus>(review, "message");
     private static StatusKind Kind(VideoReviewForm review) => Field<StatusKind>(Status(review), "kind");
     private static string? Says(WayBand band, WayStop stop) => Field<string?[]>(band, "status")[(int)stop];

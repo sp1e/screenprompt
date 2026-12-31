@@ -13,7 +13,7 @@ public sealed partial class VideoReviewForm
     private void SetPosition(double value)
     {
         if (busy || closing) return;
-        var seconds = Math.Clamp(value, 0, Math.Max(0, project.DurationSeconds - 0.001));
+        var seconds = Math.Clamp(value, 0, Math.Max(0, Project.DurationSeconds - 0.001));
         syncing = true;
         try
         {
@@ -59,7 +59,7 @@ public sealed partial class VideoReviewForm
     }
     private async Task ShowFrameAsync(double seconds, bool quiet, CancellationToken token)
     {
-        if (Timeline.SourceToOutput(project, seconds) is null)
+        if (Timeline.SourceToOutput(Project, seconds) is null)
         {
             // The picture's own surface says why it is empty.
             preview.ClearImage(ReviewPreview.Clipped);
@@ -68,7 +68,7 @@ public sealed partial class VideoReviewForm
         }
         try
         {
-            var bitmap = await ReadFrameAsync(project, seconds, null, token);
+            var bitmap = await ReadFrameAsync(Project, seconds, null, token);
             if (disposed || closing || token.IsCancellationRequested) { bitmap.Dispose(); return; }
             preview.SetImage(bitmap);
             if (!quiet) SetMessage($"Bildruta vid {FormatTime(seconds)}. Dra en rektangel för en ny övertäckning.", StatusKind.Info);
@@ -107,11 +107,11 @@ public sealed partial class VideoReviewForm
 
     private async Task LoadThumbnailsAsync(CancellationToken token)
     {
-        if (project.Bookmarks.Count == 0) return;
+        if (Project.Bookmarks.Count == 0) return;
         // A marked time shows its picture also when it lies in a removed part.
-        var whole = project.Snapshot();
+        var whole = Project.Snapshot();
         whole.Cuts = []; whole.TrimStart = 0; whole.TrimEnd = whole.DurationSeconds;
-        foreach (var time in project.Bookmarks.Distinct().ToArray())
+        foreach (var time in Project.Bookmarks.Distinct().ToArray())
         {
             token.ThrowIfCancellationRequested();
             var key = JsonSerializer.Serialize(new
@@ -134,9 +134,9 @@ public sealed partial class VideoReviewForm
         syncing = true;
         try
         {
-            for (var i = 0; i < project.Bookmarks.Count && i < bookmarks.Items.Count; i++)
+            for (var i = 0; i < Project.Bookmarks.Count && i < bookmarks.Items.Count; i++)
             {
-                if (project.Bookmarks[i] != time) continue;
+                if (Project.Bookmarks[i] != time) continue;
                 bookmarks.Items[i] = BookmarkRow(time);
                 // The list only draws a replaced row again when its text is new.
                 bookmarks.Invalidate(bookmarks.GetItemRectangle(i));

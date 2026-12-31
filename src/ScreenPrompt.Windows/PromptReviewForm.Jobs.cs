@@ -54,10 +54,12 @@ public sealed partial class PromptReviewForm
             // Publish only a complete successful job; user-edited drafts survive retranscription.
             var proposed = string.IsNullOrWhiteSpace(workspace.Draft) ? PromptBuilder.Build(result, workspace.SelectedImagePaths.Count) : null;
             if (proposed?.Length > PromptWorkspace.MaximumTextCharacters) throw new InvalidDataException("Promptförslaget överskrider projektets textgräns.");
-            workspace.OriginalTranscript = result;
-            if (proposed is not null) workspace.Draft = proposed;
+            edited.EditPrompt(prompt =>
+            {
+                prompt.OriginalTranscript = result;
+                if (proposed is not null) prompt.Draft = proposed;
+            });
             RefreshImages();
-            NotifyChanged();
             if (string.IsNullOrWhiteSpace(result.Text)) SetStatus("Inget tal hittades. Du kan skriva prompten själv.", StatusKind.Info);
             else SetStatus("Transkriptet är klart. Granska originalet och prompten före kopiering.", StatusKind.Done);
         }, "Transkriberar", "Förbereder valt ljud för transkribering…");

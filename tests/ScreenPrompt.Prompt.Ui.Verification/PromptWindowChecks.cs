@@ -42,7 +42,7 @@ internal static class PromptWindowChecks
     }
     private static PromptReviewForm Window(VideoProject project, string run, PromptTranscriptionOperation? transcribe = null)
     {
-        var form = new PromptReviewForm(() => project, run, transcribe ?? ((_, _, _, _, _, _, _) => throw new IOException("Synthetic failure.")));
+        var form = new PromptReviewForm(new EditedProject(project), run, transcribe ?? ((_, _, _, _, _, _, _) => throw new IOException("Synthetic failure.")));
         PromptProof.Model(form, true);
         form.CopyBundle = (_, _) => { };
         return form;

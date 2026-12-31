@@ -164,7 +164,7 @@ public static class Diagnostics
                 if (string.IsNullOrWhiteSpace(transcript.Text)) throw new InvalidDataException("Syntetiskt tal saknas i provets utskrift.");
                 project.Prompt.OriginalTranscript = transcript;
                 project.Prompt.Draft = ScreenPrompt.Transcription.PromptBuilder.Build(transcript, 0);
-                using var form = new PromptReviewForm(() => project, session.DirectoryPath) { DiagnosticMode = true,
+                using var form = new PromptReviewForm(new EditedProject(project), session.DirectoryPath) { DiagnosticMode = true,
                     ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new(-30000, -30000), Opacity = 0 };
                 form.Show();
                 await form.CloseForParentAsync();

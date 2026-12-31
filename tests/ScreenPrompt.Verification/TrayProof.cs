@@ -28,6 +28,7 @@ internal static partial class Program
         {
             VerifySetup();
             VerifyTrayWindows(root);
+            VerifyRecordingRun(root, video);
             VerifyRecordingFlows(root, video);
             VerifyCaptureClient(root, video);
         }
@@ -252,7 +253,7 @@ internal static partial class Program
             await Until(() => Texts(bar).Contains("Bilden kunde inte tas just nu."), "snapshot warning");
             tray.ToggleRecording();
             var review = await Shown<VideoReviewForm>();
-            var project = (VideoProject)typeof(VideoReviewForm).GetField("project", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(review)!;
+            var project = ((EditedProject)typeof(VideoReviewForm).GetField("edited", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(review)!).Current;
             Equal(1, project.Bookmarks.Count, "The bookmark is the fallback for a failed still");
             await CloseReview();
         });
@@ -399,7 +400,7 @@ internal static partial class Program
         RunRecording("recording.live-text-failure-still-opens-the-review", root, video, "", async (tray, bar) =>
         {
             var live = new LiveTranscriptionSession(AppPaths.Root, false, false, "auto", () => 0, _ => throw new AggregateException("synthetic"), CancellationToken.None);
-            typeof(TrayContext).GetField("liveTranscription", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(tray, live);
+            typeof(RecordingRun).GetField("liveText", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(tray.Recording, live);
             tray.ToggleRecording();
             await CloseReview();
             Require(File.ReadAllText(Path.Combine(AppPaths.Root, "last-error.txt")).Contains(nameof(AggregateException)), "The failure was not logged");
@@ -484,7 +485,7 @@ internal static partial class Program
         Require(Directory.GetFiles(session, "snapshot-*.png").Length == 1 && Directory.GetFiles(session, "selected-*.png").Length == 1, "Still fixture missing");
         return session;
     }
-    private static bool IsStopping(TrayContext tray) => (bool)typeof(TrayContext).GetField("stoppingRecording", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(tray)!;
+    private static bool IsStopping(TrayContext tray) => tray.Recording.Phase == RecordingPhase.Stopping;
     private static async Task Discard(RecordingBarForm bar)
     {
         bar.BeginInvoke(() => Labelled<Button>(bar, "Kasta inspelning").PerformClick());

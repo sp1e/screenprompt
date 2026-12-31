@@ -297,8 +297,8 @@ public sealed partial class VideoReviewForm
     private (int Height, int Reference) ArrangePages(int width)
     {
         var chosen = tabs.SelectedIndex;
-        tabs.SetItem(0, tabs.Items[0] with { Count = project.Cuts.Count == 0 ? null : project.Cuts.Count });
-        tabs.SetItem(1, tabs.Items[1] with { Count = project.Redactions.Count == 0 ? null : project.Redactions.Count });
+        tabs.SetItem(0, tabs.Items[0] with { Count = Project.Cuts.Count == 0 ? null : Project.Cuts.Count });
+        tabs.SetItem(1, tabs.Items[1] with { Count = Project.Redactions.Count == 0 ? null : Project.Redactions.Count });
         // Från and Till belong to both editing panels and follow the one that is shown.
         var owner = pages[chosen == 1 ? 1 : 0];
         if (rangeFields.Parent != owner)

@@ -82,8 +82,8 @@ public sealed partial class PromptReviewForm
             images.SelectedIndex = destination;
         }
         finally { syncing = false; }
-        Project.Prompt.SelectedImagePaths = images.CheckedItems.Cast<UiListRow>().Select(PathOf).ToList();
-        NotifyChanged();
+        var chosen = images.CheckedItems.Cast<UiListRow>().Select(PathOf).ToList();
+        edited.EditPrompt(prompt => prompt.SelectedImagePaths = chosen);
         ShowSelectedImage();
     }
 }

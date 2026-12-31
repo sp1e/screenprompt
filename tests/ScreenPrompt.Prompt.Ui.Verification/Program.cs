@@ -62,13 +62,14 @@ internal static class Program
                 }
                 return await request.Task.WaitAsync(token);
             }
-            form = new PromptReviewForm(() => project, run, Transcribe)
+            var edited = new EditedProject(project);
+            form = new PromptReviewForm(edited, run, Transcribe)
             {
                 ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new(-30000, -30000), Opacity = 0,
             };
             typeof(PromptReviewForm).GetProperty("DiagnosticMode", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(form, true);
             var changes = 0;
-            form.Changed += (_, _) => changes++;
+            edited.Changed += _ => changes++;
             form.Show();
             Application.DoEvents();
             var original = Find<TextBox>(form, "originalTranscript");
@@ -92,11 +93,10 @@ internal static class Program
             Record("Image refresh preserves the explicit subset and order", project.Prompt.SelectedImagePaths.SequenceEqual([paths[0], paths[1]]) && list.CheckedItems.Count == 2);
 
             var previous = project;
-            project = project.Snapshot();
-            project.Prompt.Draft = "Replacement project's draft";
-            form.RefreshImages();
-            draft.Text = "Getter resolves the new project";
-            Record("Getter follows a replaced project after undo", project.Prompt.Draft == draft.Text && previous.Prompt.Draft != draft.Text);
+            Require(edited.Edit(video => video.TrimEnd = 9) && edited.Undo(), "The fixture could not be trimmed.");
+            project = edited.Current;
+            draft.Text = "The window writes to the project after undo";
+            Record("The window follows a replaced project after undo", !ReferenceEquals(previous, project) && project.Prompt.Draft == draft.Text);
             var stale = Find<Control>(form, "staleTranscript");
             Record("Changed source or timeline shows a separate warning beside preserved original", stale.Visible && stale.Text.Contains("gäller inte längre", StringComparison.Ordinal) && Ui.RoleOf(stale) == UiRole.Danger);
             var sourceText = Find<Label>(form, "audioSources").Text;
@@ -171,7 +171,7 @@ internal static class Program
             Record("Close cancellation preserves the previous original", ReferenceEquals(preserved, project.Prompt.OriginalTranscript));
             Record("Review does not retain a preview bitmap after close", !Application.OpenForms.OfType<PromptReviewForm>().Any());
             // Exercise the ordinary native close event, including its async re-entry boundary.
-            using var ordinary = new PromptReviewForm(() => project, run, Transcribe)
+            using var ordinary = new PromptReviewForm(new EditedProject(project), run, Transcribe)
             { ShowInTaskbar = false, Location = new(-30000, -30000), StartPosition = FormStartPosition.Manual, Opacity = 0 };
             typeof(PromptReviewForm).GetProperty("DiagnosticMode", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(ordinary, true);
             ordinary.Show();
@@ -212,7 +212,7 @@ internal static class Program
         Exception? error = null;
         try
         {
-            using var form = Offscreen(new PromptReviewForm(() => project, run));
+            using var form = Offscreen(new PromptReviewForm(new EditedProject(project), run));
             Record("An image too large to preview is reported in the status line", Find<Control>(form, "jobStatus").Text.StartsWith("Bilden kan inte förhandsvisas", StringComparison.Ordinal));
             form.RefreshImages();
         }
@@ -230,7 +230,7 @@ internal static class Program
         var saves = 0;
         var fail = false;
         PromptReviewForm? form = null;
-        using (form = Offscreen(new PromptReviewForm(() => project, run, null, () =>
+        using (form = Offscreen(new PromptReviewForm(new EditedProject(project), run, null, () =>
         {
             saves++;
             if (fail) throw new IOException("Synthetic full disk.");

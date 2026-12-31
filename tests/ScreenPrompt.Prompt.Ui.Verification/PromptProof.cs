@@ -79,7 +79,7 @@ internal static class PromptProof
         project.Prompt.SelectedImagePaths = [.. pictures.Take(3)];
         project.Prompt.Draft = Draft;
         project.Prompt.OriginalTranscript = new TranscriptDocument(Words, [new(0, 1, Words)], "sv", "whisper.cpp base", new('A', 64), new('B', 64), ["microphone"], MediaEngine.GetTranscriptionFingerprint(project), DateTimeOffset.UtcNow);
-        using var form = new PromptReviewForm(() => project, work, async (_, _, _, _, _, _, token) => { await Task.Delay(Timeout.Infinite, token); throw new OperationCanceledException(token); }) { DiagnosticMode = true };
+        using var form = new PromptReviewForm(new EditedProject(project), work, async (_, _, _, _, _, _, token) => { await Task.Delay(Timeout.Infinite, token); throw new OperationCanceledException(token); }) { DiagnosticMode = true };
         Model(form, true);
         form.RecordRequested += (_, _) => { };
         form.ReviewRequested += (_, _) => { };

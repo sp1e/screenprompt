@@ -9,9 +9,11 @@ public sealed partial class VideoReviewForm : Form
 {
     private const string StartText = "Granska videon. Ctrl+C kopierar den redigerade filen. Ctrl+S sparar projektet.";
 
-    private VideoProject project;
+    private readonly EditedProject edited;
+    private VideoProject Project => edited.Current;
     private readonly WorkSession session;
     private readonly MediaEngine media = new();
+    private readonly EditedVideo editedVideo;
     private readonly CancellationTokenSource lifetime = new();
     private readonly System.Windows.Forms.Timer seekDelay = new() { Interval = 220 };
 
@@ -56,13 +58,10 @@ public sealed partial class VideoReviewForm : Form
 
     private bool syncing;
     private bool busy;
-    private bool dirty = true;
     private bool closing;
     private bool allowClose;
     private bool disposed;
-    private string? savedProjectPath;
     private PromptReviewForm? promptReview;
-    private int changeVersion;
     private Action? recordRequested;
     private Control? returnFocus;
 
@@ -78,8 +77,9 @@ public sealed partial class VideoReviewForm : Form
 
     public VideoReviewForm(VideoProject project, WorkSession session)
     {
-        this.project = project;
+        edited = new(project);
         this.session = session;
+        editedVideo = new(media, session.DirectoryPath);
         capturedImages = project.SelectedImagePaths.Count;
         AutoScaleMode = AutoScaleMode.None;
         StartPosition = FormStartPosition.CenterScreen;
@@ -93,6 +93,7 @@ public sealed partial class VideoReviewForm : Form
         BuildLayout();
         ConnectFields();
         ConnectTimeline();
+        edited.Changed += ShowChange;
         SyncControls();
         SetMessage(StartText);
         SetWindowSize();
@@ -126,18 +127,18 @@ public sealed partial class VideoReviewForm : Form
     private void ConnectFields()
     {
         foreach (var time in new[] { current, trimStart, trimEnd, rangeStart, rangeEnd })
-            time.Maximum = (decimal)Math.Max(0, Math.Min(project.DurationSeconds, 86400));
-        rangeEnd.Value = Clamp((decimal)project.TrimEnd, rangeEnd);
-        coverX.Maximum = coverWidth.Maximum = Math.Max(1, project.Width);
-        coverY.Maximum = coverHeight.Maximum = Math.Max(1, project.Height);
+            time.Maximum = (decimal)Math.Max(0, Math.Min(Project.DurationSeconds, 86400));
+        rangeEnd.Value = Clamp((decimal)Project.TrimEnd, rangeEnd);
+        coverX.Maximum = coverWidth.Maximum = Math.Max(1, Project.Width);
+        coverY.Maximum = coverHeight.Maximum = Math.Max(1, Project.Height);
         preview.SelectionMade += TakeRectangle;
         current.ValueChanged += (_, _) => { if (!syncing) SetPosition((double)current.Value); };
-        trimStart.ValueChanged += (_, _) => { if (!syncing) ApplyEdit(() => project.TrimStart = (double)trimStart.Value); };
-        trimEnd.ValueChanged += (_, _) => { if (!syncing) ApplyEdit(() => project.TrimEnd = (double)trimEnd.Value); };
-        microphone.CheckedChanged += (_, _) => { if (!syncing) ApplyEdit(() => project.IncludeMicrophone = microphone.Checked); };
-        systemAudio.CheckedChanged += (_, _) => { if (!syncing) ApplyEdit(() => project.IncludeSystemAudio = systemAudio.Checked); };
-        transcribeMicrophone.CheckedChanged += (_, _) => { if (!syncing) ApplyEdit(() => project.TranscribeMicrophone = transcribeMicrophone.Checked); };
-        transcribeSystem.CheckedChanged += (_, _) => { if (!syncing) ApplyEdit(() => project.TranscribeSystemAudio = transcribeSystem.Checked); };
+        trimStart.ValueChanged += (_, _) => { if (!syncing) ApplyEdit(video => video.TrimStart = (double)trimStart.Value); };
+        trimEnd.ValueChanged += (_, _) => { if (!syncing) ApplyEdit(video => video.TrimEnd = (double)trimEnd.Value); };
+        microphone.CheckedChanged += (_, _) => { if (!syncing) ApplyEdit(video => video.IncludeMicrophone = microphone.Checked); };
+        systemAudio.CheckedChanged += (_, _) => { if (!syncing) ApplyEdit(video => video.IncludeSystemAudio = systemAudio.Checked); };
+        transcribeMicrophone.CheckedChanged += (_, _) => { if (!syncing) ApplyEdit(video => video.TranscribeMicrophone = transcribeMicrophone.Checked); };
+        transcribeSystem.CheckedChanged += (_, _) => { if (!syncing) ApplyEdit(video => video.TranscribeSystemAudio = transcribeSystem.Checked); };
         cancelOperation.Click += (_, _) => operationCancellation?.Cancel();
         seekDelay.Tick += (_, _) => { seekDelay.Stop(); BeginPreview(); };
         foreach (var list in new[] { themes, narrowThemes }) list.SelectedIndexChanged += (_, _) => ChooseTheme(list.SelectedIndex);
@@ -153,32 +154,32 @@ public sealed partial class VideoReviewForm : Form
         syncing = true;
         try
         {
-            trimStart.Value = Clamp((decimal)project.TrimStart, trimStart);
-            trimEnd.Value = Clamp((decimal)project.TrimEnd, trimEnd);
-            microphone.Checked = project.IncludeMicrophone;
-            systemAudio.Checked = project.IncludeSystemAudio;
-            transcribeMicrophone.Checked = project.TranscribeMicrophone;
-            transcribeSystem.Checked = project.TranscribeSystemAudio;
-            microphone.Enabled = project.AudioTracks.Any(track => track.Name == "microphone");
-            systemAudio.Enabled = project.AudioTracks.Any(track => track.Name == "system");
+            trimStart.Value = Clamp((decimal)Project.TrimStart, trimStart);
+            trimEnd.Value = Clamp((decimal)Project.TrimEnd, trimEnd);
+            microphone.Checked = Project.IncludeMicrophone;
+            systemAudio.Checked = Project.IncludeSystemAudio;
+            transcribeMicrophone.Checked = Project.TranscribeMicrophone;
+            transcribeSystem.Checked = Project.TranscribeSystemAudio;
+            microphone.Enabled = Project.AudioTracks.Any(track => track.Name == "microphone");
+            systemAudio.Enabled = Project.AudioTracks.Any(track => track.Name == "system");
             transcribeMicrophone.Enabled = microphone.Enabled;
             transcribeSystem.Enabled = systemAudio.Enabled;
-            Fill(cuts, project.Cuts.Select(cut => $"{FormatTime(cut.Start)} – {FormatTime(cut.End)}"));
-            Fill(covers, project.Redactions.Select(cover => $"{FormatTime(cover.Start)} – {FormatTime(cover.End)} · {cover.Width}×{cover.Height} px"));
-            Fill(bookmarks, project.Bookmarks.Select(BookmarkRow));
+            Fill(cuts, Project.Cuts.Select(cut => $"{FormatTime(cut.Start)} – {FormatTime(cut.End)}"));
+            Fill(covers, Project.Redactions.Select(cover => $"{FormatTime(cover.Start)} – {FormatTime(cover.End)} · {cover.Width}×{cover.Height} px"));
+            Fill(bookmarks, Project.Bookmarks.Select(BookmarkRow));
             SyncTimeline();
         }
         finally { syncing = false; }
         UpdateListActions();
-        preview.SourceSize = new(project.Width, project.Height);
-        timing.Text = $"Original: {FormatTime(project.DurationSeconds)} · {project.Width} × {project.Height} px · Export: {FormatTime(EditedDuration())} · {Amount(project.Cuts.Count, "borttaget mittavsnitt", "borttagna mittavsnitt")}, {Amount(project.Redactions.Count, "övertäckning", "övertäckningar")}";
+        preview.SourceSize = new(Project.Width, Project.Height);
+        timing.Text = $"Original: {FormatTime(Project.DurationSeconds)} · {Project.Width} × {Project.Height} px · Export: {FormatTime(Timeline.KeptDuration(Project))} · {Amount(Project.Cuts.Count, "borttaget mittavsnitt", "borttagna mittavsnitt")}, {Amount(Project.Redactions.Count, "övertäckning", "övertäckningar")}";
         timing.AccessibleName = $"{FileName}, {timing.Text}";
-        Text = $"ScreenPrompt · Granska och redigera video{(dirty ? " *" : "")}";
+        Text = $"ScreenPrompt · Granska och redigera video{(edited.HasUnsavedWork ? " *" : "")}";
         UpdateBand();
         Arrange();
     }
     private static string Amount(int count, string one, string several) => $"{count} {(count == 1 ? one : several)}";
-    private string FileName => Path.GetFileName(savedProjectPath ?? project.SourcePath);
+    private string FileName => Path.GetFileName(edited.SavedPath ?? Project.SourcePath);
 
     // The chosen row stays chosen as long as the list has the same rows.
     private static void Fill(ListBox list, IEnumerable<object> rows)
@@ -199,10 +200,10 @@ public sealed partial class VideoReviewForm : Form
     /// <summary>Each stop says how far the work has come. Nothing leads away while a job runs.</summary>
     private void UpdateBand()
     {
-        var recorded = Path.GetFullPath(project.SourcePath).StartsWith(Path.GetFullPath(session.DirectoryPath) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-        var images = project.Prompt.SelectedImagePaths.Count;
-        var hasText = !string.IsNullOrWhiteSpace(project.Prompt.OriginalTranscript?.Text) || !string.IsNullOrWhiteSpace(project.Prompt.Draft);
-        band.SetStatus(WayStop.Record, recorded && savedProjectPath is null ? $"{Length(project.DurationSeconds)} inspelat" : "Video öppnad");
+        var recorded = Path.GetFullPath(Project.SourcePath).StartsWith(Path.GetFullPath(session.DirectoryPath) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        var images = Project.Prompt.SelectedImagePaths.Count;
+        var hasText = !string.IsNullOrWhiteSpace(Project.Prompt.OriginalTranscript?.Text) || !string.IsNullOrWhiteSpace(Project.Prompt.Draft);
+        band.SetStatus(WayStop.Record, recorded && edited.SavedPath is null ? $"{Length(Project.DurationSeconds)} inspelat" : "Video öppnad");
         band.SetStatus(WayStop.Review, images switch { 0 => "Inga bilder valda", 1 => "1 bild vald", _ => $"{images} bilder valda" });
         band.SetStatus(WayStop.HandOver, hasText ? "Text klar" : "Ingen text än");
         band.SetStopEnabled(WayStop.Record, !busy && recordRequested is not null);
@@ -294,7 +295,7 @@ public sealed partial class VideoReviewForm : Form
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
-        if (!DiagnosticMode) SetPosition(project.TrimStart);
+        if (!DiagnosticMode) SetPosition(Project.TrimStart);
     }
     protected override void OnActivated(EventArgs e) { base.OnActivated(e); ApplyTheme(); }
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)

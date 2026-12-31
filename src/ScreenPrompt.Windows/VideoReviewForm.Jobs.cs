@@ -1,7 +1,4 @@
 using System.Diagnostics;
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
 using ScreenPrompt.Media;
 
 namespace ScreenPrompt;
@@ -11,7 +8,6 @@ public sealed partial class VideoReviewForm
     private CancellationTokenSource? operationCancellation;
     private Task operationTask = Task.CompletedTask;
     private readonly List<FrameEditorSession> frameEditors = [];
-    private readonly Dictionary<string, string> exportEncoders = new(StringComparer.OrdinalIgnoreCase);
     private string encoderNotice = "";
 
     // A failed job has already been reported. It must not fail the next job or stop the window from closing.
@@ -51,26 +47,16 @@ public sealed partial class VideoReviewForm
 
     private async Task<string> EnsureExportAsync(CancellationToken token)
     {
-        if (project.TrimEnd <= project.TrimStart || EditedDuration() <= 0)
-            throw new InvalidOperationException("Ingen video återstår efter klippen.");
-        var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(project))));
-        var path = Path.Combine(session.DirectoryPath, $"edited-{fingerprint}.mp4");
-        if (!File.Exists(path))
-        {
-            await media.ExportAsync(project, path, token);
-            exportEncoders[path] = media.LastEncoder ?? "okänd";
-        }
-        token.ThrowIfCancellationRequested();
-        encoderNotice = EncoderStatus(path);
-        return path;
+        var file = await editedVideo.EnsureAsync(Project, token);
+        encoderNotice = EncoderStatus(file.Encoder);
+        return file.Path;
     }
-    private string EncoderStatus(string path)
+    private static string EncoderStatus(string? encoder) => encoder switch
     {
-        if (!exportEncoders.TryGetValue(path, out var encoder)) return "Tidigare renderad export.";
-        return encoder.StartsWith("libx264", StringComparison.OrdinalIgnoreCase)
-            ? $"CPU-kodning: {encoder}. Exporten kan använda mer CPU."
-            : $"Videokodare: {encoder}.";
-    }
+        null => "Tidigare renderad export.",
+        _ when encoder.StartsWith("libx264", StringComparison.OrdinalIgnoreCase) => $"CPU-kodning: {encoder}. Exporten kan använda mer CPU.",
+        _ => $"Videokodare: {encoder}.",
+    };
     /// <summary>Receipt for a finished export, with the encoder that made the file.</summary>
     private void ShowExported(string text) => SetMessage($"{text} · {encoderNotice}", StatusKind.Done);
 
@@ -96,7 +82,7 @@ public sealed partial class VideoReviewForm
     }
     private async Task SaveVideoToAsync(string destinationPath)
     {
-        if (IsProjectMedia(destinationPath))
+        if (Project.UsesFile(destinationPath))
         {
             ShowError("Välj ett annat filnamn", "Filen ingår i projektet och kan inte ersättas. Välj ett annat namn för den redigerade videon.");
             return;
@@ -118,13 +104,6 @@ public sealed partial class VideoReviewForm
             ShowExported("Den redigerade videon är sparad.");
         });
     }
-    private bool IsProjectMedia(string path)
-    {
-        var target = Path.GetFullPath(path);
-        return new[] { project.SourcePath }.Concat(project.AudioTracks.Select(track => track.Path))
-            .Concat(project.Overlays.Select(overlay => overlay.ImagePath)).Concat(project.SelectedImagePaths)
-            .Any(source => string.Equals(Path.GetFullPath(source), target, StringComparison.OrdinalIgnoreCase));
-    }
 
     // ---- The project file --------------------------------------------------------------------------------------
 
@@ -137,19 +116,16 @@ public sealed partial class VideoReviewForm
     }
     private string? ChooseProjectPath()
     {
-        using var dialog = new SaveFileDialog { Filter = "ScreenPrompt-projekt|*.screenprompt", FileName = savedProjectPath is null ? $"ScreenPrompt-{DateTime.Now:yyyyMMdd-HHmmss}.screenprompt" : Path.GetFileName(savedProjectPath), InitialDirectory = savedProjectPath is null ? AppPaths.Root : Path.GetDirectoryName(savedProjectPath), Title = "Spara projekt med originalvideo och separata ljudkällor" };
+        using var dialog = new SaveFileDialog { Filter = "ScreenPrompt-projekt|*.screenprompt", FileName = edited.SavedPath is null ? $"ScreenPrompt-{DateTime.Now:yyyyMMdd-HHmmss}.screenprompt" : Path.GetFileName(edited.SavedPath), InitialDirectory = edited.SavedPath is null ? AppPaths.Root : Path.GetDirectoryName(edited.SavedPath), Title = "Spara projekt med originalvideo och separata ljudkällor" };
         return dialog.ShowDialog(this) == DialogResult.OK ? dialog.FileName : null;
     }
     private async Task SaveProjectToAsync(string path, CancellationToken token)
     {
         SaveOpenImages();
-        var savedVersion = changeVersion;
-        await ProjectStore.SaveAsync(project, path, token);
-        token.ThrowIfCancellationRequested();
-        savedProjectPath = path; dirty = changeVersion != savedVersion; SyncControls();
+        await edited.SaveAsync(path, token);
         SetMessage("Projektet är sparat med originalmaterial och redigeringar. Exportera video när du vill dela enbart slutresultatet.", StatusKind.Done);
     }
-    public void MarkSaved(string path) { savedProjectPath = path; dirty = false; SyncControls(); }
+    public void MarkSaved(string path) => edited.MarkSaved(path);
 
     // ---- Frames in the image editor ----------------------------------------------------------------------------
 
@@ -159,7 +135,7 @@ public sealed partial class VideoReviewForm
         bool retained = false;
         try
         {
-            await media.ExtractFrameAsync(project, (double)current.Value, path, token);
+            await media.ExtractFrameAsync(Project, (double)current.Value, path, token);
             token.ThrowIfCancellationRequested();
             using var stream = File.OpenRead(path);
             using var file = new Bitmap(stream);
@@ -167,8 +143,7 @@ public sealed partial class VideoReviewForm
             var editor = new EditorForm(document, ownerSaves: true) { DiagnosticMode = DiagnosticMode };
             var frame = new FrameEditorSession(editor, document, path);
             frameEditors.Add(frame);
-            project.SelectedImagePaths.Add(path); MarkDirty(); retained = true;
-            promptReview?.RefreshImages();
+            edited.AddPicture(path); retained = true;
             FollowEditor(frame);
             if (recordRequested is not null) editor.RecordRequested += (_, _) => recordRequested?.Invoke();
             editor.HandOverRequested += (_, _) => OpenPrompt();
@@ -179,12 +154,7 @@ public sealed partial class VideoReviewForm
     }
     private void FollowEditor(FrameEditorSession frame)
     {
-        frame.Editor.Edited += () =>
-        {
-            var firstChange = !dirty;
-            MarkDirty();
-            if (firstChange) SyncControls();
-        };
+        frame.Editor.Edited += edited.MarkUnsaved;
         frame.Editor.FormClosing += (_, e) =>
         {
             // When the review closes, OnFormClosing saves the markings and asks before it is approved.
@@ -213,12 +183,9 @@ public sealed partial class VideoReviewForm
         using var rendered = frame.Document.Render();
         var flattenedPath = Path.Combine(session.DirectoryPath, $"annotated-{Guid.NewGuid():N}.png");
         rendered.Save(flattenedPath, System.Drawing.Imaging.ImageFormat.Png);
-        var index = project.SelectedImagePaths.IndexOf(frame.Path);
-        if (index >= 0) project.SelectedImagePaths[index] = flattenedPath;
-        var promptIndex = project.Prompt.SelectedImagePaths.IndexOf(frame.Path);
-        if (promptIndex >= 0) project.Prompt.SelectedImagePaths[promptIndex] = flattenedPath;
+        var previous = frame.Path;
         frame.Path = flattenedPath; frame.SavedVersion = frame.Editor.Version;
-        MarkDirty(); SyncControls(); promptReview?.RefreshImages();
+        edited.ReplacePicture(previous, flattenedPath);
     }
 
     // ---- The next stop -----------------------------------------------------------------------------------------
@@ -234,15 +201,14 @@ public sealed partial class VideoReviewForm
         }
         if (promptReview is null || promptReview.IsDisposed)
         {
-            promptReview = new PromptReviewForm(() => project, session.DirectoryPath, saveOpenImages: SaveOpenImages) { DiagnosticMode = DiagnosticMode };
-            promptReview.Changed += (_, _) => { MarkDirty(); SyncControls(); };
+            promptReview = new PromptReviewForm(edited, session.DirectoryPath, saveOpenImages: SaveOpenImages) { DiagnosticMode = DiagnosticMode };
             promptReview.FormClosed += (_, _) => promptReview = null;
             promptReview.ReviewRequested += (_, _) => { if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); };
             if (recordRequested is not null) promptReview.RecordRequested += (_, _) => recordRequested?.Invoke();
             promptReview.Show(this);
         }
         else { promptReview.RefreshImages(); promptReview.Show(); promptReview.Activate(); }
-        if (transcribeAfterStop && !DiagnosticMode && project.Prompt.AutoTranscribe && project.AudioTracks.Count > 0)
+        if (transcribeAfterStop && !DiagnosticMode && Project.Prompt.AutoTranscribe && Project.AudioTracks.Count > 0)
             _ = promptReview.StartDefaultTranscriptionAsync();
     }
 

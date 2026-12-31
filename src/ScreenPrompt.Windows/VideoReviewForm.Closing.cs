@@ -44,9 +44,9 @@ public sealed partial class VideoReviewForm
             await Settled(operationTask); await Settled(previewTask);
             if (disposed) return;
             try { SaveOpenImages(); }
-            catch (Exception error) when (ExpectedFailure.IsImage(error)) { MarkDirty(); /* The question below remains: Yes tries again and reports, No discards. */ }
+            catch (Exception error) when (ExpectedFailure.IsImage(error)) { edited.MarkUnsaved(); /* The question below remains: Yes tries again and reports, No discards. */ }
             // Image editors stay open while the project is written, so new markings bring the question back.
-            while (dirty && !DiagnosticMode)
+            while (edited.HasUnsavedWork && !DiagnosticMode)
             {
                 var answer = AskToSave();
                 if (answer == DialogResult.Cancel) return;

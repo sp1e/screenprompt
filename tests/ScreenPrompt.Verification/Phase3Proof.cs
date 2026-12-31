@@ -228,13 +228,11 @@ internal static partial class Program
             var project = fixture.Snapshot();
             review = new(project, session) { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new(-30000, -30000), Opacity = 0 };
             SetDiagnostic(review);
-            var projectField = typeof(VideoReviewForm).GetField("project", BindingFlags.Instance | BindingFlags.NonPublic)!;
-            VideoProject Current() => (VideoProject)projectField.GetValue(review)!;
+            var edited = (EditedProject)typeof(VideoReviewForm).GetField("edited", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(review)!;
+            VideoProject Current() => edited.Current;
             var workspace = project.Prompt;
             review.Show();
-            var prior = project.Snapshot(); prior.TrimStart = 0;
-            var undo = (Stack<string>)typeof(VideoReviewForm).GetField("undo", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(review)!;
-            undo.Push(JsonSerializer.Serialize(prior));
+            Require(edited.Edit(video => video.TrimEnd -= 0.1), "The fixture could not be trimmed");
             typeof(VideoReviewForm).GetMethod("Undo", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(review, null);
             Require(!ReferenceEquals(project, Current()) && ReferenceEquals(workspace, Current().Prompt), "Video undo lost the current prompt workspace");
             typeof(VideoReviewForm).GetMethod("Redo", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(review, null);
@@ -249,7 +247,7 @@ internal static partial class Program
                 }
                 throw new InvalidOperationException("Unreachable synthetic transcription completion");
             }
-            prompt = new(Current, session.DirectoryPath, Pending)
+            prompt = new(edited, session.DirectoryPath, Pending)
             { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new(-30000, -30000), Opacity = 0 };
             SetDiagnostic(prompt);
             typeof(VideoReviewForm).GetField("promptReview", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(review, prompt);
