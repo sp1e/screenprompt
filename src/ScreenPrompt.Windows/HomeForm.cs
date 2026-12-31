@@ -145,7 +145,7 @@ public sealed class HomeForm : Form
     private void ImportImage()
     {
         using var picker = new OpenFileDialog { Filter = "Bilder|*.png;*.jpg;*.jpeg;*.bmp|Alla filer|*.*", Title = "Välj en bild att markera" };
-        if (picker.ShowDialog(this) != DialogResult.OK) return;
+        if (picker.ShowOutsideVideo(this) != DialogResult.OK) return;
         try
         {
             using var source = Image.FromFile(picker.FileName);
@@ -164,7 +164,7 @@ public sealed class HomeForm : Form
     private void CopyVideo()
     {
         using var picker = new OpenFileDialog { Filter = "Videofiler|*.mp4;*.webm;*.mov;*.mkv", Title = "Välj en befintlig videofil att kopiera" };
-        if (picker.ShowDialog(this) != DialogResult.OK) return;
+        if (picker.ShowOutsideVideo(this) != DialogResult.OK) return;
         try { ClipboardService.CopyFile(picker.FileName); Tell("Videofilen är kopierad. Klistra in i ett program som tar emot videofiler. En tillfällig fil behålls för inklistringen.", StatusKind.Done); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ExternalException or ArgumentException) { Tell("Videofilen kunde inte kopieras. Välj MP4, WebM, MOV eller MKV och försök igen.", StatusKind.Error); }
     }

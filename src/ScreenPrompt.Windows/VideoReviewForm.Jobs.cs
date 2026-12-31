@@ -78,7 +78,7 @@ public sealed partial class VideoReviewForm
     {
         if (busy || closing) return;
         using var dialog = new SaveFileDialog { Filter = "MP4-video|*.mp4", FileName = $"ScreenPrompt-{DateTime.Now:yyyyMMdd-HHmmss}.mp4", InitialDirectory = AppPaths.Root };
-        if (dialog.ShowDialog(this) == DialogResult.OK) await SaveVideoToAsync(dialog.FileName);
+        if (dialog.ShowOutsideVideo(this) == DialogResult.OK) await SaveVideoToAsync(dialog.FileName);
     }
     private async Task SaveVideoToAsync(string destinationPath)
     {
@@ -117,7 +117,7 @@ public sealed partial class VideoReviewForm
     private string? ChooseProjectPath()
     {
         using var dialog = new SaveFileDialog { Filter = "ScreenPrompt-projekt|*.screenprompt", FileName = edited.SavedPath is null ? $"ScreenPrompt-{DateTime.Now:yyyyMMdd-HHmmss}.screenprompt" : Path.GetFileName(edited.SavedPath), InitialDirectory = edited.SavedPath is null ? AppPaths.Root : Path.GetDirectoryName(edited.SavedPath), Title = "Spara projekt med originalvideo och separata ljudkällor" };
-        return dialog.ShowDialog(this) == DialogResult.OK ? dialog.FileName : null;
+        return dialog.ShowOutsideVideo(this) == DialogResult.OK ? dialog.FileName : null;
     }
     private async Task SaveProjectToAsync(string path, CancellationToken token)
     {

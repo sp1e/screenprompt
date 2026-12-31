@@ -129,6 +129,8 @@ internal static class RecordingWindows
     [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(IntPtr hook);
     [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr window, IntPtr details);
     [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr window, uint kind);
+    [StructLayout(LayoutKind.Sequential)] private struct SENTMESSAGE { public IntPtr Second, First; public uint Message; public IntPtr Window; }
     [DllImport("user32.dll")] private static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
     [DllImport("user32.dll")] private static extern bool GetWindowDisplayAffinity(IntPtr window, out uint affinity);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
@@ -152,22 +154,44 @@ internal static class RecordingWindows
     /// <summary>Keeps dialogs that open before Dispose out of the video. The exclusion applies per window and is not
     /// inherited from the owner, and Windows' own dialogs offer no other moment before they are drawn.</summary>
     public static IDisposable ExcludeDialogs() => new DialogExclusion();
+    /// <summary>Shows a dialog of Windows outside the video. It applies without a recording as well, because the shortcut can start
+    /// one while the dialog is open, and a file picker shows the names of the user's files.</summary>
+    public static DialogResult ShowOutsideVideo(this CommonDialog dialog, IWin32Window? owner = null)
+    {
+        using var excluded = ExcludeDialogs();
+        return dialog.ShowDialog(owner);
+    }
     private sealed class DialogExclusion : IDisposable
     {
         private readonly HashSet<IntPtr> opened = [], excluded = [];
-        private readonly HookCallback callback;
-        private readonly IntPtr hook;
-        public DialogExclusion() { callback = OnWindow; hook = SetWindowsHookEx(5, callback, IntPtr.Zero, GetCurrentThreadId()); }
+        private readonly HookCallback callback, messageCallback;
+        private readonly IntPtr hook, messageHook;
+        public DialogExclusion()
+        {
+            callback = OnWindow; messageCallback = OnMessage;
+            hook = SetWindowsHookEx(5, callback, IntPtr.Zero, GetCurrentThreadId());
+            messageHook = SetWindowsHookEx(4, messageCallback, IntPtr.Zero, GetCurrentThreadId());
+        }
         private IntPtr OnWindow(int code, IntPtr window, IntPtr details)
         {
             if (code == 3) opened.Add(window); // Created.
-            else if (code == 5 && opened.Contains(window) && GetWindowDisplayAffinity(window, out var affinity) && affinity == 0 // About to be activated.
-                && ExcludeFromCapture(window)) excluded.Add(window);
+            else if (code == 5) Exclude(window); // About to be activated.
             return CallNextHookEx(hook, code, window, details);
+        }
+        // An opened list or menu in a dialog is a window of its own that is never activated.
+        private IntPtr OnMessage(int code, IntPtr current, IntPtr details)
+        {
+            if (code == 0 && Marshal.PtrToStructure<SENTMESSAGE>(details) is { Message: 0x18 or 0x46 } sent // About to be shown or moved.
+                && GetAncestor(sent.Window, 2) == sent.Window) Exclude(sent.Window);
+            return CallNextHookEx(messageHook, code, current, details);
+        }
+        private void Exclude(IntPtr window)
+        {
+            if (opened.Contains(window) && GetWindowDisplayAffinity(window, out var affinity) && affinity == 0 && ExcludeFromCapture(window)) excluded.Add(window);
         }
         public void Dispose()
         {
-            UnhookWindowsHookEx(hook); GC.KeepAlive(callback);
+            UnhookWindowsHookEx(hook); UnhookWindowsHookEx(messageHook); GC.KeepAlive(callback); GC.KeepAlive(messageCallback);
             // The dialogs are gone. Any other window that opened meanwhile must be possible to capture again.
             foreach (var window in excluded) SetWindowDisplayAffinity(window, 0);
         }

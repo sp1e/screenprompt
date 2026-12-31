@@ -83,9 +83,8 @@ public sealed class RecordingBarForm : UiFittedForm
 
     private void PickColor(UiButton button)
     {
-        using var excluded = RecordingWindows.ExcludeDialogs();
         using var picker = new ColorDialog { Color = ink.StrokeColor };
-        if (picker.ShowDialog(this) == DialogResult.OK) button.Swatch = ink.StrokeColor = picker.Color;
+        if (picker.ShowOutsideVideo(this) == DialogResult.OK) button.Swatch = ink.StrokeColor = picker.Color;
     }
 
     private void SetDrawing(bool enabled) { draw.Toggled = enabled; ink.SetDrawing(enabled); }

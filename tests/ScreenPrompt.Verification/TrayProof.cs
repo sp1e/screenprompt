@@ -284,6 +284,30 @@ internal static partial class Program
             tray.ToggleRecording();
             await CloseReview();
         });
+        RunRecording("recording.file-pickers-are-excluded-from-the-video", root, video, "", async (tray, bar) =>
+        {
+            tray.ShowHome();
+            var home = await Shown<HomeForm>();
+            var visible = new List<string>();
+            foreach (var (name, open) in new (string, Action)[] { ("video", tray.OpenVideo), ("project", tray.OpenProject), ("image", () => Labelled<Button>(home, "Öppna bild…").PerformClick()), ("copy", () => Labelled<Button>(home, "Kopiera videofil…").PerformClick()) })
+            {
+                bar.BeginInvoke(open);
+                var picker = await NativeDialog();
+                await Task.Delay(400); // The picker fills its lists after it is shown.
+                if (!IsExcluded(picker)) visible.Add(name);
+                // An opened list is a window of its own.
+                foreach (var list in ChildrenOf(picker, "ComboBox")) { PostMessage(list, 0x014F, 1, 0); await Task.Delay(120); visible.AddRange(VisibleToRecorder(name)); PostMessage(list, 0x014F, 0, 0); await Task.Delay(50); }
+                // The suggestions under the name field show the user's file names.
+                foreach (var edit in ChildrenOf(picker, "Edit")) foreach (var letter in "C:\\") PostMessage(edit, 0x0102, letter, 0);
+                await Task.Delay(800);
+                visible.AddRange(VisibleToRecorder(name));
+                await Answer(picker, DialogResult.Cancel);
+                await Task.Delay(100);
+            }
+            Require(visible.Count == 0, "Visible to the recorder: " + string.Join(", ", visible.Distinct()));
+            tray.ToggleRecording();
+            await CloseReview();
+        });
         RunUi("recording.closed-window-is-explained-after-stop", async () =>
         {
             using var target = new Form { Text = "Syntetiskt fönster", StartPosition = FormStartPosition.Manual, Bounds = SyntheticScreen, ShowInTaskbar = false };
@@ -701,6 +725,24 @@ internal static partial class Program
         // The only button of an OK box has the cancel command, so that Esc also closes it.
         PostMessage(dialog, 0x0111, (nint)(answer == DialogResult.OK ? DialogResult.Cancel : answer), 0);
         await Until(() => !IsWindowVisible(dialog), "closed dialog");
+    }
+    private static List<nint> ChildrenOf(nint window, string type)
+    {
+        var found = new List<nint>();
+        EnumChildWindows(window, (child, _) => { var name = new StringBuilder(64); GetClassName(child, name, name.Capacity); if (name.ToString() == type) found.Add(child); return true; }, 0);
+        return found;
+    }
+    /// <summary>The lists that a picker has open and that the recorder would see.</summary>
+    private static List<string> VisibleToRecorder(string picker)
+    {
+        var found = new List<string>();
+        EnumThreadWindows(GetCurrentThreadId(), (window, _) =>
+        {
+            var name = new StringBuilder(64); GetClassName(window, name, name.Capacity);
+            if (IsWindowVisible(window) && !IsExcluded(window) && Control.FromHandle(window) is null && name.ToString() != "SysShadow") found.Add(picker + " " + name);
+            return true;
+        }, 0);
+        return found;
     }
     private static bool IsExcluded(nint window) => GetWindowDisplayAffinity(window, out var affinity) && affinity == 0x11;
 }

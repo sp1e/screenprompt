@@ -236,8 +236,8 @@ public sealed partial class TrayContext : ApplicationContext
     }
 
     private void ShowCaptureError(Exception e) => TrayMessages.Failure(e, Recording.HidesWindows);
-    private void OpenVideo() { if (!exiting && !disposed && !importing) { importing = true; TrackImport(OpenVideoAsync()); } }
-    private void OpenProject() { if (!exiting && !disposed && !importing) { importing = true; TrackImport(OpenProjectAsync()); } }
+    internal void OpenVideo() { if (!exiting && !disposed && !importing) { importing = true; TrackImport(OpenVideoAsync()); } }
+    internal void OpenProject() { if (!exiting && !disposed && !importing) { importing = true; TrackImport(OpenProjectAsync()); } }
     internal async void TrackImport(Task task)
     {
         imports.Add(task);
@@ -248,7 +248,7 @@ public sealed partial class TrayContext : ApplicationContext
     private async Task OpenVideoAsync()
     {
         using var picker = new OpenFileDialog { Filter = "Video|*.mp4;*.webm;*.mov;*.mkv", Title = "Välj video att redigera" };
-        if (picker.ShowDialog(home) != DialogResult.OK) return;
+        if (picker.ShowOutsideVideo(home) != DialogResult.OK) return;
         WorkSession? session = null;
         try
         {
@@ -264,7 +264,7 @@ public sealed partial class TrayContext : ApplicationContext
     private async Task OpenProjectAsync()
     {
         using var picker = new OpenFileDialog { Filter = "ScreenPrompt-projekt|*.screenprompt;*.spproj|Alla filer|*.*", Title = "Öppna redigerbart projekt" };
-        if (picker.ShowDialog(home) != DialogResult.OK) return;
+        if (picker.ShowOutsideVideo(home) != DialogResult.OK) return;
         WorkSession? session = null;
         try
         {

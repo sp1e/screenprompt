@@ -10,7 +10,7 @@ public sealed partial class TrayContext : IRecordingHost
     internal Func<string?> ChooseRecordingCopy { get; set; } = () =>
     {
         using var picker = new SaveFileDialog { Filter = "MP4-video|*.mp4", FileName = $"ScreenPrompt-{DateTime.Now:yyyyMMdd-HHmmss}.mp4", Title = "Spara en kopia av inspelningen" };
-        return picker.ShowDialog() == DialogResult.OK ? picker.FileName : null;
+        return picker.ShowOutsideVideo() == DialogResult.OK ? picker.FileName : null;
     };
 
     internal void ToggleRecording()

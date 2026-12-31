@@ -158,7 +158,7 @@ public sealed class EditorForm : PromptScaledForm
     private void ChooseColor()
     {
         using var dialog = new ColorDialog { Color = canvas.StrokeColor, FullOpen = true };
-        if (dialog.ShowDialog(this) == DialogResult.OK) { canvas.StrokeColor = dialog.Color; colorButton.Swatch = dialog.Color; }
+        if (dialog.ShowOutsideVideo(this) == DialogResult.OK) { canvas.StrokeColor = dialog.Color; colorButton.Swatch = dialog.Color; }
     }
     private void SelectTool(AnnotationTool tool)
     {
@@ -205,7 +205,7 @@ public sealed class EditorForm : PromptScaledForm
         try { Directory.CreateDirectory(AppPaths.Root); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { ShowError("Appens exportmapp kunde inte öppnas"); return; }
         using var dialog = new SaveFileDialog { Filter = "PNG-bild|*.png", FileName = $"ScreenPrompt-{DateTime.Now:yyyyMMdd-HHmmss}.png", InitialDirectory = AppPaths.Root };
-        if (dialog.ShowDialog(this) == DialogResult.OK) SaveImageTo(dialog.FileName);
+        if (dialog.ShowOutsideVideo(this) == DialogResult.OK) SaveImageTo(dialog.FileName);
     }
     private void SaveImageTo(string path)
     {
