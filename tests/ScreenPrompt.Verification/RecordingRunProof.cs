@@ -39,6 +39,13 @@ internal static partial class Program
             Equal("choose Starting, start-failed Starting, settled Idle", host.Log, "Calls to the host");
             Require(!Application.OpenForms.OfType<RecordingBarForm>().Any() && !Application.OpenForms.OfType<RecordingPreparationForm>().Any(), "A window remained");
         });
+        RunAlone("run.unexpected-failure-in-the-start-is-reported", root, video, "", async (run, host) =>
+        {
+            host.Choice = new(null!, false, false, "auto");
+            await run.StartAsync();
+            Equal("choose Starting, start-failed Starting, settled Idle", host.Log, "Calls to the host");
+            Require(!Application.OpenForms.OfType<RecordingPreparationForm>().Any(), "A window remained");
+        });
         RunAlone("run.cancelled-start-can-be-followed-by-a-recording", root, video, "", async (run, host) =>
         {
             var start = run.StartAsync(); run.CancelStart();

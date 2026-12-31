@@ -15,7 +15,7 @@ test('every change tells the page once what changed and marks the work as unsave
   work.open(film(), [2]); assert.deepEqual(changes, [{ video: true, edits: true, markers: true }]); assert.deepEqual(work.markers, [2]); assert.equal(work.dirty, true);
   changes.length = 0; work.putEdit('covers', -1, cover); assert.deepEqual(changes, [{ edits: true }]);
   changes.length = 0; work.mark(4); assert.deepEqual(changes, [{ markers: true, marker: 4 }]);
-  changes.length = 0; const image = shoot(work, 3); assert.deepEqual(changes, [{ images: true }]);
+  changes.length = 0; const image = shoot(work, 3); assert.deepEqual(changes, [{ images: true, added: true }]);
   changes.length = 0; work.selectImage(image, false); assert.deepEqual(changes, [{ selection: true }]); assert.deepEqual(work.selected(), []);
   work.clear(); assert.equal(work.dirty, false); assert.equal(work.video, null); assert.deepEqual(work.images, []); assert.deepEqual(work.markers, []);
 });
@@ -39,6 +39,11 @@ test('a removal is undone in its place until something else changes', () => {
   work.remove('images', 0, 'bild 1'); work.selectImage(b, false); assert.equal(work.undo.name, 'bild 1', 'A choice keeps the undo'); assert.deepEqual(released, []);
   assert.equal(work.undoRemove().image, a); assert.deepEqual(work.images, [a, b]); assert.deepEqual(released, []);
   work.remove('images', 0, 'bild 1'); work.mark(4); assert.equal(work.undo, null); assert.deepEqual(released, ['t2'], 'The thumbnail is freed when the undo ends');
+});
+test('a removal of something that is gone changes nothing', () => {
+  const { work, changes, released } = setup(); shoot(work, 1); work.remove('images', 0, 'bild 1'); changes.length = 0;
+  for (const field of ['images', 'markers', 'cuts', 'covers']) assert.equal(work.remove(field, 0, 'x'), false);
+  assert.deepEqual(changes, []); assert.deepEqual(released, []); assert.equal(work.undo.name, 'bild 1');
 });
 test('a second removal ends the first one, and clearing frees every thumbnail once', () => {
   const { work, released } = setup(); shoot(work, 1); shoot(work, 2); shoot(work, 3);

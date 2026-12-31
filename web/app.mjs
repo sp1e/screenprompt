@@ -51,8 +51,8 @@ function showChange(change) {
   if (change.marker !== undefined) chosen = change.marker;
   if (change.edits) { editing = null; renderEditLists(); }
   if (change.markers) renderMarkers();
-  // A series shows its images together when it is done.
-  if (change.images && !takingSeries) renderImages();
+  // A series shows its new images together when it is done. Every other change shows at once, so that a row is never out of date.
+  if (change.images && !(takingSeries && change.added)) renderImages();
   if (change.selection) { renderHandoff(); syncCovers(); controls(); }
   if (change.edits) draw();
 }
@@ -556,7 +556,7 @@ function moveMarker(index) {
 // ---- Undo of the latest removal
 const LISTS = { markers: 'marker-list', cuts: 'cut-list', covers: 'cover-list', images: 'image-list' }, LIST_TABS = { markers: 'image', cuts: 'cut', covers: 'cover' };
 function removeItem(field, index, name) {
-  review.remove(field, index, name); const removed = `${capital(name)} togs bort.`; if ($('undo-remove').disabled) { status(removed); return; }
+  if (!review.remove(field, index, name)) return; const removed = `${capital(name)} togs bort.`; if ($('undo-remove').disabled) { status(removed); return; }
   $('undo-remove').focus(); status(`${removed} Tryck på Ångra eller Ctrl+Z om det var fel.`);
 }
 function renderUndo() { const { undo } = review, button = $('undo-remove'); button.hidden = !undo; button.disabled = !undo || Boolean(job) || openingImage; button.setAttribute('aria-label', undo ? `Ångra borttagning av ${undo.name}` : 'Ångra borttagning'); }

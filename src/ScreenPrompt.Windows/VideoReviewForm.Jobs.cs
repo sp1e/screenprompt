@@ -143,7 +143,7 @@ public sealed partial class VideoReviewForm
             var editor = new EditorForm(document, ownerSaves: true) { DiagnosticMode = DiagnosticMode };
             var frame = new FrameEditorSession(editor, document, path);
             frameEditors.Add(frame);
-            edited.AddPicture(path); retained = true;
+            retained = true; edited.AddPicture(path);
             FollowEditor(frame);
             if (recordRequested is not null) editor.RecordRequested += (_, _) => recordRequested?.Invoke();
             editor.HandOverRequested += (_, _) => OpenPrompt();

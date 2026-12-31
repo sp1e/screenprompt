@@ -7,7 +7,8 @@ function sameVideo(a, b) { return a === b || Boolean(a && b) && a.size === b.siz
 // Every change goes through a method here. It keeps the rules that belong together (unsaved work, undo, missing covers) and then
 // tells the page once what changed, so no caller has to remember what follows from its change.
 //
-// onChange gets the parts that changed as true: video, edits, markers, images, selection. marker is the time to show as chosen.
+// onChange gets the parts that changed as true: video, edits, markers, images, selection. added is true when the only change is a new
+// image, and marker is the time to show as chosen.
 // The edits and marker lists are never changed in place. A method that throws has changed nothing.
 // onRelease gets every image that is gone for good, so that the page can free its thumbnail.
 export class ReviewWork {
@@ -66,7 +67,7 @@ export class ReviewWork {
   // ---- Images
   // How an image is taken now. The image keeps its own covers, because the edits are never changed in place.
   shotAt(time) { return { owner: this.video, time: frameTime(time, this.video.duration), crop: this.edits.crop, covers: this.edits.covers }; }
-  addImage({ blob, thumbnailUrl, time, shot }) { const image = this.#model.addImage({ blob, thumbnailUrl, time, shot }); this.#changed({ images: true }); return image; }
+  addImage({ blob, thumbnailUrl, time, shot }) { const image = this.#model.addImage({ blob, thumbnailUrl, time, shot }); this.#changed({ images: true, added: true }); return image; }
   // A choice does not end the undo: it changes no list.
   selectImage(image, selected) { image.selected = selected; this.dirty = true; this.#onChange({ selection: true }); }
   moveImage(id, direction) { const place = this.#model.move(id, direction); if (place >= 0) this.#changed({ images: true }); return place; }
@@ -78,13 +79,14 @@ export class ReviewWork {
   lacking(images = this.selected()) { return this.images.flatMap((image, i) => images.includes(image) && this.lacksCover(image) ? [i + 1] : []); }
 
   // ---- The latest removal
-  // A removed image is kept until the undo ends, with its thumbnail.
+  // A removed image is kept until the undo ends, with its thumbnail. Returns false when there is nothing at that place.
   remove(field, index, name) {
+    const list = field === 'images' || field === 'markers' ? this[field] : this.edits[field]; if (!(index in list)) return false;
     const undo = { name, field, index, edits: this.edits, markers: this.markers, image: null }; this.#dropUndo();
     if (field === 'images') undo.image = this.#model.remove(this.images[index].id);
     else if (field === 'markers') this.markers = this.markers.filter((_, i) => i !== index);
     else this.edits = { ...this.edits, [field]: this.edits[field].filter((_, i) => i !== index) };
-    this.#undo = undo; this.dirty = true; this.#onChange({ [this.#part(field)]: true });
+    this.#undo = undo; this.dirty = true; this.#onChange({ [this.#part(field)]: true }); return true;
   }
   // Returns what came back, or null.
   undoRemove() {

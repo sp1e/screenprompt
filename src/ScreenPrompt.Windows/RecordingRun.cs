@@ -77,9 +77,11 @@ internal sealed class RecordingRun(IRecordingHost host, Control dispatcher, bool
             if (choice is null) return;
             await BeginAsync(choice, preparation, startLifetime.Token);
         }
-        catch (Exception e) when (ExpectedFailure.Is(e))
+        catch (Exception e)
         {
+            // Nothing awaits this method, and the recorder may already be running. It is therefore stopped after an unexpected failure too.
             // The phase remains Starting, so that the message stays out of a new recording and the shortcut waits for the answer.
+            if (!ExpectedFailure.Is(e)) Program.WriteErrorReport(e);
             await ReleaseAsync();
             host.StartFailed(e);
         }

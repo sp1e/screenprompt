@@ -97,6 +97,15 @@ export async function reviewChecks({check,context,Workspace,ROOT,OUT,baseURL,err
       await page.waitForFunction(()=>document.querySelector('#source-info').textContent==='Ingen video vald.');await load(three);assert.equal(await app.id('capture-frame').isDisabled(),false,'The series no longer holds the image buttons');
       await page.waitForTimeout(10500);assert.equal(await app.failed(),false,await text('status'));assert.equal(await app.id('image-list').locator('li').count(),0);
     });
+    await check('changes to the image list during an image series show at once',async()=>{
+      const rows=()=>app.id('image-list').locator('li').count(),hold=()=>page.evaluate(()=>{const original=HTMLCanvasElement.prototype.toBlob;window.__heldBlobs=[];window.__releaseBlobs=()=>{HTMLCanvasElement.prototype.toBlob=original;for(const run of window.__heldBlobs.splice(0))run();};HTMLCanvasElement.prototype.toBlob=function(...args){window.__heldBlobs.push(()=>original.apply(this,args));};});
+      await load(three);for(const time of [1,2.5]){await goTo(time);await app.id('mark-playhead').click();}
+      await app.id('capture-markers').click();await page.waitForFunction(()=>document.querySelector('#image-count').textContent==='2 / 12');
+      await hold();await app.id('capture-markers').click();await page.waitForFunction(()=>window.__heldBlobs.length>0);
+      assert.equal(await page.evaluate(()=>{const button=document.querySelector('#image-list [aria-label="Ta bort bild 1"]');button.click();return document.querySelectorAll('#image-list li').length;}),1,'The removed image leaves the list during the series');
+      await page.evaluate(()=>{document.querySelector('#reset-work').click();document.querySelector('#question-go').click();});await page.waitForFunction(()=>document.querySelector('#source-info').textContent==='Ingen video vald.');
+      assert.equal(await rows(),0,'Cleared images stayed in the list');await page.evaluate(()=>window.__releaseBlobs());await page.waitForTimeout(500);assert.equal(await rows(),0);assert.equal(await app.failed(),false,await text('status'));
+    });
     await check('a failed import puts the old video back at the same place',async()=>{
       await load(three);await goTo(3);const source=await text('source-info');
       await page.evaluate(()=>{const video=document.querySelector('#source-video'),load=video.load;video.load=function(){delete video.load;load.call(video);video.dispatchEvent(new Event('error'));};});
