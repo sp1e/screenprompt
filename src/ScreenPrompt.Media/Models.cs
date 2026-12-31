@@ -41,6 +41,14 @@ public sealed class VideoProject
         IncludeMicrophone = IncludeMicrophone, IncludeSystemAudio = IncludeSystemAudio,
         SelectedImagePaths = [.. SelectedImagePaths], Prompt = Prompt.Snapshot()
     };
+
+    /// <summary>True for every file the project reads: video, sound, drawings and pictures. Such a file must never be replaced by an export.</summary>
+    public bool UsesFile(string path)
+    {
+        var target = Path.GetFullPath(path);
+        return new[] { SourcePath }.Concat(AudioTracks.Select(track => track.Path)).Concat(Overlays.Select(overlay => overlay.ImagePath)).Concat(SelectedImagePaths)
+            .Any(source => string.Equals(Path.GetFullPath(source), target, StringComparison.OrdinalIgnoreCase));
+    }
 }
 
 public static class Timeline
@@ -101,6 +109,24 @@ public static class Timeline
     }
 
     public static double OutputDuration(VideoProject p) => KeepRanges(p).Sum(r => r.End - r.Start);
+
+    /// <summary>The length to show while times are being changed. Times outside the video are clamped, and the answer is 0 when nothing remains.
+    /// OutputDuration is the strict counterpart for finished work.</summary>
+    public static double KeptDuration(VideoProject p)
+    {
+        var start = Math.Clamp(p.TrimStart, 0, p.DurationSeconds);
+        var end = Math.Clamp(p.TrimEnd, start, p.DurationSeconds);
+        double removed = 0, previousEnd = start;
+        foreach (var cut in p.Cuts.OrderBy(x => x.Start))
+        {
+            var cutStart = Math.Max(previousEnd, Math.Max(start, cut.Start));
+            var cutEnd = Math.Min(end, cut.End);
+            if (cutEnd <= cutStart) continue;
+            removed += cutEnd - cutStart;
+            previousEnd = cutEnd;
+        }
+        return Math.Max(0, end - start - removed);
+    }
     public static double? SourceToOutput(VideoProject p, double sourceSeconds)
     {
         if (!ValidNumber(sourceSeconds)) throw new ArgumentException("Ogiltig tidpunkt.");

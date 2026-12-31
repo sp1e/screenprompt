@@ -15,7 +15,7 @@ public sealed class MediaEngine
     public TimeSpan JobTimeout { get; set; } = TimeSpan.FromMinutes(20);
     public MediaEngine(string? ffmpegPath = null, string? ffprobePath = null)
     {
-        ffmpeg = ResolveTool(ffmpegPath, "ffmpeg"); ffprobe = ResolveTool(ffprobePath, "ffprobe");
+        ffmpeg = MediaTools.Resolve(ffmpegPath, "ffmpeg"); ffprobe = MediaTools.Resolve(ffprobePath, "ffprobe");
     }
 
     public async Task<MediaInfo> ProbeAsync(string path, CancellationToken cancellationToken = default)
@@ -365,20 +365,11 @@ public sealed class MediaEngine
     private static void RequireDistinctOutput(VideoProject p, string output)
     {
         if (!Path.IsPathFullyQualified(output)) throw new ArgumentException("Exporten behöver en fullständig lokal filsökväg.");
-        var target = Path.GetFullPath(output);
-        foreach (var source in new[] { p.SourcePath }.Concat(p.AudioTracks.Select(a => a.Path)).Concat(p.Overlays.Select(o => o.ImagePath)).Concat(p.SelectedImagePaths))
-            if (string.Equals(Path.GetFullPath(source), target, StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Exporten får inte ersätta projektets källmaterial.");
+        if (p.UsesFile(output)) throw new ArgumentException("Exporten får inte ersätta projektets källmaterial.");
     }
     private static string TemporaryNear(string output, string extension) => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(output))!, $".screenprompt-{Guid.NewGuid():N}.partial{extension}");
     internal static void DeleteTemporary(string path) { try { File.Delete(path); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
     internal static string N(double value) => value.ToString("0.#########", CultureInfo.InvariantCulture);
-    private static string ResolveTool(string? requested, string name)
-    {
-        if (!string.IsNullOrWhiteSpace(requested)) return requested;
-        var extension = OperatingSystem.IsWindows() ? ".exe" : "";
-        var local = Path.Combine(AppContext.BaseDirectory, "tools", name + extension);
-        return File.Exists(local) ? local : name + extension;
-    }
 }
 
 public sealed class MediaProcessException(int exitCode, string diagnostic) : IOException(

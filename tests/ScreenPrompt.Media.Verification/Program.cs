@@ -234,6 +234,7 @@ internal static partial class Program
             Require(!Directory.Exists(stale) && Directory.Exists(next.DirectoryPath), "New session did not clean expired inactive work");
             return Task.CompletedTask;
         });
+        await RunEditedProjectProofs();
         await RunTranscriptionProofs();
         await RunImportProofs();
         await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new { timestampUtc = DateTimeOffset.UtcNow, source = "Generated color segments, PNG layers and PCM sine waves only; no user audio or screen capture", mediaAssemblySha256 = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(typeof(MediaEngine).Assembly.Location))), checks = Checks, fixtureDirectory = root }, new JsonSerializerOptions { WriteIndented = true }));
