@@ -1,4 +1,5 @@
-import { FULL_FRAME, LIMITS, PromptModel, coverFieldRect, coverStyle, cropFieldRect, cropRect, cropSize, discardQuestion, editsDocument, imageFilename, fitSize, floorDecimals, frameTime, hasSourceWork, interval, isFullFrame, keepIntervals, markerTimes, missesCover, moveMarkerTime, normalizedRect, readEditsDocument, renderFrame, replaceQuestion, validateEdits } from './lib/domain.mjs';
+import { FULL_FRAME, LIMITS, coverFieldRect, coverStyle, cropFieldRect, cropRect, cropSize, discardQuestion, editsDocument, imageFilename, fitSize, floorDecimals, frameTime, interval, isFullFrame, keepIntervals, normalizedRect, readEditsDocument, renderFrame } from './lib/domain.mjs';
+import { ReviewWork } from './lib/review.mjs';
 import { TemporaryStore } from './lib/storage.mjs';
 import { CaptureSession, validateMediaBlob } from './lib/capture.mjs';
 import { abortable, checkAbort, extensionFor, loadVideo, releaseVideo, seekVideo } from './lib/media.mjs';
@@ -6,9 +7,11 @@ import { AnnotationModel, canvasBlob, drawnCovers } from './lib/annotations.mjs'
 import { runExport } from './lib/export.mjs';
 import { promptZip } from './lib/zip.mjs';
 const $ = id => document.getElementById(id);
-const model = new PromptModel(), mediaQuery = matchMedia('(prefers-color-scheme: dark)');
-const noEdits = (end = 0) => ({ start: 0, end, cuts: [], covers: [], crop: { ...FULL_FRAME } });
-let source, output, job, edits = noEdits(), annotation, annotationShot, frameHandle, frameTimer, previewDrawTime = -Infinity, pendingDraw, hasWork = false, previewSeeking = null, previewEpoch = 0, exportIndex = 0, sourceIndex = 0, editsIndex = 0, openingImage = false, markers = [], controlWindow = null, editing = null, undo = null;
+const mediaQuery = matchMedia('(prefers-color-scheme: dark)');
+// The review owns the work. source, edits and markers show its current values here and are assigned only in showChange.
+const review = new ReviewWork({ onChange: showChange, onRelease: image => URL.revokeObjectURL(image.thumbnailUrl) });
+let { video: source, edits, markers } = review;
+let output, job, annotation, annotationShot, frameHandle, frameTimer, previewDrawTime = -Infinity, pendingDraw, previewSeeking = null, previewEpoch = 0, exportIndex = 0, sourceIndex = 0, editsIndex = 0, openingImage = false, takingSeries = false, controlWindow = null, editing = null;
 // What the page shows: the step on the way, the tab under the video, the chosen marker (its time) and the image row with its choices open.
 let step = 'record', tab = 'image', chosen = null, openRow = null, elapsed = 0, liveAudio = '', imageOpener = null, reviewScroll = 0;
 const downloadUrls = new Map(), video = $('source-video'), canvas = $('review-canvas'), context = canvas.getContext('2d', { alpha: false }), question = $('question');
@@ -40,6 +43,19 @@ function seconds(time) { return `${number(time)} s`; }
 function clock(time) { return `${String(Math.floor(time / 60)).padStart(2, '0')}:${String(Math.floor(time % 60)).padStart(2, '0')}`; }
 function capital(text) { return `${text[0].toUpperCase()}${text.slice(1)}`; }
 function readNum(id) { return Number($(id).value); }
+
+// ---- The one place that shows a change in the review
+function showChange(change) {
+  ({ video: source, edits, markers } = review);
+  if (change.video) { chosen = null; if (source) showVideo(); }
+  if (change.marker !== undefined) chosen = change.marker;
+  if (change.edits) { editing = null; renderEditLists(); }
+  if (change.markers) renderMarkers();
+  // A series shows its images together when it is done.
+  if (change.images && !takingSeries) renderImages();
+  if (change.selection) { renderHandoff(); syncCovers(); controls(); }
+  if (change.edits) draw();
+}
 
 // ---- Status, errors and questions
 function status(text, error = false) { $('status').textContent = text; $('status-row').classList.toggle('f', error); $('status-error').hidden = !error; }
@@ -80,7 +96,7 @@ document.querySelectorAll('[data-stop]').forEach(stop => stop.querySelector('but
 $('to-handoff').addEventListener('click', () => showStep('handoff'));
 $('go-record').addEventListener('click', () => showStep('record'));
 function renderBand() {
-  const recording = isRecording(), here = step === 'annotate' ? 'review' : step, selected = model.selected().length, text = Boolean($('prompt-draft').value.trim());
+  const recording = isRecording(), here = step === 'annotate' ? 'review' : step, selected = review.selected().length, text = Boolean($('prompt-draft').value.trim());
   const done = { record: Boolean(source), review: selected > 0, handoff: text };
   for (const stop of document.querySelectorAll('[data-stop]')) {
     const name = stop.dataset.stop, current = name === here, past = STOPS.indexOf(name) < STOPS.indexOf(here) && done[name];
@@ -88,7 +104,7 @@ function renderBand() {
     if (current) stop.setAttribute('aria-current', 'step'); else stop.removeAttribute('aria-current');
   }
   $('stop-record-state').textContent = recording ? `Spelar in ${clock(elapsed)}` : source ? `${Math.round(source.duration)} s ${source.recorded ? 'inspelat' : 'importerat'}` : 'Ingen video än';
-  $('stop-review-state').textContent = !model.images.length ? 'Inga bilder' : selected === 1 ? '1 bild vald' : `${selected} bilder valda`;
+  $('stop-review-state').textContent = !review.images.length ? 'Inga bilder' : selected === 1 ? '1 bild vald' : `${selected} bilder valda`;
   $('stop-handoff-state').textContent = text ? 'Text klar' : 'Ingen text';
 }
 // A control that disappears must not take the keyboard focus with it.
@@ -106,9 +122,9 @@ function controls() {
   $('stop-recording').disabled = !recording; $('stop-recording').hidden = !recording;
   $('cancel-job').disabled = $('cancel-job').hidden = !job;
   $('download-rescue').hidden = !rescue; $('download-rescue').disabled = Boolean(job);
-  $('capture-frame').disabled = !source || Boolean(job) || openingImage || model.images.length >= LIMITS.images;
+  $('capture-frame').disabled = !source || Boolean(job) || openingImage || review.images.length >= LIMITS.images;
   $('copy-prompt').disabled = !$('prompt-draft').value.trim();
-  $('download-package').disabled = Boolean(job) || !$('prompt-draft').value.trim() && !model.selected().length;
+  $('download-package').disabled = Boolean(job) || !$('prompt-draft').value.trim() && !review.selected().length;
   $('mark-time').disabled = !recording || job.session.markers.length >= LIMITS.markers;
   $('control-window').hidden = !globalThis.documentPictureInPicture; $('control-window').disabled = !recording || Boolean(controlWindow);
   document.querySelectorAll('[data-foot]').forEach(el => { el.hidden = el.dataset.foot !== step || recording && el.id === 'start-recording'; });
@@ -119,7 +135,7 @@ function controls() {
   renderExport(); renderLive(); renderBand(); renderPromptRow(); syncControlWindow(); renderUndo(); keepFocus();
 }
 // An export shows the edits it was made from. After a later change it can lack a cover, so it is not handed out until a new export or an undo.
-function exportState() { return JSON.stringify({ ...edits, audio: $('export-audio').checked }); }
+function exportState() { return review.exportKey($('export-audio').checked); }
 function renderExport() { const old = Boolean(output) && output.state !== exportState(); $('download-video').disabled = !output || old || Boolean(job); if (output) $('export-info').textContent = old ? 'Den exporterade videon är äldre än redigeringarna. Exportera igen för att ladda ned den.' : output.info; }
 
 // ---- Recording
@@ -187,18 +203,19 @@ $('stop-recording').addEventListener('click', () => { job?.session?.stop(); $('s
 function fillFields(duration) {
   fillCrop(FULL_FRAME); $('crop-drag').checked = false; $('trim-start').value = '0'; $('trim-end').value = String(floorDecimals(duration)); $('cut-start').value = '0'; $('cut-end').value = String(floorDecimals(Math.min(1, duration))); $('cover-start').value = '0'; $('cover-end').value = String(floorDecimals(duration));
 }
+function showVideo() {
+  fillFields(source.duration); Object.assign(canvas, fitSize(source.width, source.height)); $('video-frame').style.setProperty('--ar', String(canvas.width / canvas.height)); $('seek').max = source.duration; $('seek').value = '0';
+  $('source-info').replaceChildren(make('b', '', source.label), ` ${seconds(source.duration)} · ${source.width} × ${source.height} · ${(source.size / 1024 ** 2).toFixed(1).replace('.', ',')} MiB · ${source.type}`);
+  $('export-info').textContent = 'Exportera igen efter ändringar. Exporten sker i realtid.'; $('recording-clock').textContent = '00:00';
+}
 async function acceptSource(result, label, signal, marks = [], filename = null) {
   const recorded = filename === null, at = video.currentTime; let url;
   try {
     const blob = await result.blob(); const metadata = await validateMediaBlob(blob, { signal, seconds: recorded ? Infinity : LIMITS.seconds }); if (signal?.aborted) throw new DOMException('Avbruten', 'AbortError');
     url = URL.createObjectURL(blob); endReview(); await loadVideo(video, url, signal); if (signal?.aborted) throw new DOMException('Avbruten', 'AbortError');
-    const previous = source, type = result.type || metadata.type; source = { ...metadata, type, result, url, label, recorded, filename: filename ?? `ScreenPrompt-original-${++sourceIndex}.${extensionFor(type)}` }; url = undefined; for (const image of model.images) image.earlier = image.missing;
-    if (previous) await releaseOwned(previous); if (recorded) await dropRescue();
-    if (output) { await releaseOwned(output); output = null; }
-    edits = noEdits(source.duration); editing = null; fillFields(source.duration);
-    Object.assign(canvas, fitSize(source.width, source.height)); $('video-frame').style.setProperty('--ar', String(canvas.width / canvas.height)); $('seek').max = source.duration; $('seek').value = '0';
-    $('source-info').replaceChildren(make('b', '', label), ` ${seconds(source.duration)} · ${source.width} × ${source.height} · ${(source.size / 1024 ** 2).toFixed(1).replace('.', ',')} MiB · ${source.type}`);
-    $('export-info').textContent = 'Exportera igen efter ändringar. Exporten sker i realtid.'; $('recording-clock').textContent = '00:00'; hasWork = true; chosen = null; markers = markerTimes(marks, source.duration); renderEditLists(); renderMarkers();
+    const previous = source, exported = output, type = result.type || metadata.type; output = null;
+    review.open({ ...metadata, type, result, url, label, recorded, filename: filename ?? `ScreenPrompt-original-${++sourceIndex}.${extensionFor(type)}` }, marks); url = undefined;
+    if (previous) await releaseOwned(previous); if (recorded) await dropRescue(); if (exported) await releaseOwned(exported);
     // A finished recording leads on, but neither it nor a file that was read pulls the user away while they write the prompt.
     if (step === 'record' || recorded && !document.activeElement?.matches('textarea')) { showTab('image'); showStep('review'); }
     draw(); status(markers.length ? `Videon är klar att granska. Öppna en av ${markers.length} markerade tidpunkter för att ta bilden därifrån.` : 'Videon är klar att granska. Välj en källtid, redigera eller ta en bild.');
@@ -207,17 +224,15 @@ async function acceptSource(result, label, signal, marks = [], filename = null) 
     if (url) { URL.revokeObjectURL(url); if (source) { try { await loadVideo(video, source.url); await seekReview(at); draw(); } catch (failure) { console.warn('Den tidigare videon kunde inte visas igen.', failure); } } }
     if (source?.result === result) throw error;
     if (!recorded) { await result.dispose(); throw error; }
-    await dropRescue(); rescue = { result, filename: `ScreenPrompt-original-${++sourceIndex}.${extensionFor(result.type)}` }; hasWork = true;
+    await dropRescue(); rescue = { result, filename: `ScreenPrompt-original-${++sourceIndex}.${extensionFor(result.type)}` }; review.touch();
     // Cancelling stops the check, not the recording: it is finished and exists nowhere else.
     throw new Error(`${signal?.aborted ? 'Kontrollen avbröts.' : error.message} Inspelningen finns kvar. Välj Ladda ned inspelningen.`, { cause: error });
   }
 }
 async function dropRescue() { if (!rescue) return; const old = rescue; rescue = null; await releaseOwned(old); }
 $('download-rescue').addEventListener('click', guard(async () => { if (!rescue) return; download(await rescue.result.blob(), rescue.filename); status('Inspelningens nedladdning har startats. Prova att öppna filen i en videospelare.'); }));
-// What a new video would throw away, or null when nothing is lost.
-function sourceLoss() { return source && (source.recorded || undo || hasSourceWork(edits, source.duration, markers, output)) ? replaceQuestion(source.recorded && !source.saved, Boolean(undo), Boolean(source.recorded && source.saved)) : null; }
 function recordingQuestion() {
-  const loss = sourceLoss(), refused = rescue ? 'Inspelningen som inte gick att öppna försvinner när nästa är klar.' : null;
+  const loss = review.lossOnNewVideo(Boolean(output)), refused = rescue ? 'Inspelningen som inte gick att öppna försvinner när nästa är klar.' : null;
   if (loss) return { title: 'Ersätta den öppna videon med en ny inspelning?', text: refused ? `${refused} ${loss}` : loss, stay: 'Behåll videon', go: 'Spela in ny' };
   return refused ? { title: 'Starta en ny inspelning?', text: refused, stay: 'Behåll inspelningen', go: 'Spela in ny' } : null;
 }
@@ -248,7 +263,7 @@ $('start-recording').addEventListener('click', guard(async () => {
 $('import-video').addEventListener('change', guard(async event => {
   const file = event.target.files[0]; event.target.value = ''; if (!file) return;
   // A recording exists only here until the user has saved the download from Ladda ned original.
-  const loss = sourceLoss();
+  const loss = review.lossOnNewVideo(Boolean(output));
   if (loss && !await ask({ title: 'Ersätta den öppna videon med filen?', text: loss, stay: 'Behåll videon', go: 'Öppna filen' })) { status('Den öppna videon är kvar.'); return; }
   await transact('import', async current => {
     status('Kontrollerar och läser videon…'); await validateMediaBlob(file, { signal: current.controller.signal });
@@ -302,7 +317,7 @@ function renderTimeline() {
   const unit = [.1, .2, .5, 1, 2, 5, 10, 15, 30, 60].find(size => total / size <= 6) ?? 120, label = time => `${String(Number(time.toFixed(1))).replace('.', ',')} s`;
   for (let i = 0; i * unit < total * .92; i++) { const mark = make('span', '', label(i * unit)); mark.style.left = percent(i * unit); $('timeline-axis').append(mark); }
   const end = make('span', '', label(total)); end.style.left = '100%'; $('timeline-axis').append(end);
-  markers.forEach((time, i) => { const flag = make('button', `fl${markerImage(time) >= 0 ? ' med' : ''}`, String(i + 1)); flag.type = 'button'; flag.tabIndex = -1; flag.dataset.index = String(i); flag.style.left = percent(time); flag.title = `Tidpunkt ${i + 1}: ${seconds(time)}`; flag.addEventListener('click', guard(() => visitMarker(i))); $('timeline-flags').append(flag); });
+  markers.forEach((time, i) => { const flag = make('button', `fl${review.imageAt(time) >= 0 ? ' med' : ''}`, String(i + 1)); flag.type = 'button'; flag.tabIndex = -1; flag.dataset.index = String(i); flag.style.left = percent(time); flag.title = `Tidpunkt ${i + 1}: ${seconds(time)}`; flag.addEventListener('click', guard(() => visitMarker(i))); $('timeline-flags').append(flag); });
   $('playhead').style.left = percent(video.currentTime); syncChosen(); renderHandles();
 }
 // The cut or cover that is being changed can be dragged at its ends; the fields hold the values.
@@ -332,9 +347,9 @@ tabs.forEach((button, i) => {
 });
 
 // ---- Edits
-function changedEdits(candidate) { validateEdits(source.duration, candidate); edits = candidate; editing = null; hasWork = true; renderEditLists(); draw(); status(`Ändringen syns i granskningen. Exportera videon för att ta med den.${missingNote()}`); }
-$('apply-trim').addEventListener('click', guard(() => { changedEdits({ ...edits, start: readNum('trim-start'), end: readNum('trim-end') }); }));
-$('add-cut').addEventListener('click', guard(() => { const index = editingIndex('cuts'); if (index < 0 && edits.cuts.length >= 64) throw new Error('Du kan lägga till högst 64 mittklipp.'); const cut = interval(readNum('cut-start'), readNum('cut-end'), source.duration); changedEdits({ ...edits, cuts: placed(edits.cuts, index, cut) }); }));
+function editsChanged() { status(`Ändringen syns i granskningen. Exportera videon för att ta med den.${missingNote()}`); }
+$('apply-trim').addEventListener('click', guard(() => { review.changeEdits({ ...edits, start: readNum('trim-start'), end: readNum('trim-end') }); editsChanged(); }));
+$('add-cut').addEventListener('click', guard(() => { const index = editingIndex('cuts'); if (index < 0 && edits.cuts.length >= 64) throw new Error('Du kan lägga till högst 64 mittklipp.'); const cut = interval(readNum('cut-start'), readNum('cut-end'), source.duration); review.putEdit('cuts', index, cut); editsChanged(); }));
 // Nu fills a time field with the playhead, which is source time like every edit.
 document.querySelectorAll('[data-now]').forEach(button => button.addEventListener('click', guard(() => { if (!source) return; const time = floorDecimals(video.currentTime); $(button.dataset.now).value = String(time); renderHandles(); status(`${button.getAttribute('aria-label').slice(4)} är satt till ${String(time).replace('.', ',')} s.`); })));
 const RECT_KEYS = ['x', 'y', 'width', 'height'];
@@ -343,12 +358,11 @@ function setCoverKind(kind) { document.querySelector(`input[name="cover-kind"][v
 function fieldRect(prefix) { return Object.fromEntries(RECT_KEYS.map(key => [key, readNum(`${prefix}-${key}`)])); }
 function fillRect(prefix, rect) { for (const key of RECT_KEYS) $(`${prefix}-${key}`).value = String(rect[key]); }
 function fillCrop(crop) { fillRect('crop', crop); }
-$('add-cover').addEventListener('click', guard(() => { const index = editingIndex('covers'); if (index < 0 && edits.covers.length >= 64) throw new Error('Du kan lägga till högst 64 övertäckningar.'); const cover = { ...interval(readNum('cover-start'), readNum('cover-end'), source.duration), ...normalizedRect(fieldRect('cover')), ...coverStyle({ kind: coverKind(), color: $('cover-color').value }) }; changedEdits({ ...edits, covers: placed(edits.covers, index, cover) }); }));
+$('add-cover').addEventListener('click', guard(() => { const index = editingIndex('covers'); if (index < 0 && edits.covers.length >= 64) throw new Error('Du kan lägga till högst 64 övertäckningar.'); const cover = { ...interval(readNum('cover-start'), readNum('cover-end'), source.duration), ...normalizedRect(fieldRect('cover')), ...coverStyle({ kind: coverKind(), color: $('cover-color').value }) }; review.putEdit('covers', index, cover); editsChanged(); }));
 document.querySelectorAll('input[name="cover-kind"]').forEach(choice => choice.addEventListener('change', () => { setCoverKind(coverKind()); editButtons(); updateFrameBox(); }));
 $('review-tools').addEventListener('input', () => { renderHandles(); updateFrameBox(); });
 // Ändra loads a cut or a cover into the add fields; the add button then saves it in its place.
 function editingIndex(field) { return editing?.field === field ? editing.index : -1; }
-function placed(list, index, item) { return index < 0 ? [...list, item] : list.map((old, i) => i === index ? item : old); }
 function editButtons() {
   const frame = coverKind() === 'frame', cut = editingIndex('cuts'), cover = editingIndex('covers');
   $('add-cut-label').textContent = cut < 0 ? 'Ta bort mittavsnitt' : `Spara klipp ${cut + 1}`; $('cut-form-title').textContent = cut < 0 ? 'Ta bort en bit' : `Ändra klipp ${cut + 1}`; $('cut-form').classList.toggle('andras', cut >= 0);
@@ -374,30 +388,28 @@ function startEditing(field, index, name) {
   status(`Värdena för ${name} är ifyllda. Ändra dem och välj ${$(`add-${prefix}-label`).textContent}.`);
 }
 function stopEditing(field, index, name) { editing = null; renderEditLists(); $(field === 'cuts' ? 'cut-list' : 'cover-list').children[index]?.querySelector('button')?.focus(); status(`Ändringen av ${name} är avbruten.`); }
-function editRow(field, listId, item, index) {
+function editRow(field, item, index) {
   const name = field === 'cuts' ? 'Klipp' : item.kind === 'frame' ? 'Ram' : 'Svart ruta', itemName = `${name.toLowerCase()} ${index + 1}`, active = editingIndex(field) === index, li = make('li', active ? 'vald' : '');
   const change = actionButton(null, active ? 'Avbryt' : 'Ändra', active ? `Avbryt ändring av ${itemName}` : `Ändra ${itemName}`, () => active ? stopEditing(field, index, itemName) : startEditing(field, index, itemName), 'kn lit q');
-  const remove = actionButton(null, 'Ta bort', `Ta bort ${itemName}`, () => removeItem(itemName, listId, index, () => changedEdits({ ...edits, [field]: edits[field].filter((_, i) => i !== index) })), 'kn lit q fa1');
+  const remove = actionButton(null, 'Ta bort', `Ta bort ${itemName}`, () => removeItem(field, index, itemName), 'kn lit q fa1');
   for (const button of [change, remove]) { button.dataset.source = ''; button.disabled = Boolean(job) || openingImage; }
   li.append(make('span', '', `${name} ${index + 1}: ${number(item.start)}–${seconds(item.end)}`), change, remove); return li;
 }
 function renderEditLists() {
   const kept = source ? keepIntervals(source.duration, edits) : []; $('keep-info').textContent = $('export-keep').textContent = source ? `Exporten behåller ${seconds(keptSeconds(kept))} av ${seconds(source.duration)}, i ${kept.length} avsnitt.` : '';
   const size = source ? cropSize(source, edits.crop) : null; $('crop-info').textContent = !size ? 'Hela bilden exporteras.' : isFullFrame(edits.crop) ? `Hela bilden exporteras · ${size.width} × ${size.height} px.` : `Beskuren till ${size.width} × ${size.height} px. Exporten och nya bilder visar bara området.`;
-  for (const [field, name] of [['cuts', 'cut'], ['covers', 'cover']]) { const count = edits[field].length; $(`${name}-list`).replaceChildren(...edits[field].map((item, index) => editRow(field, `${name}-list`, item, index))); $(`${name}-empty`).hidden = count > 0; $(`tab-${name}-count`).hidden = !count; $(`tab-${name}-count`).textContent = String(count); }
+  for (const [field, name] of [['cuts', 'cut'], ['covers', 'cover']]) { const count = edits[field].length; $(`${name}-list`).replaceChildren(...edits[field].map((item, index) => editRow(field, item, index))); $(`${name}-empty`).hidden = count > 0; $(`tab-${name}-count`).hidden = !count; $(`tab-${name}-count`).textContent = String(count); }
   editButtons(); renderUndo(); renderExport(); renderTimeline(); updateFrameBox(); syncCovers();
 }
 function keptSeconds(ranges) { return ranges.reduce((sum, range) => sum + range.end - range.start, 0); }
-$('apply-crop').addEventListener('click', guard(() => { changedEdits({ ...edits, crop: cropRect(fieldRect('crop')) }); fillCrop(edits.crop); $('crop-drag').checked = false; }));
-$('clear-crop').addEventListener('click', guard(() => { fillCrop(FULL_FRAME); changedEdits({ ...edits, crop: { ...FULL_FRAME } }); }));
+$('apply-crop').addEventListener('click', guard(() => { review.changeEdits({ ...edits, crop: cropRect(fieldRect('crop')) }); editsChanged(); fillCrop(edits.crop); $('crop-drag').checked = false; }));
+$('clear-crop').addEventListener('click', guard(() => { fillCrop(FULL_FRAME); review.changeEdits({ ...edits, crop: { ...FULL_FRAME } }); editsChanged(); }));
 // The review canvas keeps the whole frame so the crop can be adjusted; the area outside it is dimmed.
 function drawCropFrame() {
   if (isFullFrame(edits.crop)) return; const { width, height } = canvas, c = edits.crop, x = c.x * width, y = c.y * height, w = c.width * width, h = c.height * height;
   context.save(); context.fillStyle = 'rgba(0, 0, 0, .6)'; context.fillRect(0, 0, width, y); context.fillRect(0, y + h, width, height - y - h); context.fillRect(0, y, x, h); context.fillRect(x + w, y, width - x - w, h);
   context.strokeStyle = '#fff'; context.lineWidth = Math.max(2, width / 400); context.setLineDash([8, 6]); context.strokeRect(x, y, w, h); context.restore();
 }
-// How an image is taken now. The edits object is never changed in place, so the image keeps its own covers.
-function shotAt(time) { return { time: frameTime(time, source.duration), crop: edits.crop, covers: edits.covers }; }
 async function croppedFrame() { const still = document.createElement('canvas'); Object.assign(still, cropSize(source, edits.crop)); try { renderFrame(still.getContext('2d', { alpha: false }), video, frameTime(video.currentTime, source.duration), edits.covers, edits.crop); return await createImageBitmap(still); } finally { still.width = still.height = 1; } }
 function relativePoint(event, target) { const bounds = target.getBoundingClientRect(), scale = Math.min(bounds.width / target.width, bounds.height / target.height), width = target.width * scale, height = target.height * scale, left = bounds.left + (bounds.width - width) / 2, top = bounds.top + (bounds.height - height) / 2; return { x: Math.max(0, Math.min(1, (event.clientX - left) / width)), y: Math.max(0, Math.min(1, (event.clientY - top) / height)) }; }
 
@@ -458,16 +470,16 @@ $('close-annotation').addEventListener('click', guard(() => leaveAnnotation()));
 document.addEventListener('keydown', event => { if (event.key !== 'Escape' || !annotation || question.open) return; event.preventDefault(); if (!event.repeat) guard(leaveAnnotation)(); }, true);
 // The seek waits for a jump in progress and gives the picture that belongs to the playhead, so its covers are the right ones.
 async function openFrame(opener = document.activeElement) {
-  if (openingImage || annotation) return; if (model.images.length >= LIMITS.images) throw new Error('Du har redan tolv bilder. Ta bort en bild först.');
+  if (openingImage || annotation) return; if (review.images.length >= LIMITS.images) throw new Error('Du har redan tolv bilder. Ta bort en bild först.');
   requireSavedEdits(); openingImage = true; controls(); pause(); draw(); const epoch = previewEpoch; let opened = false;
   // Leaving Granska while the picture is fetched means that the user no longer wants to mark it.
   const stopped = () => !source || previewEpoch !== epoch || job || step !== 'review' || question.open;
   try {
-    await seekReview(video.currentTime, true); if (stopped()) return; annotationShot = { ...shotAt(video.currentTime), at: video.currentTime }; const base = await croppedFrame(); if (stopped()) { base.close(); return; }
+    await seekReview(video.currentTime, true); if (stopped()) return; annotationShot = { shot: review.shotAt(video.currentTime), at: video.currentTime }; const base = await croppedFrame(); if (stopped()) { base.close(); return; }
     annotationCanvas.width = base.width; annotationCanvas.height = base.height; $('annotation-frame').style.setProperty('--ar', String(base.width / base.height)); annotation = new AnnotationModel(base, annotationCanvas); annotation.render(); opened = true;
   } finally { openingImage = false; controls(); }
   if (!opened) return;
-  imageOpener = opener; $('annotation-source').textContent = `Bild ${model.images.length + 1} · ${seconds(annotationShot.at)}`; annotationCount(); showStep('annotate', $('annotation-title')); status('Dra i bilden eller använd positionsfälten.');
+  imageOpener = opener; $('annotation-source').textContent = `Bild ${review.images.length + 1} · ${seconds(annotationShot.at)}`; annotationCount(); showStep('annotate', $('annotation-title')); status('Dra i bilden eller använd positionsfälten.');
 }
 $('capture-frame').addEventListener('click', guard(() => openFrame($('capture-frame'))));
 const THUMBNAIL = 400;
@@ -479,12 +491,12 @@ async function stillImage() {
   finally { still.width = still.height = 1; }
 }
 async function captureMarkers() {
-  if (openingImage || annotation) return; const free = LIMITS.images - model.images.length; if (free <= 0) throw new Error('Du har redan tolv bilder. Ta bort en bild först.');
-  requireSavedEdits(); openingImage = true; controls(); pause(); const epoch = previewEpoch, owner = source, total = markers.length; let added = 0;
+  if (openingImage || annotation) return; const free = LIMITS.images - review.images.length; if (free <= 0) throw new Error('Du har redan tolv bilder. Ta bort en bild först.');
+  requireSavedEdits(); openingImage = takingSeries = true; controls(); pause(); const epoch = previewEpoch, owner = source, total = markers.length; let added = 0;
   // Play does not change the epoch, so playback is checked before every seek as well as after it.
   const stopped = () => source !== owner || previewEpoch !== epoch || job || !video.paused;
-  try { for (const time of markers.slice(0, free)) { if (stopped()) break; await seekReview(time, true); if (stopped()) break; draw(); const at = video.currentTime, shot = shotAt(at), image = await stillImage(); if (source !== owner || previewEpoch !== epoch) { URL.revokeObjectURL(image.thumbnailUrl); break; } model.addImage({ ...image, time: at, owner, shot }); added++; } }
-  finally { openingImage = false; controls(); if (added && model.images.length) { hasWork = true; renderImages(); } }
+  try { for (const time of markers.slice(0, free)) { if (stopped()) break; await seekReview(time, true); if (stopped()) break; draw(); const at = video.currentTime, shot = review.shotAt(at), image = await stillImage(); if (source !== owner || previewEpoch !== epoch) { URL.revokeObjectURL(image.thumbnailUrl); break; } review.addImage({ ...image, time: at, shot }); added++; } }
+  finally { openingImage = takingSeries = false; controls(); if (added && review.images.length) renderImages(); }
   if (source !== owner) return;
   status(added === total ? `${added} bilder från de markerade tidpunkterna är valda för promptpaketet.` : added === free ? `${added} av ${total} tidpunkter blev bilder. Du kan behålla högst tolv bilder.` : `Serien avbröts efter ${added} av ${total} tidpunkter. De tagna bilderna finns kvar.`);
 }
@@ -503,22 +515,18 @@ annotationCanvas.addEventListener('pointerdown', event => { if (!annotation) ret
 annotationCanvas.addEventListener('pointermove', event => { if (!pendingDraw) return; const p = relativePoint(event, annotationCanvas); if (tool === 'pen') { if (pendingDraw.length < LIMITS.points) pendingDraw.push(p); } else pendingDraw[1] = p; try { annotation.render(actionFrom(pendingDraw)); } catch (error) { annotationError(error); } });
 annotationCanvas.addEventListener('pointerup', event => { if (!pendingDraw) return; const points = pendingDraw; pendingDraw = null; if (points.length < LIMITS.points) points.push(relativePoint(event, annotationCanvas)); addAnnotation(points); });
 annotationCanvas.addEventListener('pointercancel', () => { pendingDraw = null; annotation?.render(); });
-$('save-annotation').addEventListener('click', guard(async () => { if (!annotation || savingAnnotation) return; savingAnnotation = true; try { const { at, ...taken } = annotationShot, shot = { ...taken, drawn: drawnCovers(annotation.visible, taken.crop) }, blob = await annotation.flatten(); const small = await thumbnailBlob(annotationCanvas); model.addImage({ blob, thumbnailUrl: URL.createObjectURL(small), time: at, owner: source, shot }); hasWork = true; renderImages(); closeAnnotation(); status('Den utplattade bilden är vald för promptpaketet.'); } finally { savingAnnotation = false; } }));
+$('save-annotation').addEventListener('click', guard(async () => { if (!annotation || savingAnnotation) return; savingAnnotation = true; try { const { at, shot: taken } = annotationShot, shot = { ...taken, drawn: drawnCovers(annotation.visible, taken.crop) }, blob = await annotation.flatten(); const small = await thumbnailBlob(annotationCanvas); review.addImage({ blob, thumbnailUrl: URL.createObjectURL(small), time: at, shot }); closeAnnotation(); status('Den utplattade bilden är vald för promptpaketet.'); } finally { savingAnnotation = false; } }));
 
 // ---- Marked times
 // Marks from review join the marks from the recording, so the image series and the edits file cover both.
 function markPlayhead() {
   if (!source || job || annotation || openingImage) return; if (markers.length >= LIMITS.markers) { status('Du har redan markerat 24 tidpunkter.'); return; }
-  const next = markerTimes([...markers, video.currentTime], source.duration), added = next.find(time => !markers.includes(time));
-  if (next.length === markers.length || added === undefined) { status('Det finns redan en tidpunkt inom 0,25 s.'); return; }
-  markers = next; chosen = added; hasWork = true; renderMarkers(); status(`Tidpunkt ${next.indexOf(added) + 1} markerad vid ${seconds(added)}.`);
+  const index = review.mark(video.currentTime); status(index < 0 ? 'Det finns redan en tidpunkt inom 0,25 s.' : `Tidpunkt ${index + 1} markerad vid ${seconds(markers[index])}.`);
 }
 $('mark-playhead').addEventListener('click', guard(markPlayhead));
 $('undo-remove').addEventListener('click', guard(undoRemove));
-// The place in the list of the image that was taken at a marker in this video, or -1.
-function markerImage(time) { return model.images.findIndex(image => image.owner === source && Math.abs(image.time - time) <= .06); }
 function markerChip(time, i) {
-  const li = make('li'), chip = make('button', 'chip'), words = make('span'), image = markerImage(time); chip.type = 'button'; chip.dataset.source = ''; chip.disabled = !source || Boolean(job) || openingImage; chip.dataset.index = String(i);
+  const li = make('li'), chip = make('button', 'chip'), words = make('span'), image = review.imageAt(time); chip.type = 'button'; chip.dataset.source = ''; chip.disabled = !source || Boolean(job) || openingImage; chip.dataset.index = String(i);
   words.append(make('b', '', seconds(time)), make('span', 'd ls', image < 0 ? 'Ingen bild än' : `Bild ${image + 1}`)); chip.append(make('span', `nr${image < 0 ? '' : ' med'}`, String(i + 1)), words);
   chip.setAttribute('aria-label', `Tidpunkt ${i + 1}: ${seconds(time)}, ${image < 0 ? 'ingen bild än' : `bild ${image + 1}`}`); chip.addEventListener('click', guard(() => visitMarker(i))); li.append(chip); return li;
 }
@@ -537,42 +545,32 @@ function syncChosen() {
 }
 async function visitMarker(index) { if (openingImage || job || !source) return; const time = markers[index]; chosen = time; syncChosen(); if (tab !== 'image') showTab('image'); pause(); await seekReview(time); draw(); status(`Spelhuvudet står vid tidpunkt ${index + 1}, ${seconds(time)}.`); }
 $('marker-go').addEventListener('click', guard(() => visitMarker(markers.indexOf(chosen))));
-$('marker-open').addEventListener('click', guard(async () => { if (model.images.length >= LIMITS.images) throw new Error('Du har redan tolv bilder. Ta bort en bild först.'); pause(); await seekReview(chosen); draw(); await openFrame($('marker-open')); }));
+$('marker-open').addEventListener('click', guard(async () => { if (review.images.length >= LIMITS.images) throw new Error('Du har redan tolv bilder. Ta bort en bild först.'); pause(); await seekReview(chosen); draw(); await openFrame($('marker-open')); }));
 $('marker-move').addEventListener('click', guard(() => moveMarker(markers.indexOf(chosen))));
-$('marker-remove').addEventListener('click', guard(() => { const index = markers.indexOf(chosen); if (index < 0) return; removeItem(`tidpunkt ${index + 1}`, 'marker-list', index, () => { markers = markers.filter((_, i) => i !== index); renderMarkers(); }); }));
+$('marker-remove').addEventListener('click', guard(() => { const index = markers.indexOf(chosen); if (index < 0) return; removeItem('markers', index, `tidpunkt ${index + 1}`); }));
 function moveMarker(index) {
-  if (!source || job || annotation || openingImage) return; const moved = moveMarkerTime(markers, index, video.currentTime, source.duration);
-  if (!moved) { status('Det finns redan en tidpunkt inom 0,25 s.'); return; }
-  markers = moved.markers; chosen = markers[moved.index]; hasWork = true; renderMarkers(); status(`Tidpunkt ${moved.index + 1} flyttad till ${seconds(chosen)}.`);
+  if (!source || job || annotation || openingImage) return; const place = review.moveMarker(index, video.currentTime);
+  status(place < 0 ? 'Det finns redan en tidpunkt inom 0,25 s.' : `Tidpunkt ${place + 1} flyttad till ${seconds(markers[place])}.`);
 }
 
 // ---- Undo of the latest removal
-// An image removal keeps the image object, so its thumbnail URL lives until the undo ends.
-function undoState() { return { edits, markers, images: model.revision }; }
-function dropUndo() { if (undo?.image) URL.revokeObjectURL(undo.image.thumbnailUrl); undo = null; }
-function removeItem(name, listId, index, remove, image = null) {
-  dropUndo(); const before = { edits, markers }; remove(); undo = { name, listId, index, before, image, after: undoState() }; renderUndo();
-  const removed = `${capital(name)} togs bort.`; if ($('undo-remove').disabled) { status(removed); return; }
+const LISTS = { markers: 'marker-list', cuts: 'cut-list', covers: 'cover-list', images: 'image-list' }, LIST_TABS = { markers: 'image', cuts: 'cut', covers: 'cover' };
+function removeItem(field, index, name) {
+  review.remove(field, index, name); const removed = `${capital(name)} togs bort.`; if ($('undo-remove').disabled) { status(removed); return; }
   $('undo-remove').focus(); status(`${removed} Tryck på Ångra eller Ctrl+Z om det var fel.`);
 }
-function renderUndo() {
-  const now = undoState(); if (undo && (undo.after.edits !== now.edits || undo.after.markers !== now.markers || undo.after.images !== now.images)) dropUndo(); const button = $('undo-remove');
-  button.hidden = !undo; button.disabled = !undo || Boolean(job) || openingImage; button.setAttribute('aria-label', undo ? `Ångra borttagning av ${undo.name}` : 'Ångra borttagning');
-}
-const LIST_TABS = { 'marker-list': 'image', 'cut-list': 'cut', 'cover-list': 'cover' };
+function renderUndo() { const { undo } = review, button = $('undo-remove'); button.hidden = !undo; button.disabled = !undo || Boolean(job) || openingImage; button.setAttribute('aria-label', undo ? `Ångra borttagning av ${undo.name}` : 'Ångra borttagning'); }
 function undoRemove() {
-  renderUndo(); if (!undo || job || annotation || openingImage) return; const { name, listId, index, before, image } = undo;
-  if (image) { model.restore(image, index); undo = null; hasWork = true; renderImages(); }
-  else { undo = null; if (edits !== before.edits) editing = null; if (listId === 'marker-list') chosen = before.markers[index]; edits = before.edits; markers = before.markers; hasWork = true; showTab(LIST_TABS[listId]); renderEditLists(); renderMarkers(); draw(); }
+  if (!review.undo || job || annotation || openingImage) return; const { name, field, index, image } = review.undoRemove(); if (!image) showTab(LIST_TABS[field]);
   // The focus goes to what came back: its chip, its Fler val or its last button.
-  const row = $(listId).children[index], buttons = row?.querySelectorAll('button'); (row?.querySelector('.chip, .fler') ?? buttons?.[buttons.length - 1])?.focus(); status(`${capital(name)} är tillbaka.${missingNote(image ? model.selected().filter(item => item === image) : undefined)}`);
+  const row = $(LISTS[field]).children[index], buttons = row?.querySelectorAll('button'); (row?.querySelector('.chip, .fler') ?? buttons?.[buttons.length - 1])?.focus(); status(`${capital(name)} är tillbaka.${missingNote(image ? review.selected().filter(item => item === image) : undefined)}`);
 }
 
 // ---- Images for the prompt
 // Upp and Ned keep focus on the moved image; at the first or last place focus goes to the other direction.
 function moveImage(image, direction) {
-  const place = model.move(image.id, direction); if (place < 0) return;
-  hasWork = true; openRow = image.id; renderImages(); const row = $('image-list').children[place], up = row.querySelector('[data-move="-1"]'), down = row.querySelector('[data-move="1"]'), ahead = direction < 0 ? up : down;
+  openRow = image.id; const place = review.moveImage(image.id, direction); if (place < 0) return;
+  const row = $('image-list').children[place], up = row.querySelector('[data-move="-1"]'), down = row.querySelector('[data-move="1"]'), ahead = direction < 0 ? up : down;
   (ahead.disabled ? (direction < 0 ? down : up) : ahead).focus(); status(`Bild ${place - direction + 1} flyttad till plats ${place + 1}.`);
 }
 async function copyImage(image, i) {
@@ -583,42 +581,39 @@ async function copyImage(image, i) {
 function thumbnail(image, i, alt = `Bild ${i + 1} vid ${seconds(image.time)}`) { const box = make('span', 'mini'), img = make('img'); img.src = image.thumbnailUrl; img.alt = alt; img.loading = 'lazy'; box.append(img); return box; }
 function imageRow(image, i) {
   const li = make('li', 'bi'), label = make('label', 'kr'), checkbox = make('input'), words = make('span'), more = make('button', 'kn ik q fler'), actions = make('div', 'image-actions'), name = imageFilename(i + 1, image.time);
-  li.dataset.id = image.id; checkbox.type = 'checkbox'; checkbox.checked = image.selected; checkbox.addEventListener('change', () => { image.selected = checkbox.checked; hasWork = true; li.classList.toggle('ovald', !image.selected); renderHandoff(); syncCovers(); controls(); }); li.classList.toggle('ovald', !image.selected);
+  li.dataset.id = image.id; checkbox.type = 'checkbox'; checkbox.checked = image.selected; checkbox.addEventListener('change', () => { review.selectImage(image, checkbox.checked); li.classList.toggle('ovald', !image.selected); }); li.classList.toggle('ovald', !image.selected);
   words.append(make('b', '', `Bild ${i + 1}`), make('span', 'bitext', seconds(image.time))); label.append(checkbox, words);
   more.type = 'button'; more.addEventListener('click', () => { openRow = openRow === image.id ? null : image.id; syncRows(); });
-  const up = actionButton('arrow-up', 'Flytta upp', `Flytta bild ${i + 1} uppåt`, () => moveImage(image, -1)), down = actionButton('arrow-down', 'Flytta ned', `Flytta bild ${i + 1} nedåt`, () => moveImage(image, 1)); up.dataset.move = '-1'; down.dataset.move = '1'; up.disabled = i === 0; down.disabled = i === model.images.length - 1;
+  const up = actionButton('arrow-up', 'Flytta upp', `Flytta bild ${i + 1} uppåt`, () => moveImage(image, -1)), down = actionButton('arrow-down', 'Flytta ned', `Flytta bild ${i + 1} nedåt`, () => moveImage(image, 1)); up.dataset.move = '-1'; down.dataset.move = '1'; up.disabled = i === 0; down.disabled = i === review.images.length - 1;
   actions.append(actionButton('copy', 'Kopiera PNG', `Kopiera bild ${i + 1} som PNG`, () => copyImage(image, i)), actionButton('download', 'Ladda ned', `PNG: ladda ned bild ${i + 1}`, () => { download(image.blob, name); status(`Bild ${i + 1} laddas ned som ${name}.${missingNote([image])}`); }), up, down,
-    actionButton('trash', 'Ta bort', `Ta bort bild ${i + 1}`, () => removeItem(`bild ${i + 1}`, 'image-list', i, () => { model.remove(image.id); renderImages(); }, image), 'kn lit fa1'));
+    actionButton('trash', 'Ta bort', `Ta bort bild ${i + 1}`, () => removeItem('images', i, `bild ${i + 1}`), 'kn lit fa1'));
   li.append(thumbnail(image, i), label, more, missingRow(`missing-${image.id}`), actions); return li;
 }
 function syncRows() { [...$('image-list').children].forEach((li, i) => { const open = li.dataset.id === openRow, more = li.querySelector('.fler'); li.classList.toggle('opp', open); more.setAttribute('aria-expanded', String(open)); more.setAttribute('aria-label', `${open ? 'Dölj' : 'Fler'} val för bild ${i + 1}`); more.title = open ? 'Dölj val' : 'Fler val'; more.replaceChildren(icon(open ? 'chevron-up' : 'more', 20)); }); }
-// An image is a finished picture, so a black cover added to the video later is not in it. The edits belong to the open video:
-// an image keeps the answer it had when the video was replaced (earlier), also when the same file is opened again.
+// The warning at an image that lacks a black cover, both in the list and in the handoff.
 function missingRow(id = '') { const row = make('span', 'saknar'); if (id) row.id = id; row.hidden = true; row.append(icon('warning'), make('span', '', 'En svart ruta saknas i bilden. Ta om bilden.')); return row; }
-function sameVideo(a, b) { return a === b || Boolean(a && b) && a.size === b.size && a.width === b.width && a.height === b.height && Math.abs(a.duration - b.duration) <= .1; }
 function syncCovers() {
-  for (const image of model.images) image.missing = Boolean(image.earlier) || sameVideo(image.owner, source) && missesCover(image.shot, edits.covers);
-  model.images.forEach((image, i) => {
-    const shown = Boolean(image.missing && image.selected), row = $('image-list').children[i], box = row?.querySelector('input');
+  review.images.forEach((image, i) => {
+    const shown = image.selected && review.lacksCover(image), row = $('image-list').children[i], box = row?.querySelector('input');
     for (const note of [row, $('handoff-rows').children[i + 1]].map(place => place?.querySelector('.saknar'))) if (note) note.hidden = !shown;
     if (shown) box?.setAttribute('aria-describedby', `missing-${image.id}`); else box?.removeAttribute('aria-describedby');
   });
 }
 // The same warning for the status row, with a space first so that it can follow another sentence.
-function missingNote(images = model.selected()) {
-  const places = model.images.flatMap((image, i) => image.missing && images.includes(image) ? [i + 1] : []); if (!places.length) return '';
+function missingNote(images) {
+  const places = review.lacking(images); if (!places.length) return '';
   return places.length === 1 ? ` Bild ${places[0]} saknar en svart ruta. Ta om bilden.` : ` Bild ${places.slice(0, -1).join(', ')} och ${places.at(-1)} saknar en svart ruta. Ta om bilderna.`;
 }
 function renderImages() {
-  $('image-count').textContent = `${model.images.length} / ${LIMITS.images}`; $('image-empty').hidden = Boolean(model.images.length); $('image-help').hidden = !model.images.length;
-  $('image-list').replaceChildren(...model.images.map(imageRow)); syncRows(); renderMarkers(); renderHandoff(); syncCovers(); controls();
+  $('image-count').textContent = `${review.images.length} / ${LIMITS.images}`; $('image-empty').hidden = Boolean(review.images.length); $('image-help').hidden = !review.images.length;
+  $('image-list').replaceChildren(...review.images.map(imageRow)); syncRows(); renderMarkers(); renderHandoff(); syncCovers(); controls();
 }
 
 // ---- What goes along: one row for the prompt, one for each image, one for the video
 function answer(yes) { const cell = make('td'); if (!yes) { cell.append(make('span', 'nej', 'Nej')); return cell; } const mark = make('span', 'ja'); mark.append(icon('check'), make('span', 'sr', 'Ja')); cell.append(mark); return cell; }
 function handoffRow(head, copied, packed, className = '') { const row = make('tr', className), cell = make('th'); cell.scope = 'row'; cell.append(...head); row.append(cell, answer(copied), answer(packed)); return row; }
 function renderHandoff() {
-  const images = model.images.map((image, i) => { const line = make('div', 'bildrad'), words = make('span'), title = make('span'); title.append(make('b', '', `Bild ${i + 1}`), ` · ${seconds(image.time)}`); words.append(title, make('br'), actionButton(null, 'Kopiera PNG', `Kopiera bild ${i + 1} som PNG`, () => copyImage(image, i), 'lank')); line.append(thumbnail(image, i, ''), words, missingRow()); return handoffRow([line], false, image.selected, image.selected ? '' : 'ovald'); });
+  const images = review.images.map((image, i) => { const line = make('div', 'bildrad'), words = make('span'), title = make('span'); title.append(make('b', '', `Bild ${i + 1}`), ` · ${seconds(image.time)}`); words.append(title, make('br'), actionButton(null, 'Kopiera PNG', `Kopiera bild ${i + 1} som PNG`, () => copyImage(image, i), 'lank')); line.append(thumbnail(image, i, ''), words, missingRow()); return handoffRow([line], false, image.selected, image.selected ? '' : 'ovald'); });
   $('handoff-rows').replaceChildren(promptRow(), ...images, handoffRow([make('b', '', 'Videon'), make('span', 'bitext li', 'Laddar du ned separat under Exportera')], false, false));
 }
 function promptRow() { const text = Boolean($('prompt-draft').value.trim()), row = handoffRow([make('b', '', 'Prompten'), make('span', 'bitext li', text ? 'Ditt aktuella utkast' : 'Ingen text än')], text, text); row.dataset.text = String(text); return row; }
@@ -626,31 +621,31 @@ function renderPromptRow() { const row = $('handoff-rows').firstElementChild; if
 
 // ---- Prompt text
 // Bevarat original has no undo, so another text replaces it only after a yes.
-function originalAtRisk(text) { return Boolean(model.original.trim()) && text !== model.original; }
+function originalAtRisk(text) { return Boolean(review.original.trim()) && text !== review.original; }
 const ORIGINAL_QUESTION = { title: 'Ersätt det bevarade originalunderlaget?', text: 'Den tidigare texten försvinner.', stay: 'Behåll originalet', go: 'Ersätt originalet' };
-$('commit-original').addEventListener('click', guard(async () => { const text = $('original-input').value; if (!text.trim()) { status('Skriv eller klistra in originalunderlaget först.'); $('original-input').focus(); return; } if (originalAtRisk(text) && !await ask(ORIGINAL_QUESTION)) { status('Det bevarade originalunderlaget är oförändrat.'); return; } model.commit(text); $('original-text').value = model.original; $('original-details').open = true; hasWork = true; status('Originalunderlaget är bevarat. Skapa ett utkast eller redigera ditt befintliga utkast.'); }));
+$('commit-original').addEventListener('click', guard(async () => { const text = $('original-input').value; if (!text.trim()) { status('Skriv eller klistra in originalunderlaget först.'); $('original-input').focus(); return; } if (originalAtRisk(text) && !await ask(ORIGINAL_QUESTION)) { status('Det bevarade originalunderlaget är oförändrat.'); return; } review.commitOriginal(text); $('original-text').value = review.original; $('original-details').open = true; status('Originalunderlaget är bevarat. Skapa ett utkast eller redigera ditt befintliga utkast.'); }));
 $('generate-draft').addEventListener('click', guard(async () => {
-  const current = $('prompt-draft').value, typed = $('original-input').value, original = typed.trim() ? typed : model.original; if (!original.trim()) { status('Skriv eller klistra in originalunderlaget först.'); $('original-input').focus(); return; }
-  const lost = originalAtRisk(original), wanted = current && current !== original && current !== model.original ? { title: 'Ersätt ditt nuvarande utkast med originalunderlaget?', text: `Utkastet försvinner.${lost ? ' Den tidigare bevarade texten försvinner också.' : ''}`, stay: 'Behåll utkastet', go: 'Ersätt utkastet' } : lost ? ORIGINAL_QUESTION : null;
+  const current = $('prompt-draft').value, typed = $('original-input').value, original = typed.trim() ? typed : review.original; if (!original.trim()) { status('Skriv eller klistra in originalunderlaget först.'); $('original-input').focus(); return; }
+  const lost = originalAtRisk(original), wanted = current && current !== original && current !== review.original ? { title: 'Ersätt ditt nuvarande utkast med originalunderlaget?', text: `Utkastet försvinner.${lost ? ' Den tidigare bevarade texten försvinner också.' : ''}`, stay: 'Behåll utkastet', go: 'Ersätt utkastet' } : lost ? ORIGINAL_QUESTION : null;
   if (wanted && !await ask(wanted)) { status('Utkastet och det bevarade originalunderlaget är oförändrade.'); return; }
-  if (original !== model.original) { model.commit(original); $('original-text').value = model.original; } $('prompt-draft').value = model.generate(); controls(); hasWork = true; $('prompt-draft').focus(); status('Utkastet innehåller originalunderlaget. Redigera det innan du kopierar.');
+  if (original !== review.original) { review.commitOriginal(original); $('original-text').value = review.original; } $('prompt-draft').value = review.draftFromOriginal(); controls(); $('prompt-draft').focus(); status('Utkastet innehåller originalunderlaget. Redigera det innan du kopierar.');
 }));
-$('prompt-draft').addEventListener('input', guard(() => { hasWork = true; controls(); model.setDraft($('prompt-draft').value); }));
-$('original-input').addEventListener('input', () => { hasWork = true; });
-$('copy-prompt').addEventListener('click', guard(async () => { model.setDraft($('prompt-draft').value); try { if (!navigator.clipboard?.writeText) throw new Error('Texturklipp saknas.'); await navigator.clipboard.writeText(model.draft); status('Ditt aktuella promptutkast är kopierat.'); } catch { $('prompt-draft').focus(); $('prompt-draft').select(); status('Urklipp nekades. Utkastet är markerat; använd Ctrl+C eller kopiera via menyn.', true); } }));
-$('download-package').addEventListener('click', guard(() => transact('package', async current => { if ([...downloadUrls.values()].some(item => item.filename === 'ScreenPrompt-promptpaket.zip')) throw new Error('Det senaste promptpaketets nedladdning pågår. Vänta högst 30 sekunder innan du skapar ett nytt.'); model.setDraft($('prompt-draft').value); const selected = model.selected().map(image => ({ blob: image.blob })), draft = model.draft; const blob = await promptZip(draft, selected); if (current.controller.signal.aborted) throw new DOMException('Avbruten', 'AbortError'); download(blob, 'ScreenPrompt-promptpaket.zip'); status(`Promptpaketet innehåller aktuellt utkast och ${selected.length} valda PNG-bilder.${missingNote()}`); })));
+$('prompt-draft').addEventListener('input', guard(() => { controls(); review.setDraft($('prompt-draft').value); }));
+$('original-input').addEventListener('input', () => review.touch());
+$('copy-prompt').addEventListener('click', guard(async () => { review.setDraft($('prompt-draft').value); try { if (!navigator.clipboard?.writeText) throw new Error('Texturklipp saknas.'); await navigator.clipboard.writeText(review.draft); status('Ditt aktuella promptutkast är kopierat.'); } catch { $('prompt-draft').focus(); $('prompt-draft').select(); status('Urklipp nekades. Utkastet är markerat; använd Ctrl+C eller kopiera via menyn.', true); } }));
+$('download-package').addEventListener('click', guard(() => transact('package', async current => { if ([...downloadUrls.values()].some(item => item.filename === 'ScreenPrompt-promptpaket.zip')) throw new Error('Det senaste promptpaketets nedladdning pågår. Vänta högst 30 sekunder innan du skapar ett nytt.'); review.setDraft($('prompt-draft').value); const selected = review.selected().map(image => ({ blob: image.blob })), draft = review.draft; const blob = await promptZip(draft, selected); if (current.controller.signal.aborted) throw new DOMException('Avbruten', 'AbortError'); download(blob, 'ScreenPrompt-promptpaket.zip'); status(`Promptpaketet innehåller aktuellt utkast och ${selected.length} valda PNG-bilder.${missingNote()}`); })));
 
 // ---- Clearing, the edits file and leaving the page
 async function reset() {
   if (job) { const pending = job.done; cancelJob(); await pending?.catch(() => {}); }
   pause(); disposeAnnotation(); endReview(); releaseVideo(video);
-  await dropRescue(); if (source) { await releaseOwned(source); source = null; }
+  await dropRescue(); if (source) await releaseOwned(source);
   if (output) { await releaseOwned(output); output = null; }
-  for (const [url, entry] of downloadUrls) { clearTimeout(entry.timer); URL.revokeObjectURL(url); } downloadUrls.clear(); dropUndo(); model.images.forEach(image => URL.revokeObjectURL(image.thumbnailUrl)); model.images = []; model.original = ''; model.draft = '';
-  for (const id of ['original-input', 'original-text', 'prompt-draft']) $(id).value = ''; edits = noEdits(); editing = null; markers = []; chosen = openRow = null; elapsed = 0; renderEditLists(); renderImages(); canvas.width = canvas.height = 1;
-  $('source-info').textContent = 'Ingen video vald.'; $('export-info').textContent = 'Videoexport sker i realtid. Under exporten pausas granskningen.'; $('track-status').textContent = 'Inga ljudspår har spelats in.'; $('recording-clock').textContent = '00:00'; showTime(0, 0); $('seek').max = '0'; hasWork = false; showTab('image'); showStep('record'); controls(); status('Arbetsytan är rensad.');
+  for (const [url, entry] of downloadUrls) { clearTimeout(entry.timer); URL.revokeObjectURL(url); } downloadUrls.clear();
+  for (const id of ['original-input', 'original-text', 'prompt-draft']) $(id).value = ''; openRow = null; elapsed = 0; review.clear(); canvas.width = canvas.height = 1;
+  $('source-info').textContent = 'Ingen video vald.'; $('export-info').textContent = 'Videoexport sker i realtid. Under exporten pausas granskningen.'; $('track-status').textContent = 'Inga ljudspår har spelats in.'; $('recording-clock').textContent = '00:00'; showTime(0, 0); $('seek').max = '0'; showTab('image'); showStep('record'); controls(); status('Arbetsytan är rensad.');
 }
-$('reset-work').addEventListener('click', guard(async () => { if ((hasWork || job || source) && !await ask({ title: 'Rensa allt arbete?', text: 'Videon, bilderna, redigeringarna och texten försvinner.', stay: 'Behåll arbetet', go: 'Rensa arbete', danger: true })) { status('Arbetsytan är oförändrad.'); return; } await reset(); }));
+$('reset-work').addEventListener('click', guard(async () => { if ((review.dirty || job || source) && !await ask({ title: 'Rensa allt arbete?', text: 'Videon, bilderna, redigeringarna och texten försvinner.', stay: 'Behåll arbetet', go: 'Rensa arbete', danger: true })) { status('Arbetsytan är oförändrad.'); return; } await reset(); }));
 // Saving writes times and rectangles only; opening checks the file against the loaded video before anything changes.
 $('save-edits').addEventListener('click', guard(() => { if (!source) return; download(new Blob([editsDocument(source, edits, markers)], { type: 'application/json' }), `${source.filename.replace(/\.[^.]+$/, '')}-redigeringar-${++editsIndex}.json`); status('Redigeringarna laddas ned som JSON. Öppna samma video först när du vill fortsätta.'); }));
 $('open-edits').addEventListener('change', guard(async event => {
@@ -659,12 +654,11 @@ $('open-edits').addEventListener('change', guard(async event => {
   let text; try { text = await file.text(); } catch { throw new Error('Filen kunde inte läsas. Välj den igen.'); }
   const changed = () => source !== owner || job || openingImage, busy = 'Videon byttes, ett jobb startade eller bilder togs medan filen lästes. Redigeringarna är oförändrade.'; if (changed()) { status(busy); return; }
   const opened = readEditsDocument(text, source), count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-  const replaces = edits.cuts.length || edits.covers.length || markers.length || edits.start > 0 || edits.end < floorDecimals(source.duration) || edits.crop.width < 1 || edits.crop.height < 1;
-  if (replaces && !await ask({ title: 'Ersätt dina nuvarande redigeringar med filens?', text: 'Trimning, klipp, övertäckningar, beskärning och tidpunkter byts ut.', stay: 'Behåll mina', go: 'Ersätt med filens' })) { status('Redigeringarna är oförändrade.'); return; }
+  if (review.hasEdits && !await ask({ title: 'Ersätt dina nuvarande redigeringar med filens?', text: 'Trimning, klipp, övertäckningar, beskärning och tidpunkter byts ut.', stay: 'Behåll mina', go: 'Ersätt med filens' })) { status('Redigeringarna är oförändrade.'); return; }
   if (changed()) { status(busy); return; }
-  changedEdits(opened.edits); markers = opened.markers; renderMarkers(); $('trim-start').value = String(opened.edits.start); $('trim-end').value = String(opened.edits.end); fillCrop(opened.edits.crop); updateFrameBox();
+  review.replaceEdits(opened); $('trim-start').value = String(opened.edits.start); $('trim-end').value = String(opened.edits.end); fillCrop(opened.edits.crop); updateFrameBox();
   status(`Redigeringarna är öppnade: ${count(opened.edits.cuts.length, 'mittklipp', 'mittklipp')}, ${count(opened.edits.covers.length, 'övertäckning', 'övertäckningar')} och ${count(opened.markers.length, 'tidpunkt', 'tidpunkter')}.${missingNote()}`);
 }));
-addEventListener('beforeunload', event => { if (hasWork || job) { event.preventDefault(); event.returnValue = ''; } });
-addEventListener('pagehide', () => { controlWindow?.close(); job?.controller.abort(); job?.session?.cancel(); pause(); releaseVideo(video); annotation?.dispose(); if (source) URL.revokeObjectURL(source.url); if (output) URL.revokeObjectURL(output.url); for (const [url, entry] of downloadUrls) { clearTimeout(entry.timer); URL.revokeObjectURL(url); } dropUndo(); model.images.forEach(image => URL.revokeObjectURL(image.thumbnailUrl)); void store.dispose(); });
+addEventListener('beforeunload', event => { if (review.dirty || job) { event.preventDefault(); event.returnValue = ''; } });
+addEventListener('pagehide', () => { controlWindow?.close(); job?.controller.abort(); job?.session?.cancel(); pause(); releaseVideo(video); annotation?.dispose(); if (source) URL.revokeObjectURL(source.url); if (output) URL.revokeObjectURL(output.url); for (const [url, entry] of downloadUrls) { clearTimeout(entry.timer); URL.revokeObjectURL(url); } review.releaseImages(); void store.dispose(); });
 renderImages();

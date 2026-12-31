@@ -19,12 +19,12 @@ foreach($path in @($packageRoot,$zipPath,$extractRoot,$receiptPath)){
 $allowed=@(
   'web/index.html','web/styles.css','web/app.mjs',
   'web/lib/annotations.mjs','web/lib/capture.mjs','web/lib/domain.mjs','web/lib/export.mjs',
-  'web/lib/media.mjs','web/lib/storage.mjs','web/lib/zip.mjs',
+  'web/lib/media.mjs','web/lib/review.mjs','web/lib/storage.mjs','web/lib/zip.mjs',
   'web/fonts/Overpass-Regular.woff2','web/fonts/Overpass-SemiBold.woff2','web/fonts/Overpass-Bold.woff2','web/fonts/OFL.txt',
   'scripts/Start-Web.ps1','scripts/Stop-Web.ps1','scripts/Serve-Web.mjs','docs/WEBBVERSION.md'
 )
 $webFiles=@(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'web') -File -Recurse | Where-Object { $_.FullName -notmatch '[\\/]tests[\\/]' })
-if($webFiles.Count -ne 14){throw 'Unexpected web product file count'}
+if($webFiles.Count -ne 15){throw 'Unexpected web product file count'}
 foreach($file in $webFiles){
   if($file.FullName.Substring($repoRoot.Length+1).Replace('\','/') -cnotin $allowed){throw 'Unexpected web product file'}
 }
