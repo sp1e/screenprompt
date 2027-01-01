@@ -115,10 +115,19 @@ public sealed class EditorForm : PromptScaledForm
         toolbar.Layout += (_, _) => ArrangeTools();
     }
 
+    // The window is visible before it is drawn, and Windows shows that as a white surface.
     protected override void OnLoad(EventArgs e)
     {
+        Native.Cloak(this, true);
         base.OnLoad(e);
         band.SetStopEnabled(WayStop.Record, RecordRequested is not null);
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        try { Native.DrawNow(this); }
+        finally { Native.Cloak(this, false); }
+        base.OnShown(e);
     }
 
     private void ApplyTheme(ThemeChoice theme)

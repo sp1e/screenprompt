@@ -12,6 +12,18 @@ internal static class Native
     internal static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
     [DllImport("user32.dll")]
     internal static extern uint GetClipboardSequenceNumber();
+    [DllImport("user32.dll")]
+    private static extern bool RedrawWindow(IntPtr window, IntPtr area, IntPtr region, uint flags);
+
+    /// <summary>Keeps a window out of sight while it is visible to Windows, so it can draw before anyone sees it.</summary>
+    internal static void Cloak(Form form, bool hidden)
+    {
+        var value = hidden ? 1 : 0;
+        DwmSetWindowAttribute(form.Handle, 13, ref value, sizeof(int)); // DWMWA_CLOAK
+    }
+
+    /// <summary>Draws the window and everything in it now, without waiting for the message loop.</summary>
+    internal static void DrawNow(Form form) => RedrawWindow(form.Handle, IntPtr.Zero, IntPtr.Zero, 0x0001 | 0x0080 | 0x0100); // INVALIDATE, ALLCHILDREN, UPDATENOW
 }
 
 /// <summary>Keeps the app's own windows out of a capture. Hiding a modal window ends its ShowDialog and discards what the

@@ -106,6 +106,7 @@ internal static partial class Program
 
     private static void CheckEditorClose(string root)
     {
+        CheckEditorFirstPicture();
         using (var clean = OpenEditor(out var questions, DialogResult.No))
         {
             PressEscape(clean);
@@ -323,6 +324,21 @@ internal static partial class Program
         Set(review, "DiagnosticMode", true);
         review.Show();
         return review;
+    }
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
+    private static bool Cloaked(Form form) => DwmGetWindowAttribute(form.Handle, 14, out var cloaked, sizeof(int)) == 0 && cloaked != 0;
+    // A window that is visible before it is drawn shows a white surface, longest for the first window after start.
+    private static void CheckEditorFirstPicture()
+    {
+        using var editor = new EditorForm(new AnnotationDocument(new Bitmap(320, 180)))
+        { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new(-30000, -30000), Opacity = 0 };
+        Set(editor, "DiagnosticMode", true);
+        bool? atLoad = null, whenShown = null;
+        editor.Load += (_, _) => atLoad = Cloaked(editor);
+        editor.Shown += (_, _) => whenShown = Cloaked(editor);
+        editor.Show(); Settled();
+        Record("The image editor stays hidden until its first picture is drawn", atLoad == true && whenShown == false);
+        editor.Close();
     }
     private static EditorForm OpenEditor(out List<string> questions, DialogResult answer)
     {
