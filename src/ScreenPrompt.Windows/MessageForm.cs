@@ -25,14 +25,14 @@ public sealed record MessageText(string Question, string? Explanation = null)
 /// <summary>The app's own message window. The safe answer has the focus and is what Esc and the close button give.</summary>
 public sealed class MessageForm : Form
 {
-    private const int TextWidth = 398, MaximumWidth = 572;
+    private const int TextWidth = 452, MaximumWidth = 572, ButtonWidth = 96, PathInset = 10;
     private readonly MessageText message;
     private readonly MessageChoice safe;
     private readonly List<Control> texts = [];
     private readonly List<UiButton> buttons = [];
     private readonly UiButton safeButton;
     private TextBox? path;
-    private Panel? pathBox;
+    private UiField? pathBox;
     private bool arranging;
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -96,9 +96,9 @@ public sealed class MessageForm : Form
 
     private void AddPath(string file)
     {
-        path = new TextBox { Text = file, ReadOnly = true, Multiline = true, BorderStyle = BorderStyle.None, Font = Ui.Small, AccessibleName = "Sökväg" };
-        pathBox = Ui.Role(new Panel(), UiRole.Sunken);
-        pathBox.Controls.Add(path); texts.Add(pathBox); Controls.Add(pathBox);
+        path = new TextBox { Text = file, ReadOnly = true, Multiline = true, Font = Ui.Small, AccessibleName = "Sökväg" };
+        pathBox = new UiField(path, PathInset);
+        texts.Add(pathBox); Controls.Add(pathBox);
     }
 
     private UiButton AddButton(MessageChoice choice, int at = -1)
@@ -116,7 +116,11 @@ public sealed class MessageForm : Form
         arranging = true;
         SuspendLayout();
         int side = Ui.Scale(this, 24), gap = Ui.Scale(this, 10), width = Ui.Scale(this, TextWidth), limit = Ui.Scale(this, MaximumWidth);
-        foreach (var button in buttons) button.Size = button.GetPreferredSize(Size.Empty);
+        foreach (var button in buttons)
+        {
+            var wanted = button.GetPreferredSize(Size.Empty);
+            button.Size = wanted with { Width = Math.Max(wanted.Width, Ui.Scale(this, ButtonWidth)) };
+        }
         var row = buttons.Sum(button => button.Width) + gap * (buttons.Count - 1);
         var stacked = message.Stacked || row > limit;
         if (!stacked) width = Math.Max(width, row);
@@ -138,11 +142,11 @@ public sealed class MessageForm : Form
     {
         if (text == pathBox)
         {
-            int inset = Ui.Scale(this, 10);
+            // The field places the text inside its margin and its frame.
+            int inset = Ui.Scale(this, PathInset) + Ui.Scale(this, 1);
             // Broken like the text box breaks it, with a few pixels for the box's own margins.
             var lines = TextRenderer.MeasureText(path!.Text, path.Font, new(width - inset * 2 - Ui.Scale(this, 6), int.MaxValue), TextFormatFlags.TextBoxControl | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Height + Ui.Scale(this, 6);
             text.Bounds = new(side, y + Ui.Scale(this, 4), width, lines + inset * 2);
-            path.Bounds = new(inset, inset, width - inset * 2, lines);
             return text.Bottom + Ui.Scale(this, 12);
         }
         var size = text.GetPreferredSize(new(width + Ui.Scale(this, 6), 0));
