@@ -95,26 +95,7 @@ public sealed class PromptLabel : Label, IThemed
     /// <summary>Height of the row that a heading takes. The font's own line is higher and may reach into the space around it.</summary>
     internal int Row => Ui.Scale(this, Step switch { TextStep.Title28 => 38, TextStep.Section22 => 30, TextStep.Heading18 => 25, _ => 21 });
     /// <summary>Distance from the top of the label to the line that the letters of the first row stand on.</summary>
-    internal int Baseline
-    {
-        get
-        {
-            // GDI draws the text, and its rows are taller than the ones that the font family describes.
-            var font = TextFont;
-            using var screen = Graphics.FromHwnd(IntPtr.Zero);
-            IntPtr dc = screen.GetHdc(), handle = font.ToHfont(), previous = SelectObject(dc, handle);
-            try { return GetTextMetrics(dc, out var metric) ? Ui.Drop(font) + metric.Ascent : 0; }
-            finally { SelectObject(dc, previous); DeleteObject(handle); screen.ReleaseHdc(dc); }
-        }
-    }
-    [StructLayout(LayoutKind.Explicit, Size = 60)]
-    private struct TextMetric { [FieldOffset(4)] public int Ascent; }
-    [DllImport("gdi32.dll", EntryPoint = "GetTextMetricsW")]
-    private static extern bool GetTextMetrics(IntPtr dc, out TextMetric metric);
-    [DllImport("gdi32.dll")]
-    private static extern IntPtr SelectObject(IntPtr dc, IntPtr item);
-    [DllImport("gdi32.dll")]
-    private static extern bool DeleteObject(IntPtr item);
+    internal int Baseline => Ui.Drop(TextFont) + UiFonts.AscentOf(TextFont);
 
     protected override void OnPaint(PaintEventArgs e)
     {

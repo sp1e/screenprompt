@@ -99,8 +99,8 @@ export async function wayChecks({check,context,Workspace,ROOT,OUT,baseURL,errors
     await app.button('Ta bort svart ruta 1').click();assert.deepEqual(await warned(),[[0],[1]],'Only the warning from this time goes');await app.reset();return {described};
   });
   await check('Barlow and Big Shoulders are served with the page and draw the text',async()=>{
-    const fonts=await page.evaluate(async()=>{await document.fonts.ready;return {loaded:[...document.fonts].filter(font=>font.status==='loaded').map(font=>`${font.family.replaceAll('"','')} ${font.weight}`).sort(),body:getComputedStyle(document.body).fontFamily,heading:getComputedStyle(document.querySelector('h1')).fontFamily};});
-    assert.match(fonts.body,/^"?Barlow/);assert.match(fonts.heading,/^"?Big Shoulders/);assert.deepEqual(fonts.loaded,['Barlow 400','Barlow 600','Barlow 700','Big Shoulders 600','Big Shoulders 700']);
+    const fonts=await page.evaluate(async()=>{await document.fonts.ready;return {loaded:[...document.fonts].filter(font=>font.status==='loaded').map(font=>`${font.family.replaceAll('"','')} ${font.weight}`).sort(),body:getComputedStyle(document.body).fontFamily,heading:getComputedStyle(document.querySelector('h1')).fontFamily,figures:[...document.querySelectorAll('.tal')].filter(item=>!/^"?Barlow/.test(getComputedStyle(item).fontFamily)).map(item=>item.id||item.className)};});
+    assert.match(fonts.body,/^"?Barlow/);assert.match(fonts.heading,/^"?Big Shoulders/);assert.deepEqual(fonts.figures,[],'Figures that change have equal widths only in Barlow');assert.deepEqual(fonts.loaded,['Barlow 400','Barlow 600','Barlow 700','Big Shoulders 600','Big Shoulders 700']);
     for(const name of ['Barlow-Regular.woff2','Barlow-SemiBold.woff2','Barlow-Bold.woff2','BigShouldersText-SemiBold.woff2','BigShouldersText-Bold.woff2','OFL-Barlow.txt','OFL-BigShoulders.txt']){const answer=await fetch(new URL(`fonts/${name}`,baseURL));assert.equal(answer.status,200,name);assert.deepEqual(Buffer.from(await answer.arrayBuffer()),await readFile(join(ROOT,'web/fonts',name)),name);}
     return fonts;
   });

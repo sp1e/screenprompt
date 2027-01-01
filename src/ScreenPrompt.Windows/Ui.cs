@@ -100,6 +100,14 @@ public static class Ui
 
     internal static int Drop(Font font) => UiFonts.DropOf(font);
 
+    /// <summary>The row moved so that DrawText puts the text on the same line as a neighbor in another font, drawn in the row itself.</summary>
+    internal static Rectangle OnLineOf(Font neighbor, Font font, Rectangle row)
+    {
+        int Line(Font f) => Drop(f) + ((row.Height - UiFonts.LineOf(f)) >> 1) + UiFonts.AscentOf(f);
+        row.Offset(0, Line(neighbor) - Line(font));
+        return row;
+    }
+
     /// <summary>Two-part focus ring along the inside of the bounds. Returns what is left for the control itself.</summary>
     public static Rectangle FocusRing(Graphics g, Control control, Palette p, Rectangle bounds, int radius = 6)
     {

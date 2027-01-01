@@ -43,11 +43,28 @@ internal static partial class Program
         Record("A dashed line of any length has gaps between half a dash and two dashes " + string.Join(", ", wrong.Take(4)), wrong.Count == 0);
     }
 
+    /// <summary>In the low band the stop's name and its status word share a line. The last letters of the name are compared, since round ones reach a pixel lower.</summary>
+    private static void CheckLowBandLine()
+    {
+        var faults = AtScales(scale =>
+        {
+            WayMotion.Forced = false;
+            using var band = StatusBand(WayStop.Review, true); band.SetStatus(WayStop.Review, "HHH"); using var stand = new Stand(band);
+            using var picture = BandProof.Paint(band); var here = band.Colors.Here.ToArgb();
+            var block = Enumerable.Range(0, picture.Width).Where(x => picture.GetPixel(x, 1).ToArgb() == here).ToArray();
+            if (block.Length == 0) return ["blocket saknas"];
+            using var inside = picture.Clone(new Rectangle(block[0], 0, block.Length, picture.Height), picture.PixelFormat);
+            var low = LowestInk(inside, new(1, 1));
+            return low.Length > 5 && Math.Abs(low[^4] - low[^1]) <= 1 ? [] : [$"rader {string.Join(" ", low)}"];
+        });
+        Record("The word in the low band stands on the line of the stop's name" + Told(faults), faults.Length == 0);
+    }
+
     private static void CheckBandMotion()
     {
         try
         {
-            CheckShortDashes(); CheckTransitionEnd(); CheckInterruptedMove(); CheckArrival(); CheckRecordingClock(); CheckMotionOff();
+            CheckShortDashes(); CheckLowBandLine(); CheckTransitionEnd(); CheckInterruptedMove(); CheckArrival(); CheckRecordingClock(); CheckMotionOff();
         }
         finally { WayMotion.Clock = null; WayMotion.Forced = null; }
     }

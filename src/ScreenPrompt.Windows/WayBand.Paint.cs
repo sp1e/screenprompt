@@ -224,7 +224,7 @@ public sealed partial class WayBand
         if (!look.Words) return;
         if (!compact) PaintWord(g, index, second, new(x, Height / 2 + S(2), 0, S(18)), ink, ground);
         // In the low band the word belongs to the block, so it never shows over the line while the block grows.
-        else if (here && inside) PaintWord(g, index, second, new(x + nameWidth - 1 + S(8), 0, 0, Height), ink, ground);
+        else if (here && inside) PaintWord(g, index, second, Ui.OnLineOf(name, second, new(x + nameWidth - 1 + S(8), 0, 0, Height)), ink, ground);
     }
 
     private const double WordTurn = 0.4;

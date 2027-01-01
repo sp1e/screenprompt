@@ -1,6 +1,7 @@
 ﻿param([Parameter(Mandatory)][string]$Sp1eRoot, [switch]$Check)
-# Kopierar webbens fjorton produktfiler till <sp1e.se>/screenprompt/. Textfiler får LF-radslut, typsnitten kopieras byte för byte.
-# -Check skriver inget; skriptet avslutar med exitkod 1 om kopian skiljer sig från källan.
+# Kopierar webbens produktfiler till <sp1e.se>/screenprompt/. Textfiler får LF-radslut, typsnitten kopieras byte för byte.
+# Filer som har utgått ur listan tas inte bort; skriptet namnger dem, så att de kan tas bort med git rm.
+# -Check skriver inget; skriptet avslutar med exitkod 1 om kopian skiljer sig från källan eller har utgångna filer.
 $ErrorActionPreference = 'Stop'
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $source = Join-Path $repoRoot 'web'
@@ -32,8 +33,11 @@ foreach ($relative in $files) {
     [IO.File]::WriteAllText($to, $text, $utf8)
   }
 }
+$left = @(Get-ChildItem -LiteralPath $target -File -Recurse -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName.Substring($target.Length + 1).Replace('\', '/') } | Where-Object { $_ -cnotin $files })
+if ($left.Count) { Write-Output "Utgångna filer kvar i ${target}: $($left -join ', ')" }
 if ($Check) {
   if ($differs.Count) { Write-Output "Skiljer sig: $($differs -join ', ')"; exit 1 }
+  if ($left.Count) { exit 1 }
   Write-Output "sp1e.se/screenprompt stämmer med web/ ($($files.Count) filer)."
   return
 }

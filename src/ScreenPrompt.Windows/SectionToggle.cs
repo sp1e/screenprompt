@@ -43,7 +43,8 @@ internal sealed class SectionToggle : Button, IThemed
         var title = Ui.FontFor(this, TextStep.Heading18);
         var width = Ui.Measure(Text, title).Width + 1;
         Ui.DrawText(g, Text, title, new(S(28), 0, width, Height), Colors.Foreground);
-        if (!open) Ui.DrawText(g, summary, Ui.FontFor(this, TextStep.Small14), new(S(36) + width, S(1), Math.Max(1, Width - S(36) - width), Height), Colors.Muted);
+        var small = Ui.FontFor(this, TextStep.Small14);
+        if (!open) Ui.DrawText(g, summary, small, Ui.OnLineOf(title, small, new(S(36) + width, 0, Math.Max(1, Width - S(36) - width), Height)), Colors.Muted);
     }
 
     protected override AccessibleObject CreateAccessibilityInstance() => new ToggleAccessible(this);

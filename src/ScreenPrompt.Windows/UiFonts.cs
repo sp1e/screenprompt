@@ -30,7 +30,7 @@ internal static class UiFonts
     /// <summary>Big Shoulders is narrow. A heading gets letters this much larger than its step in the scale, and still takes less width than Barlow.</summary>
     private const float HeadingScale = 1.25f;
     private static readonly Dictionary<(TextWeight, int), Font> cache = [];
-    private static readonly Dictionary<Font, (int Drop, int Line)> places = [];
+    private static readonly Dictionary<Font, (int Drop, int Line, int Ascent)> places = [];
     private static readonly Dictionary<Font, char> widest = [];
     private static readonly FontSet current = Load(name => typeof(UiFonts).Assembly.GetManifestResourceStream("Fonts." + name));
 
@@ -42,12 +42,14 @@ internal static class UiFonts
     internal static int DropOf(Font font) => PlaceOf(font).Drop;
     /// <summary>The height of one line as GDI draws it.</summary>
     internal static int LineOf(Font font) => PlaceOf(font).Line;
-    private static (int Drop, int Line) PlaceOf(Font font)
+    /// <summary>Distance from the top of the line to the one that the letters stand on.</summary>
+    internal static int AscentOf(Font font) => PlaceOf(font).Ascent;
+    private static (int Drop, int Line, int Ascent) PlaceOf(Font font)
     {
         if (!places.TryGetValue(font, out var place)) places[font] = place = MeasurePlace(font);
         return place;
     }
-    private static (int Drop, int Line) MeasurePlace(Font font)
+    private static (int Drop, int Line, int Ascent) MeasurePlace(Font font)
     {
         using var g = Graphics.FromHwnd(IntPtr.Zero);
         IntPtr dc = g.GetHdc(), handle = font.ToHfont(), before = SelectObject(dc, handle);
@@ -55,11 +57,11 @@ internal static class UiFonts
         {
             const uint metricsOnly = 0, failed = uint.MaxValue;
             int[] unchanged = [0x10000, 0, 0, 0x10000]; // The identity matrix in 16.16 fixed point.
-            if (!GetTextMetrics(dc, out var line) || GetGlyphOutline(dc, 'H', metricsOnly, out var capital, 0, IntPtr.Zero, unchanged) == failed) return (0, 0);
+            if (!GetTextMetrics(dc, out var line) || GetGlyphOutline(dc, 'H', metricsOnly, out var capital, 0, IntPtr.Zero, unchanged) == failed) return (0, 0, 0);
             // Twice the distance from the middle of the line to the middle of the capitals. A half pixel stays below the middle,
             // since GDI places the line half a pixel higher where the space above and below cannot be equal.
             var below = 2 * (line.Ascent - capital.Origin.Y) + (int)capital.Height - line.Height;
-            return (-(below >> 1), line.Height);
+            return (-(below >> 1), line.Height, line.Ascent);
         }
         finally { SelectObject(dc, before); DeleteObject(handle); g.ReleaseHdc(dc); }
     }

@@ -108,11 +108,41 @@ internal static partial class Program
     }
     private static bool LineAndRing(Font font)
     {
-        var line = Ui.Measure("Å", font); const int above = 20;
-        using var image = new Bitmap(line.Width + 20, line.Height + 40);
-        using (var g = Graphics.FromImage(image)) { g.Clear(Color.White); Ui.DrawParagraph(g, "Å", font, new(10, above, line.Width + 1, line.Height), Color.Black); }
-        var inked = Enumerable.Range(0, image.Height).Where(y => Enumerable.Range(0, image.Width).Any(x => image.GetPixel(x, y).R < 128)).ToArray();
-        return line.Height <= font.Size * 1.32 && inked[0] >= above && inked.Length >= font.Size * 0.95;
+        var line = Ui.Measure("Å", font);
+        using var image = new Bitmap(line.Width + 20, line.Height * 3);
+        using (var g = Graphics.FromImage(image)) { g.Clear(Color.White); Ui.DrawParagraph(g, "Å", font, new(10, line.Height, line.Width + 1, line.Height), Color.Black); }
+        var inked = Enumerable.Range(0, image.Height).Count(y => Enumerable.Range(0, image.Width).Any(x => image.GetPixel(x, y).R < 250));
+        // GDI cuts letters at the height that the font file states, so the whole letter is measured from its outline.
+        using var outline = new System.Drawing.Drawing2D.GraphicsPath();
+        outline.AddString("Å", font.FontFamily, (int)font.Style, font.Size, PointF.Empty, StringFormat.GenericTypographic);
+        return line.Height <= font.Size * 1.32 && inked >= outline.GetBounds().Height * 0.97;
+    }
+
+    /// <summary>The lowest inked row of each group of columns, from left to right. The ground is the color in the given point.</summary>
+    private static int[] LowestInk(Bitmap picture, Point ground)
+    {
+        var plain = picture.GetPixel(ground.X, ground.Y); var found = new List<int>(); var inside = false;
+        bool Inked(int x, int y) { var c = picture.GetPixel(x, y); return Math.Abs(c.R - plain.R) + Math.Abs(c.G - plain.G) + Math.Abs(c.B - plain.B) > 200; }
+        for (var x = ground.X; x < picture.Width; x++)
+        {
+            var low = Enumerable.Range(0, picture.Height).LastOrDefault(y => Inked(x, y), -1);
+            if (low >= 0 && inside) found[^1] = Math.Max(found[^1], low);
+            else if (low >= 0) found.Add(low);
+            inside = low >= 0;
+        }
+        return [.. found];
+    }
+
+    /// <summary>A small text beside a heading stands on the same line as the heading, also when their sizes differ a lot.</summary>
+    private static void CheckSharedLine()
+    {
+        var faults = AtScales(scale =>
+        {
+            using var toggle = new SectionToggle("H") { Summary = "H" }; using var stand = new Stand(toggle); toggle.Size = toggle.GetPreferredSize(Size.Empty);
+            using var picture = Picture(toggle); var low = LowestInk(picture, new(1, 1));
+            return low.Length == 3 && low[1] == low[2] ? [] : [$"rader {string.Join(" ", low)}"];
+        });
+        Record("The summary of a closed section stands on the line of its heading" + Told(faults), faults.Length == 0);
     }
 
     private static double Contrast(Color a, Color b)
@@ -174,6 +204,7 @@ internal static partial class Program
 
     private static void CheckTextPlace()
     {
+        CheckSharedLine();
         static double Place(Font font, int height, bool shared)
         {
             using var picture = new Bitmap(120, height); using var g = Graphics.FromImage(picture); g.Clear(Color.White);
