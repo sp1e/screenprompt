@@ -98,10 +98,10 @@ export async function wayChecks({check,context,Workspace,ROOT,OUT,baseURL,errors
     await box(0,6);assert.deepEqual(await warned(),[[0,1],[1,2]],'The same video opened again is still the video of the images');
     await app.button('Ta bort svart ruta 1').click();assert.deepEqual(await warned(),[[0],[1]],'Only the warning from this time goes');await app.reset();return {described};
   });
-  await check('Overpass is served with the page and draws the text',async()=>{
-    const fonts=await page.evaluate(async()=>{await document.fonts.ready;return {loaded:[...document.fonts].filter(font=>font.status==='loaded').map(font=>`${font.family.replaceAll('"','')} ${font.weight}`).sort(),body:getComputedStyle(document.body).fontFamily};});
-    assert.match(fonts.body,/^"?Overpass/);assert.deepEqual(fonts.loaded,['Overpass 400','Overpass 600','Overpass 700']);
-    for(const name of ['Overpass-Regular.woff2','Overpass-SemiBold.woff2','Overpass-Bold.woff2','OFL.txt']){const answer=await fetch(new URL(`fonts/${name}`,baseURL));assert.equal(answer.status,200,name);assert.deepEqual(Buffer.from(await answer.arrayBuffer()),await readFile(join(ROOT,'web/fonts',name)),name);}
+  await check('Barlow and Big Shoulders are served with the page and draw the text',async()=>{
+    const fonts=await page.evaluate(async()=>{await document.fonts.ready;return {loaded:[...document.fonts].filter(font=>font.status==='loaded').map(font=>`${font.family.replaceAll('"','')} ${font.weight}`).sort(),body:getComputedStyle(document.body).fontFamily,heading:getComputedStyle(document.querySelector('h1')).fontFamily};});
+    assert.match(fonts.body,/^"?Barlow/);assert.match(fonts.heading,/^"?Big Shoulders/);assert.deepEqual(fonts.loaded,['Barlow 400','Barlow 600','Barlow 700','Big Shoulders 600','Big Shoulders 700']);
+    for(const name of ['Barlow-Regular.woff2','Barlow-SemiBold.woff2','Barlow-Bold.woff2','BigShouldersText-SemiBold.woff2','BigShouldersText-Bold.woff2','OFL-Barlow.txt','OFL-BigShoulders.txt']){const answer=await fetch(new URL(`fonts/${name}`,baseURL));assert.equal(answer.status,200,name);assert.deepEqual(Buffer.from(await answer.arrayBuffer()),await readFile(join(ROOT,'web/fonts',name)),name);}
     return fonts;
   });
   await page.close();

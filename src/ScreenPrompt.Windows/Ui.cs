@@ -4,8 +4,8 @@ using System.Runtime.InteropServices;
 
 namespace ScreenPrompt;
 
-/// <summary>Steps of the type scale in pixels at 100 %, with their weight.</summary>
-public enum TextStep { Title28, Section22, Heading20, Heading18, Heading16, Strong18, Strong16, Body18, Body16, Strong14, Bold14, Small14, Strong13, Small13, Strong12 }
+/// <summary>Steps of the type scale in pixels at 100 %, with their weight. Title, Section, Heading and Stop are set in Big Shoulders, which UiFonts draws 1.25 times larger.</summary>
+public enum TextStep { Title28, Section22, Heading20, Heading18, Stop18, Stop16, Stop14, StopHere14, Bold18, Bold16, Strong18, Strong16, Body18, Body16, Strong14, Bold14, Small14, Strong13, Small13, Strong12 }
 
 public static class Ui
 {
@@ -13,16 +13,16 @@ public static class Ui
     private static readonly ConditionalWeakTable<Control, StrongBox<bool>> nativeDark = new();
 
     // Shared for the app lifetime: no per-window font handles to leak.
-    // Points, so that Windows rescales them between monitors: 16, 14, 16, 18, 22 and 28 pixels at 100 %.
+    // Points, so that Windows rescales them between monitors: 16, 14, 13, 16 and 14 pixels at 100 %, and the steps 18, 20, 22 and 28 for headings.
     public static readonly Font Body = UiFonts.Create(TextWeight.Regular, 12f);
     public static readonly Font Small = UiFonts.Create(TextWeight.Regular, 10.5f);
     public static readonly Font Smallest = UiFonts.Create(TextWeight.Regular, 9.75f);
     public static readonly Font Strong = UiFonts.Create(TextWeight.SemiBold, 12f);
     public static readonly Font SmallStrong = UiFonts.Create(TextWeight.SemiBold, 10.5f);
-    public static readonly Font Heading = UiFonts.Create(TextWeight.Bold, 13.5f);
-    public static readonly Font CardTitle = UiFonts.Create(TextWeight.Bold, 15f);
-    public static readonly Font Section = UiFonts.Create(TextWeight.Bold, 16.5f);
-    public static readonly Font Title = UiFonts.Create(TextWeight.Bold, 21f);
+    public static readonly Font Heading = UiFonts.Create(TextWeight.Heading, 13.5f);
+    public static readonly Font CardTitle = UiFonts.Create(TextWeight.Heading, 15f);
+    public static readonly Font Section = UiFonts.Create(TextWeight.Heading, 16.5f);
+    public static readonly Font Title = UiFonts.Create(TextWeight.Heading, 21f);
 
     public static T Role<T>(T control, UiRole role) where T : Control
     {
@@ -37,7 +37,7 @@ public static class Ui
 
     public static Label Text(string text, UiRole role = UiRole.Default, int maxWidth = 0, Padding? margin = null) => Role(new Label
     {
-        Text = MiddleDot.Spaced(text), AutoSize = true, MaximumSize = new(maxWidth, 0), UseMnemonic = false,
+        Text = text, AutoSize = true, MaximumSize = new(maxWidth, 0), UseMnemonic = false,
         Margin = margin ?? new Padding(0, 0, 0, 6),
     }, role);
 
@@ -63,8 +63,11 @@ public static class Ui
     {
         var (weight, size) = step switch
         {
-            TextStep.Title28 => (TextWeight.Bold, 28), TextStep.Section22 => (TextWeight.Bold, 22),
-            TextStep.Heading20 => (TextWeight.Bold, 20), TextStep.Heading18 => (TextWeight.Bold, 18), TextStep.Heading16 => (TextWeight.Bold, 16),
+            TextStep.Title28 => (TextWeight.Heading, 28), TextStep.Section22 => (TextWeight.Heading, 22),
+            TextStep.Heading20 => (TextWeight.Heading, 20), TextStep.Heading18 => (TextWeight.Heading, 18),
+            TextStep.Stop18 => (TextWeight.Heading, 18), TextStep.Stop16 => (TextWeight.HeadingSemiBold, 16),
+            TextStep.StopHere14 => (TextWeight.Heading, 14), TextStep.Stop14 => (TextWeight.HeadingSemiBold, 14),
+            TextStep.Bold18 => (TextWeight.Bold, 18), TextStep.Bold16 => (TextWeight.Bold, 16),
             TextStep.Strong18 => (TextWeight.SemiBold, 18), TextStep.Strong16 => (TextWeight.SemiBold, 16),
             TextStep.Body18 => (TextWeight.Regular, 18), TextStep.Body16 => (TextWeight.Regular, 16),
             TextStep.Strong14 => (TextWeight.SemiBold, 14), TextStep.Bold14 => (TextWeight.Bold, 14), TextStep.Small14 => (TextWeight.Regular, 14),
@@ -78,20 +81,22 @@ public static class Ui
     private const TextFormatFlags Kept = TextFormatFlags.PreserveGraphicsClipping | TextFormatFlags.PreserveGraphicsTranslateTransform;
 
     public static Size Measure(string text, Font font, int width = 0) => width > 0
-        ? TextRenderer.MeasureText(MiddleDot.Spaced(text), font, new(width, int.MaxValue), Plain | TextFormatFlags.WordBreak)
-        : TextRenderer.MeasureText(MiddleDot.Spaced(text), font, Size.Empty, Plain | TextFormatFlags.SingleLine);
+        ? TextRenderer.MeasureText(text, font, new(width, int.MaxValue), Plain | TextFormatFlags.WordBreak)
+        : TextRenderer.MeasureText(text, font, Size.Empty, Plain | TextFormatFlags.SingleLine);
 
     /// <summary>One line, optically centered in height and shortened with an ellipsis when the space is too narrow.</summary>
     public static void DrawText(Graphics g, string text, Font font, Rectangle bounds, Color color, HorizontalAlignment align = HorizontalAlignment.Left)
     {
         var side = align switch { HorizontalAlignment.Center => TextFormatFlags.HorizontalCenter, HorizontalAlignment.Right => TextFormatFlags.Right, _ => TextFormatFlags.Left };
         bounds.Offset(0, Drop(font));
-        TextRenderer.DrawText(g, MiddleDot.Spaced(text), font, bounds, color, Plain | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | Kept | side);
+        // GDI centers a line that is higher than its bounds half a pixel too low, and cuts off the ring of an Å.
+        bounds.Inflate(0, Math.Max(0, UiFonts.LineOf(font) - bounds.Height + 1) / 2);
+        TextRenderer.DrawText(g, text, font, bounds, color, Plain | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | Kept | side);
     }
 
     /// <summary>Several lines from the top of the bounds.</summary>
     public static void DrawParagraph(Graphics g, string text, Font font, Rectangle bounds, Color color) =>
-        TextRenderer.DrawText(g, MiddleDot.Spaced(text), font, bounds, color, Plain | TextFormatFlags.WordBreak | Kept);
+        TextRenderer.DrawText(g, text, font, bounds, color, Plain | TextFormatFlags.WordBreak | Kept);
 
     internal static int Drop(Font font) => UiFonts.DropOf(font);
 

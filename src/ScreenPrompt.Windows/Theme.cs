@@ -14,17 +14,6 @@ public enum ButtonRole { Secondary, Primary, Quiet, Strong, Danger, DangerText, 
 /// <summary>Controls that paint themselves read their colors from here; Palette.Apply sets them.</summary>
 internal interface IThemed { Palette Colors { get; set; } }
 
-/// <summary>Spacing around the middle dot in shown text such as "6,00 s · 1280". Windows gives the dot no width when it reads Overpass
-/// as it is; UiFonts corrects that in memory. Should a Windows version still leave the dot without width, the text gets a second space.</summary>
-public static class MiddleDot
-{
-    private static readonly Lazy<bool> narrow = new(() => Width("a·a") <= Width("aa"));
-    private static int Width(string text) => TextRenderer.MeasureText(text, Ui.Body, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Width;
-
-    public static string Spaced(string text) => text.Contains('·') && narrow.Value ? Spaced(text, true) : text;
-    internal static string Spaced(string text, bool narrow) => narrow ? text.Replace("· ", "·  ") : text;
-}
-
 // Neutral work surfaces and one signal yellow. Yellow always carries dark text.
 public readonly record struct Palette
 {

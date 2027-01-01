@@ -60,106 +60,106 @@ colors:
   dark-fonsterkant: "#4B5258"
 typography:
   title:
-    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontFamily: "Big Shoulders, Barlow, Segoe UI, sans-serif"
+    fontSize: "35px"
+    fontWeight: 700
+    lineHeight: 1.15
+  section:
+    fontFamily: "Big Shoulders, Barlow, Segoe UI, sans-serif"
     fontSize: "28px"
     fontWeight: 700
     lineHeight: 1.2
-  section:
-    fontFamily: "Overpass, Segoe UI, sans-serif"
-    fontSize: "22px"
-    fontWeight: 700
-    lineHeight: 1.25
   card:
-    fontFamily: "Overpass, Segoe UI, sans-serif"
-    fontSize: "20px"
+    fontFamily: "Big Shoulders, Barlow, Segoe UI, sans-serif"
+    fontSize: "25px"
     fontWeight: 700
   heading:
-    fontFamily: "Overpass, Segoe UI, sans-serif"
-    fontSize: "18px"
+    fontFamily: "Big Shoulders, Barlow, Segoe UI, sans-serif"
+    fontSize: "22px"
     fontWeight: 700
-    lineHeight: 1.3
+    lineHeight: 1.2
   subheading:
-    fontFamily: "Overpass, Segoe UI, sans-serif"
-    fontSize: "16px"
+    fontFamily: "Big Shoulders, Barlow, Segoe UI, sans-serif"
+    fontSize: "20px"
     fontWeight: 700
-    lineHeight: 1.35
+    lineHeight: 1.2
   lead:
-    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontFamily: "Barlow, Segoe UI, sans-serif"
     fontSize: "18px"
     fontWeight: 400
     lineHeight: 1.45
   prompt:
-    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontFamily: "Barlow, Segoe UI, sans-serif"
     fontSize: "17px"
     fontWeight: 400
     lineHeight: 1.55
   body:
-    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontFamily: "Barlow, Segoe UI, sans-serif"
     fontSize: "16px"
     fontWeight: 400
     lineHeight: 1.45
   status:
-    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontFamily: "Barlow, Segoe UI, sans-serif"
     fontSize: "15px"
     fontWeight: 400
     lineHeight: 1.4
   support:
-    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontFamily: "Barlow, Segoe UI, sans-serif"
     fontSize: "14px"
     fontWeight: 400
     lineHeight: 1.45
   label:
-    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontFamily: "Barlow, Segoe UI, sans-serif"
     fontSize: "14px"
     fontWeight: 600
     lineHeight: 1.3
   smallest:
-    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontFamily: "Barlow, Segoe UI, sans-serif"
     fontSize: "13px"
     fontWeight: 400
     lineHeight: 1.45
   control:
-    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontFamily: "Barlow, Segoe UI, sans-serif"
     fontSize: "16px"
     fontWeight: 600
     lineHeight: 1.2
   control-primary:
-    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontFamily: "Barlow, Segoe UI, sans-serif"
     fontSize: "16px"
     fontWeight: 700
     lineHeight: 1.2
   control-large:
-    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontFamily: "Barlow, Segoe UI, sans-serif"
     fontSize: "18px"
     fontWeight: 700
     lineHeight: 1.2
   control-small:
-    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontFamily: "Barlow, Segoe UI, sans-serif"
     fontSize: "14px"
     fontWeight: 600
     lineHeight: 1.2
   key:
-    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontFamily: "Barlow, Segoe UI, sans-serif"
     fontSize: "13px"
     fontWeight: 600
     lineHeight: 1
   clock:
-    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontFamily: "Barlow, Segoe UI, sans-serif"
     fontSize: "44px"
     fontWeight: 700
     lineHeight: 1
   stop-here:
-    fontFamily: "Overpass, Segoe UI, sans-serif"
-    fontSize: "20px"
+    fontFamily: "Big Shoulders, Barlow, Segoe UI, sans-serif"
+    fontSize: "25px"
     fontWeight: 700
-    lineHeight: 1.25
+    lineHeight: 1.15
   stop:
-    fontFamily: "Overpass, Segoe UI, sans-serif"
-    fontSize: "18px"
+    fontFamily: "Big Shoulders, Barlow, Segoe UI, sans-serif"
+    fontSize: "22px"
     fontWeight: 600
-    lineHeight: 1.25
+    lineHeight: 1.15
   stop-state:
-    fontFamily: "Overpass, Segoe UI, sans-serif"
+    fontFamily: "Barlow, Segoe UI, sans-serif"
     fontSize: "14px"
     fontWeight: 400
     lineHeight: 1.25
@@ -317,7 +317,7 @@ components:
 
 ScreenPrompt har tre stopp: Spela in, Granska och Lämna över. Ett ledband överst visar vilket stopp du står vid, vilka du har passerat och vad varje stopp innehåller just nu. En gul knapp visar nästa handling.
 
-Färgen, typsnittet och de stora orden kommer från svensk vägvisning. Runt det gula ledbandet ligger neutrala ytor med mörk text. Kontrollerna är vanliga knappar, fält, flikar och listor. Overpass bär all text i gränssnittet.
+Färgen, typsnittet och de stora orden kommer från svensk vägvisning. Runt det gula ledbandet ligger neutrala ytor med mörk text. Kontrollerna är vanliga knappar, fält, flikar och listor. Big Shoulders bär rubriker och stoppens namn. Barlow bär resten av texten.
 
 Dokumentet beskriver webben (`web/styles.css`, `web/index.html`, `web/app.mjs`) och Windows-appen (`src/ScreenPrompt.Windows`, WinForms). Båda använder samma färgvärden. Måtten skiljer sig på några ställen, och skillnaderna står under Components. Alla mått i Windows gäller vid 100 % skalning och följer skärmens skalning.
 
@@ -325,7 +325,7 @@ Dokumentet beskriver webben (`web/styles.css`, `web/index.html`, `web/app.mjs`) 
 
 - Ett ledband med tre stopp och läget i ord, till exempel `42 s inspelat`, `3 bilder valda` och `Text klar`.
 - En signalgul färg med mörk text, avgränsad till bandet, primärknappen, det valda och spelhuvudet.
-- Overpass i tre vikter: 400, 600 och 700. Siffror i tidsvärden har tabellbredd på webben.
+- Big Shoulders i rubriker (600 och 700) och Barlow i övrig text (400, 600 och 700). Siffror i tidsvärden har tabellbredd på webben.
 - Kontroller som är 44 px höga, med radien 6 px.
 - Ljust och mörkt tema med samma roller.
 
@@ -397,21 +397,21 @@ Räknat med WCAG:s formel på värdena i frontmatter.
 
 ## Typography
 
-**Display Font:** Ingen separat displayfamilj.  
-**Body Font:** Overpass, med Segoe UI och sans-serif som reserv.  
-**Label/Mono Font:** Samma familj.
+**Display Font:** Big Shoulders, snittet Text, med Barlow som reserv.  
+**Body Font:** Barlow, med Segoe UI och sans-serif som reserv.  
+**Label/Mono Font:** Barlow.
 
-**Character:** Overpass har öppna former som är lätta att läsa i stora ord. Vikten skiljer rubriker (700), kontroller (600) och löptext (400).
+**Character:** Big Shoulders är högt och smalt, som texten på industriskyltar. Det är 1,25 gånger så stort som Barlow i samma steg och tar ändå mindre bredd. I Barlow skiljer vikten kontroller (600) från löptext (400).
 
-Webben laddar Regular, SemiBold och Bold från `web/fonts/` med `font-display: swap`. Windows läser samma tre vikter ur programfilen och installerar inget. Saknas en fil i Windows används Segoe UI. Licensen är OFL och ligger bredvid filerna.
+Webben laddar fem filer från `web/fonts/` med `font-display: swap`: Barlow i Regular, SemiBold och Bold, och Big Shoulders Text i SemiBold och Bold. Windows läser samma fem snitt ur programfilen och installerar inget. Varje fil har en egen `PrivateFontCollection`, eftersom GDI+ annars kan blanda ihop snitten. Saknas en fil i Windows används Segoe UI i all text. Licensen är OFL och ligger bredvid filerna.
 
 ### Hierarchy
 
-- **Title** (`title`, 28/700): stoppets rubrik och frågan i Windows hem.
-- **Section** (`section`, 22/700): avsnitt och frågan i en dialog.
-- **Card** (`card`, 20/700): namnen på hemmets tre rader i Windows.
-- **Heading** (`heading`, 18/700): grupper i en panel.
-- **Subheading** (`subheading`, 16/700): underrubriker och starka ord.
+- **Title** (`title`, 35/700): stoppets rubrik och frågan i Windows hem.
+- **Section** (`section`, 28/700): avsnitt och frågan i en dialog.
+- **Card** (`card`, 25/700): namnen på hemmets tre rader i Windows.
+- **Heading** (`heading`, 22/700): grupper i en panel.
+- **Subheading** (`subheading`, 20/700): underrubriker. Starka ord i löptext är 16/700 i Barlow.
 - **Lead** (`lead`, 18/400): meningen under rubriken på Spela in.
 - **Prompt** (`prompt`, 17/400): promptutkastet på webben. Windows använder 16 px, och 15 px i smalt fönster.
 - **Body** (`body`, 16/400): grundtext och fält.
@@ -422,13 +422,15 @@ Webben laddar Regular, SemiBold och Bold från `web/fonts/` med `font-display: s
 - **Key** (`key`, 13/600): kortkommandot i sin ruta.
 - **Clock** (`clock`, 44/700): inspelningstiden på webben.
 
+De fem första stegen är Big Shoulders, resten Barlow. I koden för Windows heter stegen efter storleken före förstoringen: `Title28` ritas i 35 px.
+
 Bandets text har egna steg, som står under Ledbandet. Texten i tidslinjens rutor är 12/600.
 
-Overpass står högt i raden. Kontroller med fast höjd sänker texten 0,09 em på webben (`top: .09em`). Windows mäter versalernas höjd i typsnittet och ställer deras mitt i radens mitt (`UiFonts.DropOf`). Mittpunkten saknar bredd i Overpass. Webben hämtar det tecknet från reservtypsnittet och Windows rättar typsnittet i minnet.
+Versalernas mitt ligger i radens mitt. Webben flyttar raden med `ascent-override` och `descent-override` i `@font-face`, så kontrollerna behöver ingen egen justering. Windows mäter versalernas höjd i typsnittet och flyttar texten (`UiFonts.DropOf`). Big Shoulders begär en rad på 1,67 gånger storleken, och Windows sänker den till 1,26 i minnet (`UiFonts.TightenLine`).
 
 ### Named Rules
 
-**The One Family Rule.** Använd Overpass i rubriker, fält, knappar och data. Storlek och vikt bär hierarkin.
+**The Two Family Rule.** Använd Big Shoulders i rubriker och stoppens namn. Använd Barlow i löptext, fält, knappar och alla siffror som ändras.
 
 **The Fixed Step Rule.** Välj ett steg ur skalan. I Windows finns stegen i `TextStep`, och ny egenritad text hämtar sitt typsnitt med `Ui.FontFor`.
 
@@ -516,8 +518,8 @@ Bandet är navigering och lägesrad. Varje stopp visar en nod, namnet och läget
 |---|---|---|---|
 | Höjd | minst 80 px | 64 px | 44 px |
 | Nod | 28 px | 24 px | 14 px |
-| Namn, här | 20/700 | 18/700 | 14/700 |
-| Namn, övriga | 18/600 | 16/600 | 14/600 |
+| Namn, här | 25/700 | 22/700 | 18/700 |
+| Namn, övriga | 22/600 | 20/600 | 18/600 |
 | Läge | 14/400, här 14/600 | 13/400, här 13/600 | 14/400, bara här |
 | Linje | 4 px | 4 px | 3 px |
 
@@ -595,7 +597,7 @@ En tidpunkt på webben är en knapp på minst 52 px med siffra och tid. Vald tid
 
 En panel har `yta`, 1 px `linje` och radien 6 px. Rader i en panel skiljs med linjer. En bild som inte följer med visas med 45 % opacitet på webben. I Windows visar kryssrutan om bilden följer med, och den valda raden är gul.
 
-Hemmet i Windows har tre breda rader med ikon, namn i 20/700, förklaring i 14/400 och kortkommando till höger. Den första är gul.
+Hemmet i Windows har tre breda rader med ikon, namn i 25/700, förklaring i 14/400 och kortkommando till höger. Den första är gul.
 
 ### Besked och fel
 

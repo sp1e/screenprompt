@@ -165,10 +165,17 @@ public sealed partial class WayBand
         var solid = (int)Math.Round(length * next.Solid);
         if (solid > 0) g.FillRectangle(brush, left, top, solid, height);
         if (solid >= length) return;
-        int dash = S(8), count = (length + dash) / (dash * 2);
+        int dash = S(8), count = DashCount(length, dash);
         if (count <= 1) { dash = Math.Min(dash, length); g.FillRectangle(brush, left + (length - dash) / 2, top, dash, height); return; }
         var step = (length - dash) / (count - 1d);
         for (var i = 0; i < count; i++) g.FillRectangle(brush, left + (int)Math.Round(step * i), top, dash, height);
+    }
+
+    /// <summary>The number of dashes whose gaps come closest to the length of a dash. A gap is never less than half a dash, so a short line stays dashed.</summary>
+    internal static int DashCount(int length, int dash)
+    {
+        var count = (length + dash * 2) / (dash * 2);
+        return count > 1 && (length - count * dash) * 2 < dash * (count - 1) ? count - 1 : count;
     }
 
     private Rectangle NodeBox(Look look) => new((int)Math.Round(look.Node), (Height - Node) / 2, Node, Node);

@@ -29,11 +29,25 @@ internal static partial class Program
         return BandPixels(band, print);
     }
 
+    /// <summary>A line between two stops that stand close together still reads as dashed: no hole of two dashes or more, and no dashes that run together.</summary>
+    private static void CheckShortDashes()
+    {
+        var wrong = new List<string>();
+        foreach (var dash in new[] { 8, 10, 12, 16 })
+            for (var length = dash * 5 / 2; length <= dash * 40; length++)
+            {
+                var count = WayBand.DashCount(length, dash);
+                var gap = count > 1 ? (length - count * dash) / (count - 1d) : double.NaN;
+                if (!(gap >= dash / 2d && gap < dash * 2)) wrong.Add($"{length}/{dash}: {count}");
+            }
+        Record("A dashed line of any length has gaps between half a dash and two dashes " + string.Join(", ", wrong.Take(4)), wrong.Count == 0);
+    }
+
     private static void CheckBandMotion()
     {
         try
         {
-            CheckTransitionEnd(); CheckInterruptedMove(); CheckArrival(); CheckRecordingClock(); CheckMotionOff();
+            CheckShortDashes(); CheckTransitionEnd(); CheckInterruptedMove(); CheckArrival(); CheckRecordingClock(); CheckMotionOff();
         }
         finally { WayMotion.Clock = null; WayMotion.Forced = null; }
     }

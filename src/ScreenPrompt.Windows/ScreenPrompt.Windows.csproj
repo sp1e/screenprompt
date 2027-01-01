@@ -18,7 +18,7 @@
   <ItemGroup>
     <!-- A missing file gives Segoe UI, never a failed build. -->
     <EmbeddedResource Include="Fonts/*.ttf" LogicalName="Fonts.%(Filename)%(Extension)" />
-    <Content Include="Fonts/OFL.txt" Condition="Exists('Fonts/OFL.txt')" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fonts/OFL-*.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="ScreenPrompt.ico" LogicalName="ScreenPrompt.ico" />

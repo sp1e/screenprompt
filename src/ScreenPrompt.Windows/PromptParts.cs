@@ -93,7 +93,7 @@ public sealed class PromptLabel : Label, IThemed
     }
     public override Size GetPreferredSize(Size proposedSize) => SizeFor();
     /// <summary>Height of the row that a heading takes. The font's own line is higher and may reach into the space around it.</summary>
-    internal int Row => Ui.Scale(this, Step switch { TextStep.Title28 => 34, TextStep.Section22 => 26, TextStep.Heading18 => 24, _ => 21 });
+    internal int Row => Ui.Scale(this, Step switch { TextStep.Title28 => 38, TextStep.Section22 => 30, TextStep.Heading18 => 25, _ => 21 });
     /// <summary>Distance from the top of the label to the line that the letters of the first row stand on.</summary>
     internal int Baseline
     {

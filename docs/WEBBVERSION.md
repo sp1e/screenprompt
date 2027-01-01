@@ -24,7 +24,7 @@ Använd samma `-Port` om du valde en annan port. Stoppskriptet kontrollerar pake
 
 ## På sp1e.se
 
-Webbversionen finns även på https://www.sp1e.se/screenprompt/. Logga in som Admin på https://www.sp1e.se/ först; Clique och gäster får ingen åtkomst. Medaljen **ScreenPrompt** på startsidan visas bara för Admin. Sidan använder samma CSP som den lokala servern, så appen kan inte skicka något till sajten eller någon annan tjänst. Från version 1.25.0 följer typsnittet Overpass med i `web/fonts/`, så sajtens CSP måste innehålla `font-src 'self'`. Mikrofon och skärmdelning är tillåtna endast på den här sidan.
+Webbversionen finns även på https://www.sp1e.se/screenprompt/. Logga in som Admin på https://www.sp1e.se/ först; Clique och gäster får ingen åtkomst. Medaljen **ScreenPrompt** på startsidan visas bara för Admin. Sidan använder samma CSP som den lokala servern, så appen kan inte skicka något till sajten eller någon annan tjänst. Typsnitten Big Shoulders och Barlow följer med i `web/fonts/` från version 1.29.0, så sajtens CSP måste innehålla `font-src 'self'`. Mikrofon och skärmdelning är tillåtna endast på den här sidan.
 
 Publicera en ny version från denna repo till en sp1e.se-checkout:
 

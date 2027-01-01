@@ -104,7 +104,7 @@ static class StubProgram {
     $productFiles = @(
         'ScreenPrompt.CaptureContract.dll','ScreenPrompt.CaptureContract.pdb','ScreenPrompt.deps.json','ScreenPrompt.dll','ScreenPrompt.exe',
         'ScreenPrompt.Media.dll','ScreenPrompt.Media.pdb','ScreenPrompt.pdb','ScreenPrompt.runtimeconfig.json','ScreenPrompt.Transcription.dll','ScreenPrompt.Transcription.pdb',
-        'Fonts/OFL.txt','capture/LICENSE.ScreenRecorderLib.txt','capture/ScreenPrompt.CaptureContract.dll','capture/ScreenPrompt.CaptureContract.pdb',
+        'Fonts/OFL-Barlow.txt','Fonts/OFL-BigShoulders.txt','capture/LICENSE.ScreenRecorderLib.txt','capture/ScreenPrompt.CaptureContract.dll','capture/ScreenPrompt.CaptureContract.pdb',
         'capture/ScreenPrompt.CaptureWorker.deps.json','capture/ScreenPrompt.CaptureWorker.dll','capture/ScreenPrompt.CaptureWorker.exe',
         'capture/ScreenPrompt.CaptureWorker.pdb','capture/ScreenPrompt.CaptureWorker.runtimeconfig.json',
         'capture/ScreenRecorderLib.dll','capture/ScreenRecorderLib.pdb','capture/ScreenRecorderLib.xml'
@@ -214,7 +214,7 @@ static class StubProgram {
     }
     if (Test-Path -LiteralPath $packages) { Remove-Item -LiteralPath $packages -Recurse -Force }
 
-    foreach ($relative in @('web/index.html','web/styles.css','web/app.mjs','web/lib/annotations.mjs','web/lib/capture.mjs','web/lib/domain.mjs','web/lib/export.mjs','web/lib/media.mjs','web/lib/review.mjs','web/lib/storage.mjs','web/lib/zip.mjs','web/fonts/Overpass-Regular.woff2','web/fonts/Overpass-SemiBold.woff2','web/fonts/Overpass-Bold.woff2','web/fonts/OFL.txt','docs/WEBBVERSION.md')) {
+    foreach ($relative in @('web/index.html','web/styles.css','web/app.mjs','web/lib/annotations.mjs','web/lib/capture.mjs','web/lib/domain.mjs','web/lib/export.mjs','web/lib/media.mjs','web/lib/review.mjs','web/lib/storage.mjs','web/lib/zip.mjs','web/fonts/Barlow-Regular.woff2','web/fonts/Barlow-SemiBold.woff2','web/fonts/Barlow-Bold.woff2','web/fonts/BigShouldersText-SemiBold.woff2','web/fonts/BigShouldersText-Bold.woff2','web/fonts/OFL-Barlow.txt','web/fonts/OFL-BigShoulders.txt','docs/WEBBVERSION.md')) {
         $path = Join-Path $sandbox $relative
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
         Copy-Item -LiteralPath (Join-Path $projectRoot $relative) -Destination $path

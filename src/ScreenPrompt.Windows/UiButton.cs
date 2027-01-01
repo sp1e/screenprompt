@@ -57,8 +57,8 @@ public sealed class UiButton : Button, IThemed
         Margin = new(0, 0, 8, 8);
     }
 
-    private Font TextFont => Ui.FontFor(this, large ? (Heavy ? TextStep.Heading18 : TextStep.Strong18)
-        : compact ? (Heavy ? TextStep.Bold14 : TextStep.Strong14) : Heavy ? TextStep.Heading16 : TextStep.Strong16);
+    private Font TextFont => Ui.FontFor(this, large ? (Heavy ? TextStep.Bold18 : TextStep.Strong18)
+        : compact ? (Heavy ? TextStep.Bold14 : TextStep.Strong14) : Heavy ? TextStep.Bold16 : TextStep.Strong16);
     private bool Heavy => Role is ButtonRole.Primary or ButtonRole.Strong or ButtonRole.Danger;
     private int Gap => Ui.Scale(this, compact ? 7 : 9);
     private int IconSize => Icon == UiIcon.None && swatch is null && !busy ? 0 : Ui.Scale(this, busy || compact ? 18 : large ? 24 : 20);

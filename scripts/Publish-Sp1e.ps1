@@ -6,7 +6,7 @@ $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $source = Join-Path $repoRoot 'web'
 $target = Join-Path ([IO.Path]::GetFullPath($Sp1eRoot)) 'screenprompt'
 if (-not (Test-Path -LiteralPath (Join-Path $Sp1eRoot 'functions/_middleware.ts'))) { throw "Ingen sp1e.se-checkout: $Sp1eRoot" }
-$files = @('index.html', 'styles.css', 'app.mjs', 'lib/annotations.mjs', 'lib/capture.mjs', 'lib/domain.mjs', 'lib/export.mjs', 'lib/media.mjs', 'lib/review.mjs', 'lib/storage.mjs', 'lib/zip.mjs', 'fonts/Overpass-Regular.woff2', 'fonts/Overpass-SemiBold.woff2', 'fonts/Overpass-Bold.woff2', 'fonts/OFL.txt')
+$files = @('index.html', 'styles.css', 'app.mjs', 'lib/annotations.mjs', 'lib/capture.mjs', 'lib/domain.mjs', 'lib/export.mjs', 'lib/media.mjs', 'lib/review.mjs', 'lib/storage.mjs', 'lib/zip.mjs', 'fonts/Barlow-Regular.woff2', 'fonts/Barlow-SemiBold.woff2', 'fonts/Barlow-Bold.woff2', 'fonts/BigShouldersText-SemiBold.woff2', 'fonts/BigShouldersText-Bold.woff2', 'fonts/OFL-Barlow.txt', 'fonts/OFL-BigShoulders.txt')
 $utf8 = New-Object Text.UTF8Encoding $false
 $differs = @()
 foreach ($relative in $files) {

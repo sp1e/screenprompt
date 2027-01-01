@@ -66,13 +66,18 @@ internal static partial class Program
 
     private static void CheckFontsAndIcon()
     {
-        Record("Overpass is read from the program", UiFonts.Embedded && Ui.Body.FontFamily.Name == "Overpass" && Ui.Strong.FontFamily.Name == "Overpass SemiBold" && Ui.Title.Bold);
-        // GDI replaces an unknown font without a word. Overpass and Segoe UI give the sample different widths.
+        using var stop = UiFonts.Create(TextWeight.HeadingSemiBold, 16, GraphicsUnit.Pixel);
+        Record("Barlow and Big Shoulders are read from the program", UiFonts.Embedded && Ui.Body.FontFamily.Name == "Barlow" && Ui.Strong.FontFamily.Name == "Barlow SemiBold" && Ui.Title is { Bold: true, FontFamily.Name: "Big Shoulders Text" } && stop.FontFamily.Name == "Big Shoulders Text SemiBold");
+        Record("A heading is 1.25 times its step", Ui.Title.Size == 21 * 1.25f && stop.Size == 20 && UiFonts.Pixels(TextWeight.Heading, 28).Size == 35 && UiFonts.Pixels(TextWeight.Bold, 28).Size == 28);
+        // GDI replaces an unknown font without a word. The bundled typefaces and Segoe UI give the sample different widths.
         using var segoe = new Font("Segoe UI", 12f);
         const string sample = "Granska videon och lämna över prompten till din assistent";
-        Record("GDI text uses Overpass too", TextRenderer.MeasureText(sample, Ui.Body).Width != TextRenderer.MeasureText(sample, segoe).Width);
+        Record("GDI text uses the bundled typefaces too", TextRenderer.MeasureText(sample, Ui.Body).Width != TextRenderer.MeasureText(sample, segoe).Width && HeadingFacesInGdi(sample));
+        // The font file asks for a line of 1.67 times the size.
+        Record("A heading takes a line of its own height and keeps the ring of the Å", LineAndRing(UiFonts.Pixels(TextWeight.Heading, 28)) && LineAndRing(UiFonts.Pixels(TextWeight.Heading, 56)) && LineAndRing(stop));
         Record("The middle dot keeps its width in GDI", Ui.Measure("a·a", Ui.Body).Width > Ui.Measure("aa", Ui.Body).Width);
-        Record("Text with a middle dot has equal space on both sides", MiddleDot.Spaced("6,00 s · 1280") == "6,00 s · 1280" && MiddleDot.Spaced("6,00 s · 1280", true) == "6,00 s ·  1280" && Ui.Measure("a · a", Ui.Body).Width >= Ui.Measure("a  a", Ui.Body).Width + 2);
+        var apart = Enum.GetValues<TextWeight>().Select(w => (Weight: w, Share: GdiPlusAgainstGdi(w))).Where(c => Math.Abs(c.Share - 1) > 0.015).Select(c => $"{c.Weight} {c.Share:0.000}").ToArray();
+        Record("Every cut is drawn from its own file in GDI+ as in GDI" + (apart.Length == 0 ? "" : ": " + string.Join(", ", apart)), apart.Length == 0);
         var missing = UiFonts.Load(_ => null);
         var damaged = UiFonts.Load(_ => new MemoryStream(new byte[400]));
         using var body = missing.Create(TextWeight.Regular, 12, GraphicsUnit.Point); using var bold = damaged.Create(TextWeight.Bold, 12, GraphicsUnit.Point); using var semi = missing.Create(TextWeight.SemiBold, 12, GraphicsUnit.Point);
@@ -83,6 +88,31 @@ internal static partial class Program
             Record("The icon file matches the drawing in the code", Enumerable.Range(0, 32 * 32).All(i => stored.GetPixel(i % 32, i / 32) == drawn.GetPixel(i % 32, i / 32)));
         using var home = new HomeForm(() => { }, true, true);
         Record("Windows show the app's icon", ReferenceEquals(home.Icon, AppIcon.Shared));
+    }
+
+    /// <summary>The width of a line in GDI+ as a share of its width in GDI. GDI+ thickens the regular cut when it has lost the bold one, and that line is 7 % wider.</summary>
+    private static double GdiPlusAgainstGdi(TextWeight weight)
+    {
+        const string sample = "HHHHHHHHHHHH";
+        using var font = UiFonts.Create(weight, 100, GraphicsUnit.Pixel); using var g = Graphics.FromHwnd(IntPtr.Zero);
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
+        return g.MeasureString(sample, font, PointF.Empty, StringFormat.GenericTypographic).Width / TextRenderer.MeasureText(g, sample, font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding).Width;
+    }
+
+    /// <summary>Big Shoulders is much narrower than anything that Windows would take instead.</summary>
+    private static bool HeadingFacesInGdi(string sample)
+    {
+        using var semiBold = UiFonts.Create(TextWeight.HeadingSemiBold, 28, GraphicsUnit.Pixel); using var other = new Font("Segoe UI", 35, FontStyle.Regular, GraphicsUnit.Pixel);
+        var limit = Ui.Measure(sample, other).Width * 0.85;
+        return Ui.Measure(sample, UiFonts.Pixels(TextWeight.Heading, 28)).Width < limit && Ui.Measure(sample, semiBold).Width < limit;
+    }
+    private static bool LineAndRing(Font font)
+    {
+        var line = Ui.Measure("Å", font); const int above = 20;
+        using var image = new Bitmap(line.Width + 20, line.Height + 40);
+        using (var g = Graphics.FromImage(image)) { g.Clear(Color.White); Ui.DrawParagraph(g, "Å", font, new(10, above, line.Width + 1, line.Height), Color.Black); }
+        var inked = Enumerable.Range(0, image.Height).Where(y => Enumerable.Range(0, image.Width).Any(x => image.GetPixel(x, y).R < 128)).ToArray();
+        return line.Height <= font.Size * 1.32 && inked[0] >= above && inked.Length >= font.Size * 0.95;
     }
 
     private static double Contrast(Color a, Color b)

@@ -109,7 +109,7 @@ public sealed partial class WayBand : UiItemControl
     // ---- Layout ------------------------------------------------------------------------------------------------
 
     private int S(int value) => Ui.Scale(this, value);
-    private Font NameFont(bool here) => Ui.FontFor(this, compact ? here ? TextStep.Bold14 : TextStep.Strong14 : here ? TextStep.Heading18 : TextStep.Strong16);
+    private Font NameFont(bool here) => Ui.FontFor(this, compact ? here ? TextStep.StopHere14 : TextStep.Stop14 : here ? TextStep.Stop18 : TextStep.Stop16);
     private Font StatusFont(bool here) => Ui.FontFor(this, compact ? TextStep.Small14 : here ? TextStep.Strong13 : TextStep.Small13);
     private int Node => S(compact ? 14 : 24);
     private int NodeGap => S(compact ? 7 : 12);

@@ -71,7 +71,7 @@ public sealed class UiStrip : UiItemControl
     private int IconWidth(StripItem item) => item.Icon == UiIcon.None ? 0 : Ui.Scale(this, 20 + 9);
     private int HintWidth(StripItem item) => item.Hint is { } hint ? KeyCap.Measure(this, hint).Width + Ui.Scale(this, 10) : 0;
     // Bold width for every item, so that nothing moves when the choice changes.
-    private int TextWidth(StripItem item) => Ui.Measure(item.Text, Ui.FontFor(this, TextStep.Heading16)).Width + 1;
+    private int TextWidth(StripItem item) => Ui.Measure(item.Text, Ui.FontFor(this, TextStep.Bold16)).Width + 1;
     private int NaturalWidth(StripItem item) => ItemPadding * 2 + IconWidth(item) + TextWidth(item) + BadgeWidth(item) + HintWidth(item);
 
     private enum Room { Full, NoHints, IconsOnly }
@@ -131,7 +131,7 @@ public sealed class UiStrip : UiItemControl
 
     private void PaintContent(Graphics g, Palette p, StripItem item, Rectangle box, Color ink, bool chosen)
     {
-        var font = Ui.FontFor(this, chosen ? TextStep.Heading16 : TextStep.Strong16);
+        var font = Ui.FontFor(this, chosen ? TextStep.Bold16 : TextStep.Strong16);
         var content = IconWidth(item) + TextWidth(item) + BadgeWidth(item);
         var x = Style == StripStyle.Segments ? box.Left + Math.Max(4, (box.Width - content) / 2) : box.Left + ItemPadding;
         var size = Ui.Scale(this, 20);

@@ -20,7 +20,7 @@ $allowed=@(
   'web/index.html','web/styles.css','web/app.mjs',
   'web/lib/annotations.mjs','web/lib/capture.mjs','web/lib/domain.mjs','web/lib/export.mjs',
   'web/lib/media.mjs','web/lib/review.mjs','web/lib/storage.mjs','web/lib/zip.mjs',
-  'web/fonts/Overpass-Regular.woff2','web/fonts/Overpass-SemiBold.woff2','web/fonts/Overpass-Bold.woff2','web/fonts/OFL.txt',
+  'web/fonts/Barlow-Regular.woff2','web/fonts/Barlow-SemiBold.woff2','web/fonts/Barlow-Bold.woff2','web/fonts/BigShouldersText-SemiBold.woff2','web/fonts/BigShouldersText-Bold.woff2','web/fonts/OFL-Barlow.txt','web/fonts/OFL-BigShoulders.txt',
   'scripts/Start-Web.ps1','scripts/Stop-Web.ps1','scripts/Serve-Web.mjs','docs/WEBBVERSION.md'
 )
 $webFiles=@(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'web') -File -Recurse | Where-Object { $_.FullName -notmatch '[\\/]tests[\\/]' })

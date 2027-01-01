@@ -112,8 +112,8 @@ internal static class ComponentProof
         }
         private void TypeSteps()
         {
-            Say("Typsteg, Overpass", TextStep.Section22, 968, 36);
-            var steps = new (string, TextStep, string)[] { ("28 / 700", TextStep.Title28, "Vad vill du göra?"), ("22 / 700", TextStep.Section22, "Bilder till prompten"), ("18 / 700", TextStep.Heading18, "Markerade tidpunkter"),
+            Say("Typsteg, Big Shoulders och Barlow", TextStep.Section22, 968, 36);
+            var steps = new (string, TextStep, string)[] { ("35 / 700", TextStep.Title28, "Vad vill du göra?"), ("28 / 700", TextStep.Section22, "Bilder till prompten"), ("22 / 700", TextStep.Heading18, "Markerade tidpunkter"),
                 ("16 / 400", TextStep.Body16, "Videon är klar att granska."), ("16 / 600", TextStep.Strong16, "Ladda ned original"), ("14 / 400", TextStep.Small14, "Ikryssade bilder följer med."), ("13 / 400", TextStep.Small13, "Version 1.24.0 · 00:12,800") };
             var y = 76;
             foreach (var (label, step, text) in steps) { Say(label, TextStep.Small13, 968, y + (step == TextStep.Title28 ? 12 : 4), true); Say(text, step, 1074, y); y += step switch { TextStep.Title28 => 40, TextStep.Section22 => 34, _ => 29 }; }

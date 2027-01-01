@@ -97,13 +97,13 @@ internal static class CaptureShade
     private const string Drag = "Dra för att välja område", Cancel = "avbryter", Key = "Esc";
     private static Rectangle HintBox(Control owner, Rectangle screen)
     {
-        Size first = Ui.Measure(Drag, Ui.FontFor(owner, TextStep.Heading16)), last = Ui.Measure(Cancel, Ui.FontFor(owner, TextStep.Body16)), cap = KeyCap.Measure(owner, Key);
+        Size first = Ui.Measure(Drag, Ui.FontFor(owner, TextStep.Bold16)), last = Ui.Measure(Cancel, Ui.FontFor(owner, TextStep.Body16)), cap = KeyCap.Measure(owner, Key);
         return new(screen.Left + Ui.Scale(owner, 24), screen.Top + Ui.Scale(owner, 24),
             Ui.Scale(owner, 20) * 2 + first.Width + Ui.Scale(owner, 18) + cap.Width + Ui.Scale(owner, 8) + last.Width + 2, Ui.Scale(owner, 28) + Math.Max(first.Height, cap.Height));
     }
     private static void Hint(Graphics g, Control owner, Rectangle box)
     {
-        Font strong = Ui.FontFor(owner, TextStep.Heading16), plain = Ui.FontFor(owner, TextStep.Body16);
+        Font strong = Ui.FontFor(owner, TextStep.Bold16), plain = Ui.FontFor(owner, TextStep.Body16);
         Size first = Ui.Measure(Drag, strong), last = Ui.Measure(Cancel, plain), cap = KeyCap.Measure(owner, Key);
         int corner = Ui.Scale(owner, 6), side = Ui.Scale(owner, 20);
         Ui.DrawBox(g, box, corner, Ink, Paper, Math.Max(1, Ui.Scale(owner, 1)));
