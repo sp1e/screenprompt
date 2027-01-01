@@ -57,13 +57,16 @@ public sealed partial class WayBand
     private void EndMotion() { from = null; motion?.Stop(); }
 
     protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (!Visible) EndMotion(); }
+    // The starting picture is measured in the old size, so a transition ends when the band changes size.
+    protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); EndMotion(); }
 
     // A picture of the window, such as DrawToBitmap, shows the state and never the way to it.
     protected override void WndProc(ref Message m)
     {
         if (m.Msg is not (WmPrint or WmPrintClient)) { base.WndProc(ref m); return; }
-        still = true;
-        try { base.WndProc(ref m); } finally { still = false; }
+        // WM_PRINT sends WM_PRINTCLIENT to the same control, so the earlier value is put back.
+        var was = still; still = true;
+        try { base.WndProc(ref m); } finally { still = was; }
     }
 
     private Scene Target(int here)

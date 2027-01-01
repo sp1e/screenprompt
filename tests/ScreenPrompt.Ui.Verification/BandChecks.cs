@@ -147,6 +147,8 @@ internal static partial class Program
     /// <summary>Measures the band in a window on the screen for --band-cost: time between pictures, time to paint and processor time at rest and while recording.</summary>
     private static void MeasureBand()
     {
+        // The measurement needs the transitions also when animations are off in Windows. The process ends after it.
+        WayMotion.Forced = true;
         using var form = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.CenterScreen, ClientSize = new(1900, 64), TopMost = true };
         using var band = StatusBand(); band.Dock = DockStyle.Top; form.Controls.Add(band); Palette.Apply(form, ThemeChoice.Light); form.Show();
         var times = new List<double>(); var clock = Stopwatch.StartNew(); band.Paint += (_, _) => times.Add(clock.Elapsed.TotalMilliseconds);
