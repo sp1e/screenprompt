@@ -613,6 +613,23 @@ try {
       }
       return {deadlineMs:1000,scenarios};
     });
+    await check('a marking being drawn leaves no trace and equals the finished one for every tool',async()=>{
+      // Only edge smoothing may differ, in single pixels along a pen line. A trace of an older position is a whole stroke.
+      const wrong=await page.evaluate(async()=>{
+        const {AnnotationModel,PenTrail}=await import('/lib/annotations.mjs'),W=960,H=540,make=()=>Object.assign(document.createElement('canvas'),{width:W,height:H}),picture=make(),paint=picture.getContext('2d',{alpha:false});
+        for(let i=0;i<200;i++){paint.fillStyle=`hsl(${i*37},60%,${30+i%50}%)`;paint.fillRect(i*53%W,i*91%H,90,60);}
+        const base=await createImageBitmap(picture),result={};
+        for(const tool of ['pen','arrow','rectangle','ellipse','cover','text']){
+          const canvas=make(),model=new AnnotationModel(base,canvas),ctx=canvas.getContext('2d',{alpha:false}),pixels=()=>ctx.getImageData(0,0,W,H).data,first={x:.2,y:.5},trail=tool==='pen'?new PenTrail(first,{width:W,height:H},2.5):{points:[first],add(p){this.points[1]=p;}};
+          model.add({tool:'pen',color:'#2050d0',size:9,points:[{x:.1,y:.5},{x:.5,y:.45},{x:.9,y:.5}]});
+          const action=()=>({tool,color:'#d22020',size:7,text:'Åäö',points:trail.points});
+          for(let i=1;i<200;i++){trail.add({x:.2+.6*i/200,y:.5+.3*Math.sin(i/14)+.03*Math.sin(i*2.1)});if(i%3)model.preview(action());}
+          model.preview(action());const live=pixels();model.add(action());const done=pixels();result[tool]=live.reduce((n,value,i)=>n+(Math.abs(value-done[i])>60),0);
+        }
+        return result;
+      });
+      for(const [tool,count] of Object.entries(wrong))assert.ok(count<40,`${tool}: ${count} colour values differ`);return wrong;
+    });
     await check('annotation tools, flattened PNG, selected-image ZIP and independent draft',async()=>{
       await app.id('seek').fill('0.8');await app.id('seek').dispatchEvent('input');await app.id('capture-frame').click();await app.id('annotation-view').waitFor({state:'visible'});
       await app.id('annotation-color').fill('#ffffff');await app.number('annotation-size',8);

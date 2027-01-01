@@ -1,4 +1,4 @@
-export const LIMITS = Object.freeze({ fileBytes: 128 * 1024 ** 2, ramBytes: 64 * 1024 ** 2, pendingBytes: 16 * 1024 ** 2, seconds: 300, width: 3840, height: 2160, images: 12, markers: 24, actions: 64, points: 1024, text: 131072 });
+export const LIMITS = Object.freeze({ fileBytes: 128 * 1024 ** 2, ramBytes: 64 * 1024 ** 2, pendingBytes: 16 * 1024 ** 2, seconds: 300, width: 3840, height: 2160, images: 12, markers: 24, actions: 64, points: 4096, text: 131072 });
 export function finite(value, name = 'Värde') { const n = Number(value); if (!Number.isFinite(n)) throw new Error(`${name} måste vara ett ändligt tal.`); return n; }
 export function interval(start, end, duration) { start = finite(start, 'Start'); end = finite(end, 'Slut'); if (start < 0 || end <= start || end > duration) throw new Error('Ange ett intervall inom videon, med slut efter start.'); return { start, end }; }
 export function keepIntervals(duration, edits = {}) {

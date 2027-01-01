@@ -3,7 +3,7 @@ import { ReviewWork } from './lib/review.mjs';
 import { TemporaryStore } from './lib/storage.mjs';
 import { CaptureSession, validateMediaBlob } from './lib/capture.mjs';
 import { abortable, checkAbort, extensionFor, loadVideo, releaseVideo, seekVideo } from './lib/media.mjs';
-import { AnnotationModel, canvasBlob, drawnCovers } from './lib/annotations.mjs';
+import { AnnotationModel, PenTrail, canvasBlob, drawnCovers } from './lib/annotations.mjs';
 import { runExport } from './lib/export.mjs';
 import { promptZip } from './lib/zip.mjs';
 const $ = id => document.getElementById(id);
@@ -411,7 +411,9 @@ function drawCropFrame() {
   context.strokeStyle = '#fff'; context.lineWidth = Math.max(2, width / 400); context.setLineDash([8, 6]); context.strokeRect(x, y, w, h); context.restore();
 }
 async function croppedFrame() { const still = document.createElement('canvas'); Object.assign(still, cropSize(source, edits.crop)); try { renderFrame(still.getContext('2d', { alpha: false }), video, frameTime(video.currentTime, source.duration), edits.covers, edits.crop); return await createImageBitmap(still); } finally { still.width = still.height = 1; } }
-function relativePoint(event, target) { const bounds = target.getBoundingClientRect(), scale = Math.min(bounds.width / target.width, bounds.height / target.height), width = target.width * scale, height = target.height * scale, left = bounds.left + (bounds.width - width) / 2, top = bounds.top + (bounds.height - height) / 2; return { x: Math.max(0, Math.min(1, (event.clientX - left) / width)), y: Math.max(0, Math.min(1, (event.clientY - top) / height)) }; }
+// Where the picture lies on the screen. The canvas keeps its proportions inside its box.
+function shownArea(target) { const bounds = target.getBoundingClientRect(), scale = Math.min(bounds.width / target.width, bounds.height / target.height), width = target.width * scale, height = target.height * scale; return { left: bounds.left + (bounds.width - width) / 2, top: bounds.top + (bounds.height - height) / 2, width, height }; }
+function relativePoint(event, target, area = shownArea(target)) { return { x: Math.max(0, Math.min(1, (event.clientX - area.left) / area.width)), y: Math.max(0, Math.min(1, (event.clientY - area.top) / area.height)) }; }
 
 // ---- The rectangle over the video: drag a new one, or its corners
 let coverStart;
@@ -511,9 +513,12 @@ function annotationError(error) { status(error.message, true); }
 function addAnnotation(points) { try { annotation.add(actionFrom(points)); annotationCount(); status('Markeringen är tillagd.'); } catch (error) { annotation.render(); annotationError(error); } }
 $('annotation-add').addEventListener('click', () => { if (annotation) addAnnotation([{ x: readNum('annotation-x'), y: readNum('annotation-y') }, { x: readNum('annotation-end-x'), y: readNum('annotation-end-y') }]); });
 $('annotation-undo').addEventListener('click', () => { annotation?.undo(); annotationCount(); }); $('annotation-redo').addEventListener('click', () => { annotation?.redo(); annotationCount(); });
-annotationCanvas.addEventListener('pointerdown', event => { if (!annotation) return; pendingDraw = [relativePoint(event, annotationCanvas)]; annotationCanvas.setPointerCapture(event.pointerId); });
-annotationCanvas.addEventListener('pointermove', event => { if (!pendingDraw) return; const p = relativePoint(event, annotationCanvas); if (tool === 'pen') { if (pendingDraw.length < LIMITS.points) pendingDraw.push(p); } else pendingDraw[1] = p; try { annotation.render(actionFrom(pendingDraw)); } catch (error) { annotationError(error); } });
-annotationCanvas.addEventListener('pointerup', event => { if (!pendingDraw) return; const points = pendingDraw; pendingDraw = null; if (points.length < LIMITS.points) points.push(relativePoint(event, annotationCanvas)); addAnnotation(points); });
+// A pen line follows every position the pointer reported since the last picture. Positions closer than 2.5 px on the screen carry more rounding than direction.
+const spanTrail = first => ({ points: [first], add(p) { this.points[1] = p; }, finish() { return this.points; } });
+annotationCanvas.addEventListener('pointerdown', event => { if (!annotation || event.button !== 0) return; const area = shownArea(annotationCanvas), first = relativePoint(event, annotationCanvas, area); pendingDraw = tool === 'pen' ? new PenTrail(first, area, 2.5) : spanTrail(first); annotationCanvas.setPointerCapture(event.pointerId); });
+function extendDraw(event) { const area = shownArea(annotationCanvas), moves = event.getCoalescedEvents?.() ?? []; for (const move of moves.length ? moves : [event]) pendingDraw.add(relativePoint(move, annotationCanvas, area)); }
+annotationCanvas.addEventListener('pointermove', event => { if (!pendingDraw) return; extendDraw(event); try { annotation.preview(actionFrom(pendingDraw.points)); } catch (error) { annotationError(error); } });
+annotationCanvas.addEventListener('pointerup', event => { if (!pendingDraw) return; extendDraw(event); const points = pendingDraw.finish(); pendingDraw = null; addAnnotation(points); });
 annotationCanvas.addEventListener('pointercancel', () => { pendingDraw = null; annotation?.render(); });
 $('save-annotation').addEventListener('click', guard(async () => { if (!annotation || savingAnnotation) return; savingAnnotation = true; try { const { at, shot: taken } = annotationShot, shot = { ...taken, drawn: drawnCovers(annotation.visible, taken.crop) }, blob = await annotation.flatten(); const small = await thumbnailBlob(annotationCanvas); review.addImage({ blob, thumbnailUrl: URL.createObjectURL(small), time: at, shot }); closeAnnotation(); status('Den utplattade bilden är vald för promptpaketet.'); } finally { savingAnnotation = false; } }));
 

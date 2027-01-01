@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EDITS_FORMAT, FULL_FRAME, LIMITS, coverFieldRect, cropFieldRect, cropRect, cropSize, discardQuestion, frameTime, hasSourceWork, imageFilename, missesCover, replaceQuestion, floorDecimals, keepIntervals, markerTimes, moveMarkerTime, normalizedRect, PromptModel, readEditsDocument, editsDocument, validateEdits, renderFrame, fitSize } from '../lib/domain.mjs';
-import { drawnCovers, validateAction } from '../lib/annotations.mjs';
+import { PenTrail, drawnCovers, penCurve, validateAction } from '../lib/annotations.mjs';
 import { crc32, promptZip } from '../lib/zip.mjs';
 test('trim and overlapping cuts retain ordered half-open source ranges', () => { assert.deepEqual(keepIntervals(10, { start: 1, end: 9, cuts: [{ start: 4, end: 6 }, { start: 3, end: 5 }, { start: 7, end: 8 }] }), [{ start: 1, end: 3 }, { start: 6, end: 7 }, { start: 8, end: 9 }]); });
 test('nonfinite, invalid trim, empty result and invalid rectangles fail', () => { for (const edits of [{ start: NaN }, { start: 5, end: 2 }, { cuts: [{ start: 0, end: 10 }] }]) assert.throws(() => keepIntervals(10, edits)); assert.throws(() => normalizedRect({ x: .9, y: .1, width: .2, height: .2 })); assert.throws(() => validateEdits(5, { covers: [{ start: 0, end: 6, x: 0, y: 0, width: 1, height: 1 }] })); });
@@ -57,7 +57,7 @@ test('an image file name carries the place and the time with a decimal comma', (
   assert.equal(imageFilename(1, 2.5), 'ScreenPrompt-bild-01-2,50s.png'); assert.equal(imageFilename(12, 0.799999), 'ScreenPrompt-bild-12-0,80s.png'); assert.throws(() => imageFilename(1, NaN));
 });
 test('prompt draft does not mutate original; selected images have explicit order', () => { const p = new PromptModel(); p.commit('original'); p.generate(); p.setDraft('draft'); assert.equal(p.original, 'original'); p.addImage({ label: 'a' }); const b = p.addImage({ label: 'b' }); p.move(b.id, -1); p.images[1].selected = false; assert.deepEqual(p.selected().map(x => x.label), ['b']); for (let n = 2; n < 12; n++) p.addImage({}); assert.throws(() => p.addImage({})); assert.throws(() => p.setDraft('a'.repeat(LIMITS.text + 1))); });
-test('annotation actions bound point count and reject nonfinite coordinates', () => { assert.equal(validateAction({ tool: 'pen', points: Array.from({ length: 2000 }, () => ({ x: .2, y: .3 })) }).points.length, 1024); assert.throws(() => validateAction({ tool: 'cover', points: [{ x: NaN, y: 0 }] })); });
+test('annotation actions bound point count and reject nonfinite coordinates', () => { assert.equal(validateAction({ tool: 'pen', points: Array.from({ length: LIMITS.points + 1 }, () => ({ x: .2, y: .3 })) }).points.length, LIMITS.points); assert.throws(() => validateAction({ tool: 'cover', points: [{ x: NaN, y: 0 }] })); });
 test('ZIP STORE contains exact current draft and selected flattened image bytes', async () => { assert.equal(crc32(new TextEncoder().encode('123456789')), 0xcbf43926); const zip = await promptZip('current draft', [{ blob: new Blob([Uint8Array.from([137, 80, 78, 71])]) }]); const bytes = new Uint8Array(await zip.arrayBuffer()), v = new DataView(bytes.buffer), entries = []; let pos = 0; while (v.getUint32(pos, true) === 0x04034b50) { const size = v.getUint32(pos + 18, true), length = v.getUint16(pos + 26, true); const name = new TextDecoder().decode(bytes.slice(pos + 30, pos + 30 + length)); entries.push({ name, content: bytes.slice(pos + 30 + length, pos + 30 + length + size) }); pos += 30 + length + size; } assert.deepEqual(entries.map(e => e.name), ['prompt.txt', 'bild-01.png']); assert.equal(new TextDecoder().decode(entries[0].content), 'current draft'); assert.deepEqual([...entries[1].content], [137, 80, 78, 71]); });
 test('recording markers are sorted, clamped inside the file, deduplicated within 0.25 s and capped', () => { assert.deepEqual(markerTimes([4, -1, 1, 1.1, NaN, 12, 'x'], 10), [0, 1, 4, 9.95]); assert.deepEqual(markerTimes([], 5), []); assert.equal(markerTimes(Array.from({ length: 40 }, (_, i) => i), 100).length, LIMITS.markers); assert.throws(() => markerTimes([1], NaN)); });
 test('crop keeps a normalized region, sizes the export from that region and maps covers into it', () => { assert.deepEqual(validateEdits(5, {}).crop, FULL_FRAME); assert.deepEqual(validateEdits(5, { crop: { x: .25, y: 0, width: .5, height: .5 } }).crop, { x: .25, y: 0, width: .5, height: .5 }); for (const crop of [{ x: .6, y: 0, width: .5, height: .5 }, { x: 0, y: 0, width: .04, height: .5 }, { x: 0, y: 0, width: .5, height: NaN }]) assert.throws(() => validateEdits(5, { crop })); assert.deepEqual(cropSize({ width: 3840, height: 2160 }, { x: 0, y: 0, width: .5, height: .5 }), { width: 1280, height: 720 }); assert.deepEqual(cropSize({ width: 1280, height: 720 }, { x: 0, y: 0, width: .5, height: .5 }), { width: 640, height: 360 }); const draws = [], fills = [], ctx = { canvas: { width: 100, height: 100 }, drawImage(...args) { draws.push(args); }, save() {}, restore() {}, fillRect(...args) { fills.push(args); } }, video = { videoWidth: 400, videoHeight: 200 }; renderFrame(ctx, video, 1, [{ start: 0, end: 2, x: .1, y: .1, width: .2, height: .2 }], { x: 0, y: 0, width: .5, height: .5 }); assert.deepEqual(draws, [[video, 0, 0, 200, 100, 0, 0, 100, 100]]); assert.deepEqual(fills, [[20, 20, 40, 40]]); draws.length = 0; renderFrame(ctx, video, 1, [], FULL_FRAME); assert.deepEqual(draws, [[video, 0, 0, 100, 100]]); });
@@ -164,4 +164,43 @@ test('covers drawn in the image editor count, in the coordinates of the video', 
   const action = (tool, a, b) => validateAction({ tool, points: [a, b] }), crop = { x: .5, y: .5, width: .5, height: .5 }, cover = { start: 0, end: 5, x: .6, y: .6, width: .2, height: .2, kind: 'cover' };
   const drawn = drawnCovers([action('cover', { x: .8, y: .8 }, { x: .1, y: .1 }), action('rectangle', { x: 0, y: 0 }, { x: 1, y: 1 })], crop); assert.equal(drawn.length, 1); assert.ok(Math.abs(drawn[0].x - .55) < 1e-9 && Math.abs(drawn[0].width - .35) < 1e-9);
   assert.equal(missesCover({ time: 1, crop, covers: [], drawn }, [cover]), false); assert.equal(missesCover({ time: 1, crop, covers: [], drawn: [] }, [cover]), true);
+});
+// The positions along the drawn line, so a test can measure how sharply it turns.
+function drawn(points) {
+  const line = [points[0]]; let from = points[0];
+  for (const { a, b, to } of penCurve(points)) {
+    for (let i = 1; i <= 8; i++) { const t = i / 8, u = 1 - t, at = key => u ** 3 * from[key] + 3 * u * u * t * a[key] + 3 * u * t * t * b[key] + t ** 3 * to[key]; line.push({ x: at('x'), y: at('y') }); }
+    from = to;
+  }
+  return line;
+}
+function sharpest(line) {
+  let most = 0;
+  for (let i = 1; i < line.length - 1; i++) { const a = Math.atan2(line[i].y - line[i - 1].y, line[i].x - line[i - 1].x), b = Math.atan2(line[i + 1].y - line[i].y, line[i + 1].x - line[i].x); most = Math.max(most, Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a)))); }
+  return most * 180 / Math.PI;
+}
+test('a hand-drawn arc in whole pixels becomes a smooth line that keeps its ends and its place', () => {
+  const arc = Array.from({ length: 60 }, (_, i) => ({ x: Math.round(300 + 200 * Math.cos(i / 59 * Math.PI)), y: Math.round(300 - 200 * Math.sin(i / 59 * Math.PI)) })), line = drawn(arc);
+  assert.ok(sharpest(arc) > 8, 'The positions themselves are angular'); assert.ok(sharpest(line) < 3, `The line turns ${sharpest(line)} degrees`);
+  assert.deepEqual(line[0], arc[0]); assert.deepEqual(line.at(-1), arc.at(-1));
+  for (const p of line) assert.ok(Math.abs(Math.hypot(p.x - 300, p.y - 300) - 200) < 1.5, 'The line stays where the hand drew it');
+});
+test('a corner that the hand meant stays a corner, and two positions are a straight line', () => {
+  const corner = [{ x: 0, y: 0 }, { x: 60, y: 0 }, { x: 120, y: 0 }, { x: 120, y: 60 }, { x: 120, y: 120 }], nearest = Math.min(...drawn(corner).map(p => Math.hypot(p.x - 120, p.y)));
+  assert.ok(nearest < 16, `The line passes ${nearest} from the corner`);
+  for (const p of drawn([{ x: 0, y: 0 }, { x: 10, y: 20 }])) assert.ok(Math.abs(p.y - 2 * p.x) < 1e-9);
+  assert.deepEqual(penCurve([{ x: 4, y: 5 }]), []);
+});
+test('the pen keeps the newest position and drops the ones that carry only rounding', () => {
+  const size = { width: 1000, height: 500 }, trail = new PenTrail({ x: 0, y: 0 }, size, 3);
+  for (const x of [.001, .002, .003, .004, .0045]) trail.add({ x, y: 0 });
+  assert.deepEqual(trail.points, [{ x: 0, y: 0 }, { x: .003, y: 0 }, { x: .0045, y: 0 }]);
+  trail.add({ x: .0045, y: 0 }); assert.equal(trail.points.length, 3, 'Releasing the button reports the same position again');
+  const dot = new PenTrail({ x: .5, y: .5 }, size, 3); dot.add({ x: .501, y: .5 }); assert.deepEqual(dot.finish(), [{ x: .5, y: .5 }], 'A click that trembles is a dot');
+  const line = new PenTrail({ x: 0, y: 0 }, size, 3); line.add({ x: 0, y: .01 }); assert.equal(line.finish().length, 2);
+});
+test('a long pen line never loses its end', () => {
+  const trail = new PenTrail({ x: 0, y: 0 }, { width: 100000, height: 100000 }, .5);
+  for (let i = 1; i <= LIMITS.points + 50; i++) trail.add({ x: i / 100000, y: 0 });
+  assert.equal(trail.points.length, LIMITS.points); assert.deepEqual(trail.points.at(-1), { x: (LIMITS.points + 50) / 100000, y: 0 });
 });
