@@ -40,7 +40,7 @@ public sealed class RecordingBarForm : UiFittedForm
         body.Add(new UiStack(StackFlow.Row, 8).Add(stop).Add(snapshot).Add(cancel, push: true));
         body.Add(UiStack.Line());
         var heading = Ui.Text("Rita i inspelningen"); heading.Font = Ui.SmallStrong;
-        var keys = Ui.Text("Ctrl+Alt+Shift+R stoppar · Ctrl+Alt+Shift+S tar bild · Högst 48 ritändringar per inspelning", UiRole.Muted); keys.Font = Ui.Smallest;
+        var keys = Ui.Text("Ctrl+Alt+Shift+R stoppar · F1 tar bild · Högst 48 ritändringar per inspelning", UiRole.Muted); keys.Font = Ui.Smallest;
         body.Add(heading).Add(Tools(), above: -4).Add(keys, above: -2);
         PrepareBand();
         Fill(body, band);

@@ -28,9 +28,9 @@ public sealed class HomeForm : Form
         var body = new UiStack(gap: 14) { Edges = new(32, 28, 32, 24), MaximumContent = 760 };
         body.Add(Ui.Text("Vad vill du göra?", UiRole.Title));
         body.Add(new UiCardButton("Ny skärmbild", "Markera ett område, rita i bilden och kopiera den med Ctrl+C. PrintScreen lämnas till Lightshot.",
-            UiIcon.Region, capture, primary: true, captureHotkey ? "Ctrl+Alt+Shift+S" : null), above: 6);
-        if (!captureHotkey) body.Add(Taken(recordHotkey ? "Ctrl+Alt+Shift+S används av ett annat program. Använd knappen Ny skärmbild."
-            : "Ctrl+Alt+Shift+S och Ctrl+Alt+Shift+R används av ett annat program. Använd knapparna här eller ikonen vid klockan."));
+            UiIcon.Region, capture, primary: true, captureHotkey ? "F1" : null), above: 6);
+        if (!captureHotkey) body.Add(Taken(recordHotkey ? "F1 används av ett annat program. Använd knappen Ny skärmbild."
+            : "F1 och Ctrl+Alt+Shift+R används av ett annat program. Använd knapparna här eller ikonen vid klockan."));
         body.Add(new UiCardButton("Spela in…", "Spela in upp till fem minuter. Efter stopp granskar du videon och en separat prompt med de bilder du väljer.",
             UiIcon.Record, record ?? (() => { }), hint: recordHotkey ? "Ctrl+Alt+Shift+R" : null));
         if (captureHotkey && !recordHotkey) body.Add(Taken("Ctrl+Alt+Shift+R används av ett annat program. Använd knappen Spela in."));

@@ -11,6 +11,7 @@ internal static partial class Program
     private static IEnumerable<Control> Inside(Control parent) => HomeProof.Descendants(parent);
     private static string VisibleText(Control parent) => string.Join("\n", Inside(parent).Where(c => c.Visible && c is Label or UiStatus && c.Visible).Select(c => c.Text));
     private static T Titled<T>(Control parent, string text) where T : Control => Inside(parent).OfType<T>().Single(c => c.Text == text);
+    private static bool NamesShortcut(string? description) => description is not null && (description.EndsWith(" F1", StringComparison.Ordinal) || description.EndsWith(" Ctrl+Alt+Shift+R", StringComparison.Ordinal));
     private static void Settled() { for (var i = 0; i < 5; i++) { Application.DoEvents(); Thread.Sleep(5); } }
     private static bool OutOfVideo(nint window) => Native.GetWindowDisplayAffinity(window, out var affinity) && affinity == 0x11;
 
@@ -25,7 +26,7 @@ internal static partial class Program
             foreach (var card in cards) card.PerformClick();
             foreach (var text in new[] { "Öppna video…", "Öppna projekt…" }) Titled<Button>(home, text).PerformClick();
             Record("The main window starts each action", string.Join("|", ran) == "bild|spela in|video|projekt");
-            Record("The large buttons read their name, explanation and shortcut", cards.All(c => c.AccessibilityObject.Name is { Length: > 0 } && c.AccessibilityObject.Description?.Contains("Ctrl+Alt+Shift+", StringComparison.Ordinal) == true));
+            Record("The large buttons read their name, explanation and shortcut", cards.All(c => c.AccessibilityObject.Name is { Length: > 0 } && NamesShortcut(c.AccessibilityObject.Description)));
             Record("A free shortcut has no warning", !VisibleText(home).Contains("annat program"));
             var before = home.ClientSize.Height;
             home.Tell("Texten är kopierad.", StatusKind.Done); Settled();
@@ -33,10 +34,10 @@ internal static partial class Program
             Record("The main window needs no horizontal scrolling", !Inside(home).OfType<UiScroll>().Single().HorizontalScroll.Visible);
             Record("Tab reaches everything in the main window from top to bottom", ReachableInOrder(home));
         }
-        foreach (var (capture, record, wanted) in new[] { (false, true, "Ctrl+Alt+Shift+S används"), (true, false, "Ctrl+Alt+Shift+R används"), (false, false, "Ctrl+Alt+Shift+R används") })
+        foreach (var (capture, record, wanted) in new[] { (false, true, "F1 används"), (true, false, "Ctrl+Alt+Shift+R används"), (false, false, "Ctrl+Alt+Shift+R används") })
             using (var home = Home(capture, record))
             {
-                var shown = Inside(home).OfType<UiCardButton>().Count(c => c.AccessibilityObject.Description?.Contains("Ctrl+Alt+Shift+", StringComparison.Ordinal) == true);
+                var shown = Inside(home).OfType<UiCardButton>().Count(c => NamesShortcut(c.AccessibilityObject.Description));
                 Record($"Taken shortcuts are explained and not offered ({capture}, {record})", VisibleText(home).Contains(wanted) && shown == (capture ? 1 : 0) + (record ? 1 : 0));
             }
         using (var home = Home(blocked: StartupRegistration.BlockedMessage))
@@ -58,7 +59,7 @@ internal static partial class Program
         TrayMenu Menu(string? blocked)
         {
             var menu = new TrayMenu(blocked, () => ran.Add("autostart"));
-            menu.Add("Ny skärmbild", UiIcon.Region, () => ran.Add("bild"), "Ctrl+Alt+Shift+S"); menu.Items.Add(menu.Startup);
+            menu.Add("Ny skärmbild", UiIcon.Region, () => ran.Add("bild"), "F1"); menu.Items.Add(menu.Startup);
             return menu;
         }
         using (var menu = Menu(null))
@@ -68,7 +69,7 @@ internal static partial class Program
             Record("The menu shows whether autostart is on", off && menu.Startup is { Checked: true, Enabled: true, Icon: UiIcon.Check } && menu.Colors.Dark);
             foreach (ToolStripItem item in menu.Items) item.PerformClick();
             Record("Menu rows run their action", string.Join("|", ran) == "bild|autostart");
-            Record("A menu row reads its shortcut", ((ToolStripMenuItem)menu.Items[0]).ShortcutKeyDisplayString == "Ctrl+Alt+Shift+S");
+            Record("A menu row reads its shortcut", ((ToolStripMenuItem)menu.Items[0]).ShortcutKeyDisplayString == "F1");
             _ = menu.Handle;
             RecordingWindows.SetExcluded(menu.Handle, true); var hidden = OutOfVideo(menu.Handle);
             RecordingWindows.SetExcluded(menu.Handle, false);

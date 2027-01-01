@@ -30,7 +30,7 @@ public sealed class QuickPanelForm : UiFittedForm
         var body = Ui.Role(new UiStack(gap: 10) { Edges = new(17, 16, 17, 10) }, UiRole.Surface);
         body.Add(Ui.Text("ScreenPrompt", UiRole.Heading)).Add(Summary(state), above: -8);
         var captureButton = Wide(state.Recording ? "Ta bild" : "Ny skärmbild", state.Recording ? UiIcon.Camera : UiIcon.Region, capture,
-            state.Recording ? ButtonRole.Secondary : ButtonRole.Primary, state.CaptureHotkey ? "Ctrl+Alt+Shift+S" : null);
+            state.Recording ? ButtonRole.Secondary : ButtonRole.Primary, state.CaptureHotkey ? "F1" : null);
         var recordButton = Wide(state.Recording ? "Stoppa och granska" : "Spela in…", state.Recording ? UiIcon.Stop : UiIcon.Record, record,
             state.Recording ? ButtonRole.Primary : ButtonRole.Secondary, state.RecordHotkey ? "Ctrl+Alt+Shift+R" : null);
         captureButton.Enabled = recordButton.Enabled = !state.Busy;

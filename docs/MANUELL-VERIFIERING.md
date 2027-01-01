@@ -3,7 +3,7 @@
 Maskinella kontroller och syntetisk rendering finns i `artifacts/verification`. Följande handprov återstår för att godkänna beteendet i Simons arbetsmiljö.
 
 1. Öppna `artifacts/release/win-x64/ScreenPrompt.exe`. Kontrollera att temat följer Windows. Välj ett annat tema, stäng och öppna igen; kontrollera att valet finns kvar.
-2. Tryck Ctrl+Alt+Shift+S. Markera ett område med både text och en knapp. Jämför den resulterande bilden med området. Prova också en andra skärm och annan DPI-skalning om det finns.
+2. Tryck F1. Markera ett område med både text och en knapp. Jämför den resulterande bilden med området. Prova också en andra skärm och annan DPI-skalning om det finns.
 3. Rita en linje, ringa in knappen, lägg till pil och text. Täck över en del av texten med verktyget Täck över. Prova Ctrl+Z och Ctrl+Y.
 4. Tryck Ctrl+C, stäng bildeditorn och klistra in i ett oskickat utkast i Claude Desktop. Kontrollera att markeringarna finns med och att täckt innehåll inte går att se. Gör motsvarande i Codex Desktop. Skicka bara om du själv vill använda bilden.
 5. Prova Kopiera som PNG-fil om mottagaren använder filbilagor. Kontrollera att en verklig bild bifogas och att det inte bara blir en sökväg.

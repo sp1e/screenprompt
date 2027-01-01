@@ -30,12 +30,12 @@ public sealed partial class TrayContext : ApplicationContext
         _ = dispatcher.Handle;
         hotkey = new();
         hotkey.Pressed += CaptureRegion;
-        recordHotkey = new(Keys.R);
+        recordHotkey = new(GlobalHotkey.Record);
         recordHotkey.Pressed += ToggleRecording;
         Recording = new(this, dispatcher, recordHotkey.Registered, lifetime.Token);
         appIcon = AppIcon.Load(SystemInformation.SmallIconSize);
         menu = BuildMenu();
-        tray = new NotifyIcon { Text = "ScreenPrompt · Ctrl+Alt+Shift+S", Icon = appIcon, ContextMenuStrip = menu, Visible = true };
+        tray = new NotifyIcon { Text = "ScreenPrompt · F1", Icon = appIcon, ContextMenuStrip = menu, Visible = true };
         // Pressing the icon deactivates an open panel, so decide on mouse down what the click means.
         tray.MouseDown += (_, _) => trayClickClosesPanel = quickPanel is not null || Environment.TickCount64 - quickPanelClosedAt < 400;
         tray.MouseClick += (_, e) =>
@@ -96,7 +96,7 @@ public sealed partial class TrayContext : ApplicationContext
     {
         var built = new TrayMenu(StartupRegistration.BlockReason(Environment.ProcessPath!), ToggleStartup);
         built.Add("Öppna ScreenPrompt", UiIcon.Window, ShowHome);
-        built.Add("Ny skärmbild", UiIcon.Region, CaptureRegion, hotkey.Registered ? "Ctrl+Alt+Shift+S" : null);
+        built.Add("Ny skärmbild", UiIcon.Region, CaptureRegion, hotkey.Registered ? "F1" : null);
         built.Add("Spela in / stoppa", UiIcon.Record, ToggleRecording, recordHotkey.Registered ? "Ctrl+Alt+Shift+R" : null);
         built.Add("Öppna video…", UiIcon.Film, OpenVideo);
         built.Add("Öppna projekt…", UiIcon.File, OpenProject);
@@ -143,6 +143,8 @@ public sealed partial class TrayContext : ApplicationContext
         editor.RecordRequested += (_, _) => GoTo(WayStop.Record);
         return editor;
     }
+    /// <summary>Brings a window this app opens to the foreground. Tests replace it to see which windows ask for it.</summary>
+    internal Action<Form> Forward { get; set; } = BringForward;
     private static void BringForward(Form form)
     {
         if (form.WindowState == FormWindowState.Minimized) form.WindowState = FormWindowState.Normal;
@@ -223,7 +225,10 @@ public sealed partial class TrayContext : ApplicationContext
             await Task.Delay(180, lifetime.Token);
             var image = PickRegion();
             concealed.Dispose();
-            if (image is not null) CreateEditor(new AnnotationDocument(image)).Show();
+            if (image is null) return;
+            var editor = CreateEditor(new AnnotationDocument(image));
+            editor.Show();
+            Forward(editor); // The closed region picker gave the foreground to the program underneath.
         }
         catch (OperationCanceledException) { }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or ArgumentException or System.Runtime.InteropServices.ExternalException or OutOfMemoryException)

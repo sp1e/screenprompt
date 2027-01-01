@@ -46,7 +46,7 @@ quit.
 
 | Shortcut | What it does |
 |---|---|
-| `Ctrl+Alt+Shift+S` | Takes a screenshot of an area. During a recording it grabs a frame from the video source |
+| `F1` | Takes a screenshot of an area. During a recording it grabs a frame from the video source |
 | `Ctrl+Alt+Shift+R` | Opens the recording dialog, or stops the recording |
 | `Ctrl+C` | Copies the finished picture in the image editor, or the rendered video file in the video review |
 

@@ -334,7 +334,7 @@ internal static partial class Program
         });
         RunUi("recording.taken-shortcut-is-a-notice-without-a-dialog", async () =>
         {
-            using var occupied = new GlobalHotkey(Keys.R);
+            using var occupied = new GlobalHotkey(GlobalHotkey.Record);
             using var data = DataRoot(Path.Combine(root, "taken-shortcut"));
             using var mode = Variable(FakeMode, ""); using var source = Variable(FakeVideo, video);
             using var tray = new TrayContext(false, false, null);
@@ -376,6 +376,19 @@ internal static partial class Program
             Require(BandOf(editor).IsStopEnabled(WayStop.Record), "The image editor has no way back to the recording");
             await LeadsToRecording(editor);
             Require(editor.Visible, "A new recording closed the image editor");
+            editor.Close();
+        });
+        RunUi("capture.editor-asks-for-the-foreground", async () =>
+        {
+            using var data = DataRoot(Path.Combine(root, "editor-foreground"));
+            using var tray = new TrayContext(false, false, null);
+            var forwarded = new List<Form>();
+            tray.Forward = forwarded.Add;
+            tray.PickRegion = () => Solid(Color.Red);
+            tray.CaptureRegion();
+            var editor = await Shown<EditorForm>();
+            // The region picker hands the foreground to another program when it closes.
+            Require(forwarded.Count == 1 && ReferenceEquals(forwarded[0], editor), "The image editor opens without asking for the foreground");
             editor.Close();
         });
         var damaged = Path.Combine(root, "damaged.mp4"); File.WriteAllBytes(damaged, new byte[4096]);

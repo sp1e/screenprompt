@@ -43,11 +43,15 @@ public sealed class GlobalHotkey : NativeWindow, IDisposable
     public int ErrorCode { get; }
     public event Action? Pressed;
 
-    public GlobalHotkey(Keys key = Keys.S)
+    public const Keys Capture = Keys.F1;
+    public const Keys Record = Keys.Control | Keys.Alt | Keys.Shift | Keys.R;
+
+    public GlobalHotkey(Keys keys = Capture)
     {
         CreateHandle(new CreateParams { Caption = "ScreenPrompt.Hotkey", Parent = new IntPtr(-3) });
         // Separate from PrintScreen/Lightshot. MOD_NOREPEAT prevents repeated capture dialogs.
-        Registered = Native.RegisterHotKey(Handle, Id, 0x4000 | 0x0001 | 0x0002 | 0x0004, (uint)key);
+        var modifiers = 0x4000u | (keys.HasFlag(Keys.Alt) ? 0x0001u : 0) | (keys.HasFlag(Keys.Control) ? 0x0002u : 0) | (keys.HasFlag(Keys.Shift) ? 0x0004u : 0);
+        Registered = Native.RegisterHotKey(Handle, Id, modifiers, (uint)(keys & Keys.KeyCode));
         if (!Registered) ErrorCode = Marshal.GetLastWin32Error();
     }
 

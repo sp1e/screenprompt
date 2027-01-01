@@ -129,7 +129,7 @@ internal static class HomeProof
     private static void Menu(ThemeChoice theme, string path, string? blocked)
     {
         using var menu = new TrayMenu(blocked, () => { });
-        menu.Add("Öppna ScreenPrompt", UiIcon.Window, () => { }); menu.Add("Ny skärmbild", UiIcon.Region, () => { }, "Ctrl+Alt+Shift+S");
+        menu.Add("Öppna ScreenPrompt", UiIcon.Window, () => { }); menu.Add("Ny skärmbild", UiIcon.Region, () => { }, "F1");
         menu.Add("Spela in / stoppa", UiIcon.Record, () => { }, "Ctrl+Alt+Shift+R"); menu.Add("Öppna video…", UiIcon.Film, () => { });
         menu.Add("Öppna projekt…", UiIcon.File, () => { }); menu.Items.Add(menu.Startup); menu.Items.Add(new ToolStripSeparator()); menu.Add("Avsluta", UiIcon.Close, () => { });
         _ = menu.Handle;
