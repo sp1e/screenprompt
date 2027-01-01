@@ -97,7 +97,7 @@ public sealed class UiField : Panel, IThemed
     protected override void OnLayout(LayoutEventArgs e)
     {
         base.OnLayout(e);
-        if (Inner is null) return;
+        if (Inner?.Parent != this) return;
         // The focus ring is five pixels wide and is drawn inside the edge.
         int edge = Ui.Scale(this, line ? 5 : 1), right = Width - edge;
         if (attached is not null) { right -= AttachedWidth; attached.Bounds = new(right + 1, edge, AttachedWidth - 1, Math.Max(1, Height - edge * 2)); }
@@ -118,6 +118,13 @@ public sealed class UiField : Panel, IThemed
         Inner.Bounds = new(pad, (Height - text) / 2 + Ui.Drop(Inner.Font), Math.Max(1, right - pad + native), height);
         // Without the field's own arrows nothing covers the native ones, so the control ends at the divider.
         ShowPart(DrawsText ? Rectangle.Empty : Arrows ? null : new(0, 0, Math.Max(1, right - pad), height));
+    }
+
+    /// <summary>A list that moves to another surface takes nothing of the frame with it.</summary>
+    protected override void OnControlRemoved(ControlEventArgs e)
+    {
+        base.OnControlRemoved(e);
+        if (e.Control == Inner && !Inner.IsDisposed) ShowPart(null);
     }
 
     private int Corner => Ui.Scale(this, 6);

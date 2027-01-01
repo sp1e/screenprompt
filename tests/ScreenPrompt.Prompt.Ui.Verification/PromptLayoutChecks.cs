@@ -22,6 +22,7 @@ internal static class PromptLayoutChecks
         CheckFooter(run);
         CheckRoles(run);
         CheckColumns(run);
+        CheckImagesInBox(run);
         CheckScrollBars(run);
         CheckWriting(run);
         CheckMoves(run);
@@ -59,11 +60,11 @@ internal static class PromptLayoutChecks
         })
         {
             using var form = open();
-            bool? atLoad = null, whenShown = null;
-            form.Load += (_, _) => atLoad = Cloaked(form);
+            bool? drawn = null, whenShown = null;
+            form.Paint += (_, _) => drawn ??= Cloaked(form);
             form.Shown += (_, _) => whenShown = Cloaked(form);
             PromptProof.Show(form);
-            record($"The {name} stays hidden until its first picture is drawn", atLoad == true && whenShown == false);
+            record($"The {name} stays hidden until its first picture is drawn", drawn == true && whenShown == false);
         }
     }
 
@@ -185,6 +186,19 @@ internal static class PromptLayoutChecks
             for (var x = 0; x < picture.Height / 5; x++)
                 if (Math.Abs(picture.GetPixel(x, y).GetBrightness() - back) > .3f) return label.Top + y;
         return -1;
+    }
+
+    // The frame around the list rounds its corners. In the narrow window the same list stands in a box without the frame.
+    private static void CheckImagesInBox(string run)
+    {
+        using var form = Sized(run, 1180, 788);
+        var list = Named<Control>(form, "promptImages");
+        bool rounded = list.Region is not null;
+        form.ClientSize = new(Ui.Scale(form, 700), Ui.Scale(form, 1100)); Application.DoEvents();
+        bool whole = list.Region is null && list.Parent is not UiField;
+        form.ClientSize = new(Ui.Scale(form, 1180), Ui.Scale(form, 788)); Application.DoEvents();
+        record("The whole row of pictures shows in the narrow window", rounded && whole);
+        record("The list of pictures gets its frame and its corners back in the wide window", list.Parent is UiField && list.Region is not null);
     }
 
     private static void CheckScrollBars(string run)

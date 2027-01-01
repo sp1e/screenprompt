@@ -151,8 +151,10 @@ public sealed partial class VideoReviewForm
         if (inBand == (band.Trailing is not null)) return;
         band.Trailing = inBand ? themeBar : null;
         // A control outside the window has missed the theme changes.
-        if (inBand && IsHandleCreated) ApplyTheme();
+        if (inBand) ApplyColors(themeBar);
     }
+    /// <summary>Gives parts that have moved or changed surface the colors of the window, which Palette.Refresh sees no reason to do.</summary>
+    private void ApplyColors(Control moved) { if (IsHandleCreated) Palette.Apply(moved, AppSettings.Load().Theme); }
 
     private int ArrangeFooter(int width)
     {
@@ -263,7 +265,7 @@ public sealed partial class VideoReviewForm
 
     private int ArrangeBookmarkColumn(int x, int y, int width, int bottom)
     {
-        bookmarkPanel.Edges = ReviewPanel.Shape.Plain;
+        ShapeBookmarks(ReviewPanel.Shape.Plain);
         var help = previewHelp.HeightFor(width);
         // The list keeps at least two rows and scrolls when the pictures are more than the column holds.
         var room = bottom - y - S(12 + 16 + 44 + 16) - bookmarkHeading.HeightFor(width) - help;
@@ -273,9 +275,15 @@ public sealed partial class VideoReviewForm
     }
     private int ArrangeBookmarkCard(int x, int y, int width)
     {
-        bookmarkPanel.Edges = ReviewPanel.Shape.Card;
+        ShapeBookmarks(ReviewPanel.Shape.Card);
         bookmarkPanel.Bounds = new(x, y, width, ArrangeBookmarks(S(18), S(16), width - S(36), S(10), S(70) * 4 + S(1) * 2) + S(18));
         return bookmarkPanel.Bottom;
+    }
+    private void ShapeBookmarks(ReviewPanel.Shape shape)
+    {
+        if (bookmarkPanel.Edges == shape) return;
+        bookmarkPanel.Edges = shape;
+        ApplyColors(bookmarkPanel);
     }
     private int ArrangeBookmarks(int x, int y, int width, int gap, int limit)
     {

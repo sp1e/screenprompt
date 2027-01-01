@@ -40,7 +40,16 @@ internal sealed class ConcealedForms : IDisposable
     public ConcealedForms(IEnumerable<Form> forms)
     {
         concealed = forms.Where(f => f.Visible).ToArray();
-        foreach (var form in concealed) Native.Cloak(form, true);
+        foreach (var form in concealed) { CloseLists(form); Native.Cloak(form, true); }
+    }
+    // An open list is a window of its own, so it would stay on the screen without its form.
+    private static void CloseLists(Control parent)
+    {
+        foreach (Control control in parent.Controls)
+        {
+            if (control is ComboBox { DroppedDown: true } list) list.DroppedDown = false;
+            CloseLists(control);
+        }
     }
     /// <summary>Waits until the screen has been drawn without the windows that were just closed or concealed.</summary>
     public static Task SettleAsync() => Task.Run(() =>

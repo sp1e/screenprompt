@@ -630,6 +630,20 @@ try {
       });
       for(const [tool,count] of Object.entries(wrong))assert.ok(count<40,`${tool}: ${count} colour values differ`);return wrong;
     });
+    await check('a second finger on the image neither draws nor leaves a trace',async()=>{
+      await app.id('seek').fill('0.8');await app.id('seek').dispatchEvent('input');await app.id('capture-frame').click();await app.id('annotation-view').waitFor({state:'visible'});await app.tool('pen');
+      const seen=await page.evaluate(()=>{
+        const canvas=document.querySelector('#annotation-canvas'),box=canvas.getBoundingClientRect(),ctx=canvas.getContext('2d'),pixels=()=>ctx.getImageData(0,0,canvas.width,canvas.height).data;
+        // Made-up fingers have no pointer that the browser can capture.
+        canvas.setPointerCapture=()=>{};
+        const send=(type,id,x,y)=>canvas.dispatchEvent(new PointerEvent(type,{pointerId:id,pointerType:'touch',button:type==='pointermove'?-1:0,buttons:1,bubbles:true,clientX:box.x+box.width*x,clientY:box.y+box.height*y}));
+        const count=()=>document.querySelector('#annotation-count').textContent,line=second=>{send('pointerdown',1,.3,.3);for(let i=1;i<20;i++){send('pointermove',1,.3+i*.01,.3);if(second&&i===8)send('pointerdown',2,.6,.7);if(second&&i>8)send('pointermove',2,.6+i*.005,.7);}const live=pixels();if(second)send('pointerup',2,.7,.7);const during=count();send('pointerup',1,.5,.3);return {live,during,after:count(),done:pixels()};};
+        const two=line(true);document.querySelector('#annotation-undo').click();const one=line(false);delete canvas.setPointerCapture;
+        const differ=(a,b)=>a.reduce((n,value,i)=>n+(Math.abs(value-b[i])>60),0);return {during:two.during,after:two.after,live:differ(two.live,one.live),done:differ(two.done,one.done)};
+      });
+      assert.deepEqual(seen,{during:'0 / 64',after:'1 / 64',live:0,done:0});
+      await app.asked(true,()=>app.id('close-annotation').click());await app.id('annotation-view').waitFor({state:'hidden'});return seen;
+    });
     await check('annotation tools, flattened PNG, selected-image ZIP and independent draft',async()=>{
       await app.id('seek').fill('0.8');await app.id('seek').dispatchEvent('input');await app.id('capture-frame').click();await app.id('annotation-view').waitFor({state:'visible'});
       await app.id('annotation-color').fill('#ffffff');await app.number('annotation-size',8);

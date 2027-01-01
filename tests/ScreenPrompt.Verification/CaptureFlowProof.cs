@@ -53,6 +53,50 @@ internal static partial class Program
             Require(home.Visible && !IsConcealed(home), "The main window cannot be opened again");
             editor.Close();
         });
+        RunUi("capture.main-window-stays-while-windows-asks-for-a-file", async () =>
+        {
+            using var tray = new TrayContext(true, false, null);
+            var home = await Shown<HomeForm>();
+            tray.Forward = _ => { };
+            tray.PickRegion = () => Solid(Color.Red);
+            // A dialog from Windows is not among the open forms. It only takes the input away from the window that owns it.
+            EnableWindow(home.Handle, false);
+            tray.CaptureRegion();
+            var editor = await Shown<EditorForm>();
+            await Task.Delay(100);
+            var kept = home.Visible && !IsConcealed(home);
+            EnableWindow(home.Handle, true);
+            Require(kept, "The main window was hidden while its file dialog was open");
+            editor.Close();
+        });
+        RunUi("capture.main-window-stays-when-the-editor-cannot-open", async () =>
+        {
+            using var tray = new TrayContext(true, false, null);
+            var home = await Shown<HomeForm>();
+            var failed = new Bitmap(4, 4); failed.Dispose();
+            tray.PickRegion = () => failed;
+            tray.CaptureRegion();
+            nint message = 0;
+            await Until(() => (message = FindDialog()) != 0, "message about the capture");
+            await Answer(message, DialogResult.OK);
+            Require(home.Visible && !IsConcealed(home), "The main window disappeared although no image editor opened");
+            Require(!Application.OpenForms.OfType<EditorForm>().Any(), "An image editor without a picture was left open");
+        });
+        RunUi("capture.open-lists-are-closed-before-the-screen-is-read", async () =>
+        {
+            using var tray = new TrayContext(true, false, null);
+            var home = await Shown<HomeForm>();
+            var list = Descendants(home).OfType<ComboBox>().First();
+            list.DroppedDown = true;
+            await Task.Delay(50);
+            Require(IsWindowVisible(RecordingWindows.ListOf(list)), "The list did not open");
+            var chosen = list.SelectedIndex; bool? open = null;
+            tray.PickRegion = () => { open = IsWindowVisible(RecordingWindows.ListOf(list)); return null; };
+            tray.CaptureRegion();
+            await Until(() => open is not null, "capture");
+            Require(open == false, "An open list was part of the capture");
+            Equal(chosen, list.SelectedIndex, "Choice in the list");
+        });
         RunUi("capture.cancel-leaves-every-window-in-its-place", async () =>
         {
             using var tray = new TrayContext(true, false, null);
@@ -112,6 +156,7 @@ internal static partial class Program
     }
     private static bool IsConcealed(Form form) => DwmGetWindowAttribute(form.Handle, 14, out var reason, sizeof(int)) == 0 && reason != 0; // DWMWA_CLOAKED
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(nint window, int attribute, out int value, int size);
+    [DllImport("user32.dll")] private static extern bool EnableWindow(nint window, bool enable);
     [DllImport("user32.dll")] private static extern nint GetTopWindow(nint parent);
     [DllImport("user32.dll")] private static extern nint GetWindow(nint window, uint relation);
 }

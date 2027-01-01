@@ -44,6 +44,8 @@ internal static partial class Program
             Group("Corners of the tab panel", () => CheckReviewCorners(source, root));
             Group("Texts on one line", () => CheckReviewLines(source, root));
             Group("Play row", () => CheckReviewPlayRow(source, root));
+            Group("First picture", () => CheckReviewFirstPicture(source, root));
+            Group("Theme after a new width", () => CheckReviewThemeAfterWidth(source, root));
             Record("Review checks raise no unhandled window errors: " + string.Join(", ", unhandled), unhandled.Count == 0);
             Record("Review checks open no message boxes", dialogs == 0);
         }
@@ -510,12 +512,23 @@ internal static partial class Program
         using var editor = new EditorForm(new AnnotationDocument(new Bitmap(320, 180)))
         { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new(-30000, -30000), Opacity = 0 };
         Set(editor, "DiagnosticMode", true);
-        bool? atLoad = null, whenShown = null;
-        editor.Load += (_, _) => atLoad = Cloaked(editor);
-        editor.Shown += (_, _) => whenShown = Cloaked(editor);
-        editor.Show(); Settled();
-        Record("The image editor stays hidden until its first picture is drawn", atLoad == true && whenShown == false);
-        editor.Close();
+        CheckFirstPicture(editor, "image editor");
+    }
+    private static void CheckReviewFirstPicture(string source, string root)
+    {
+        using var review = new VideoReviewForm(EditedProject(source), new WorkSession(Path.Combine(root, "work")))
+        { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new(-30000, -30000), Opacity = 0 };
+        Set(review, "DiagnosticMode", true);
+        CheckFirstPicture(review, "video review");
+    }
+    private static void CheckFirstPicture(Form form, string name)
+    {
+        bool? drawn = null, whenShown = null;
+        form.Paint += (_, _) => drawn ??= Cloaked(form);
+        form.Shown += (_, _) => whenShown = Cloaked(form);
+        form.Show(); Settled();
+        Record($"The {name} stays hidden until its first picture is drawn", drawn == true && whenShown == false);
+        form.Close();
     }
     private static EditorForm OpenEditor(out List<string> questions, DialogResult answer)
     {

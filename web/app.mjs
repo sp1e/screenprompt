@@ -11,7 +11,7 @@ const mediaQuery = matchMedia('(prefers-color-scheme: dark)');
 // The review owns the work. source, edits and markers show its current values here and are assigned only in showChange.
 const review = new ReviewWork({ onChange: showChange, onRelease: image => URL.revokeObjectURL(image.thumbnailUrl) });
 let { video: source, edits, markers } = review;
-let output, job, annotation, annotationShot, frameHandle, frameTimer, previewDrawTime = -Infinity, pendingDraw, previewSeeking = null, previewEpoch = 0, exportIndex = 0, sourceIndex = 0, editsIndex = 0, openingImage = false, takingSeries = false, controlWindow = null, editing = null;
+let output, job, annotation, annotationShot, frameHandle, frameTimer, previewDrawTime = -Infinity, pendingDraw, drawPointer, previewSeeking = null, previewEpoch = 0, exportIndex = 0, sourceIndex = 0, editsIndex = 0, openingImage = false, takingSeries = false, controlWindow = null, editing = null;
 // What the page shows: the step on the way, the tab under the video, the chosen marker (its time) and the image row with its choices open.
 let step = 'record', tab = 'image', chosen = null, openRow = null, elapsed = 0, liveAudio = '', imageOpener = null, reviewScroll = 0;
 const downloadUrls = new Map(), video = $('source-video'), canvas = $('review-canvas'), context = canvas.getContext('2d', { alpha: false }), question = $('question');
@@ -515,11 +515,13 @@ $('annotation-add').addEventListener('click', () => { if (annotation) addAnnotat
 $('annotation-undo').addEventListener('click', () => { annotation?.undo(); annotationCount(); }); $('annotation-redo').addEventListener('click', () => { annotation?.redo(); annotationCount(); });
 // A pen line follows every position the pointer reported since the last picture. Positions closer than 2.5 px on the screen carry more rounding than direction.
 const spanTrail = first => ({ points: [first], add(p) { this.points[1] = p; }, finish() { return this.points; } });
-annotationCanvas.addEventListener('pointerdown', event => { if (!annotation || event.button !== 0) return; const area = shownArea(annotationCanvas), first = relativePoint(event, annotationCanvas, area); pendingDraw = tool === 'pen' ? new PenTrail(first, area, 2.5) : spanTrail(first); annotationCanvas.setPointerCapture(event.pointerId); });
+// One finger draws at a time. A second one on the picture is ignored until the first is lifted.
+annotationCanvas.addEventListener('pointerdown', event => { if (!annotation || pendingDraw || event.button !== 0) return; const area = shownArea(annotationCanvas), first = relativePoint(event, annotationCanvas, area); pendingDraw = tool === 'pen' ? new PenTrail(first, area, 2.5) : spanTrail(first); drawPointer = event.pointerId; annotationCanvas.setPointerCapture(drawPointer); });
+const draws = event => pendingDraw && event.pointerId === drawPointer;
 function extendDraw(event) { const area = shownArea(annotationCanvas), moves = event.getCoalescedEvents?.() ?? []; for (const move of moves.length ? moves : [event]) pendingDraw.add(relativePoint(move, annotationCanvas, area)); }
-annotationCanvas.addEventListener('pointermove', event => { if (!pendingDraw) return; extendDraw(event); try { annotation.preview(actionFrom(pendingDraw.points)); } catch (error) { annotationError(error); } });
-annotationCanvas.addEventListener('pointerup', event => { if (!pendingDraw) return; extendDraw(event); const points = pendingDraw.finish(); pendingDraw = null; addAnnotation(points); });
-annotationCanvas.addEventListener('pointercancel', () => { pendingDraw = null; annotation?.render(); });
+annotationCanvas.addEventListener('pointermove', event => { if (!draws(event)) return; extendDraw(event); try { annotation.preview(actionFrom(pendingDraw.points)); } catch (error) { annotationError(error); } });
+annotationCanvas.addEventListener('pointerup', event => { if (!draws(event)) return; extendDraw(event); const points = pendingDraw.finish(); pendingDraw = null; addAnnotation(points); });
+for (const type of ['pointercancel', 'lostpointercapture']) annotationCanvas.addEventListener(type, event => { if (!draws(event)) return; pendingDraw = null; annotation?.render(); });
 $('save-annotation').addEventListener('click', guard(async () => { if (!annotation || savingAnnotation) return; savingAnnotation = true; try { const { at, shot: taken } = annotationShot, shot = { ...taken, drawn: drawnCovers(annotation.visible, taken.crop) }, blob = await annotation.flatten(); const small = await thumbnailBlob(annotationCanvas); review.addImage({ blob, thumbnailUrl: URL.createObjectURL(small), time: at, shot }); closeAnnotation(); status('Den utplattade bilden är vald för promptpaketet.'); } finally { savingAnnotation = false; } }));
 
 // ---- Marked times

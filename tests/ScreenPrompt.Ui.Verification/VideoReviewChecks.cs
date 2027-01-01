@@ -324,6 +324,34 @@ internal static partial class Program
         return null;
     }
 
+    // Utseende stands in the band of a wide window and below the tabs of a narrow one, and the marked times change surface with the columns.
+    private static void CheckReviewThemeAfterWidth(string source, string root)
+    {
+        using var review = OpenReview(EditedProject(source), root);
+        var before = AppSettings.Load();
+        void Wide(int width) { review.ClientSize = new(Ui.Scale(review, width), Ui.Scale(review, 900)); Application.DoEvents(); }
+        try
+        {
+            Wide(1100);
+            Field<UiComboBox>(review, "themes").SelectedIndex = 1;
+            Wide(860);
+            Field<UiComboBox>(review, "narrowThemes").SelectedIndex = 2;
+            Wide(1100);
+            var bar = Field<Control>(review, "themeBar"); var dark = Palette.For(ThemeChoice.Dark);
+            Record("Utseende has the colors of the window when it comes back to the band", bar.Parent is not null
+                && ((IThemed)Field<UiComboBox>(review, "themes")).Colors == dark && Field<Control>(review, "themeBarLabel").ForeColor == dark.BandText);
+            var panel = Field<ReviewPanel>(review, "bookmarkPanel"); var wrong = new List<string>();
+            foreach (var width in new[] { 1100, 1300, 1100, 1300 })
+            {
+                Wide(width);
+                var surface = panel.Edges == ReviewPanel.Shape.Plain ? dark.Background : dark.Surface;
+                if (panel.BackColor != surface) wrong.Add($"{panel.Edges} vid {width}");
+            }
+            Record("The marked times have the color of the surface they lie on at every width" + (wrong.Count > 0 ? ": " + string.Join(", ", wrong) : ""), wrong.Count == 0);
+        }
+        finally { before.Save(); }
+    }
+
     private static void CheckReviewThemes(string source, string root)
     {
         using var review = OpenReview(EditedProject(source), root);

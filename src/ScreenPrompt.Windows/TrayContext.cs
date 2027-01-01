@@ -228,11 +228,11 @@ public sealed partial class TrayContext : ApplicationContext
             if (exiting || disposed) return;
             var image = PickRegion();
             if (image is null) { concealed.Dispose(); Native.SetForegroundWindow(before); return; }
-            // The picture is what the user asked for, so the main window makes room for it unless it waits for an answer.
-            if (!Application.OpenForms.Cast<Form>().Any(f => f.Modal)) home?.Hide();
-            concealed.Dispose();
             var editor = CreateEditor(new AnnotationDocument(image));
             editor.Show();
+            // The picture is what the user asked for, so the main window makes room for it. It stays when it waits for an answer, also from a dialog of Windows.
+            if (home is { CanFocus: true }) home.Hide();
+            concealed.Dispose();
             Forward(editor); // The closed region picker gave the foreground to the program underneath.
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or ArgumentException or System.Runtime.InteropServices.ExternalException or OutOfMemoryException)
