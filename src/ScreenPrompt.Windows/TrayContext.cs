@@ -143,7 +143,7 @@ public sealed partial class TrayContext : ApplicationContext
         editor.RecordRequested += (_, _) => GoTo(WayStop.Record);
         return editor;
     }
-    /// <summary>Brings a window this app opens to the foreground. Tests replace it to see which windows ask for it.</summary>
+    /// <summary>Brings the image editor to the foreground after a region capture. Tests replace it to see that the editor asks for it.</summary>
     internal Action<Form> Forward { get; set; } = BringForward;
     private static void BringForward(Form form)
     {

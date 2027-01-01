@@ -31,7 +31,7 @@ expected: Penna, pil, inringning, ruta, text och täckning syns en gång i rätt
 result: [pending]
 
 ### 5. Manuella bilder och kortkommandon
-expected: Ta bild och Ctrl+Alt+Shift+S ger inspelningskällan med aktuella markeringar. Bildbokmärken och valfri bildruta kan granskas och kopieras efter stopp. Ctrl+Alt+Shift+R startar/stoppar.
+expected: Ta bild och F1 ger inspelningskällan med aktuella markeringar. Bildbokmärken och valfri bildruta kan granskas och kopieras efter stopp. Ctrl+Alt+Shift+R startar/stoppar.
 result: [pending]
 
 ### 6. Redigering och uppspelning
