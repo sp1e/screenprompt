@@ -30,7 +30,11 @@ public sealed class UiField : Panel, IThemed
         line = inner is TextBox { Multiline: false } or UpDownBase;
         switch (inner)
         {
-            case TextBoxBase text: text.BorderStyle = BorderStyle.None; text.ReadOnlyChanged += (_, _) => ShowState(); break;
+            case TextBoxBase text:
+                text.BorderStyle = BorderStyle.None; text.ReadOnlyChanged += (_, _) => ShowState();
+                // Its own height comes from another line height than the one the text is drawn with, and cuts the tail of a g.
+                if (line) text.AutoSize = false;
+                break;
             case ListBox list: list.BorderStyle = BorderStyle.None; break;
             case UpDownBase upDown:
                 upDown.BorderStyle = BorderStyle.None; spin = new(upDown);
@@ -43,7 +47,9 @@ public sealed class UiField : Panel, IThemed
         if (spin is not null) Controls.Add(spin);
         Controls.Add(inner);
         inner.Enter += (_, _) => Invalidate(); inner.Leave += (_, _) => Invalidate();
-        inner.EnabledChanged += (_, _) => ShowState();
+        inner.EnabledChanged += (_, _) => { ShowState(); PerformLayout(); };
+        inner.FontChanged += (_, _) => PerformLayout();
+        inner.TextChanged += (_, _) => { if (DrawsText) Invalidate(); };
     }
 
     /// <summary>The surface inside the frame. Read-only and disabled fields sit on the sunken surface.</summary>
@@ -77,6 +83,8 @@ public sealed class UiField : Panel, IThemed
         Invalidate();
     }
 
+    /// <summary>Windows draws disabled text in a gray of its own, too weak on the dark surface. The field then draws the text instead. Hidden characters stay with Windows.</summary>
+    private bool DrawsText => line && !Inner.Enabled && !(Inner is TextBox text && (text.UseSystemPasswordChar || text.PasswordChar != '\0'));
     private bool ShowsFocus => Inner.ContainsFocus || PreviewFocus;
     private int AttachedWidth => attached is null ? 0 : Math.Max(Ui.Scale(this, 44), attached.GetPreferredSize(Size.Empty).Width);
     /// <summary>False hides the arrows of a number field that has a button instead. Up and down on the keyboard still step the value.</summary>
@@ -95,13 +103,34 @@ public sealed class UiField : Panel, IThemed
         if (attached is not null) { right -= AttachedWidth; attached.Bounds = new(right + 1, edge, AttachedWidth - 1, Math.Max(1, Height - edge * 2)); }
         if (spin is not null && Arrows) { right -= SpinWidth; spin.Bounds = new(right, edge, SpinWidth, Math.Max(1, Height - edge * 2)); }
         var pad = Ui.Scale(this, inset) + (line ? 0 : Ui.Scale(this, 1));
-        if (!line) { Inner.Bounds = new(pad, pad, Math.Max(1, right + edge - pad * 2), Math.Max(1, Height - pad * 2)); return; }
+        if (!line)
+        {
+            Inner.Bounds = new(pad, pad, Math.Max(1, right + edge - pad * 2), Math.Max(1, Height - pad * 2));
+            // A list close to the frame follows the inside of its corners, so that a chosen row does not stick out over them.
+            var corner = Corner - pad;
+            ShowPart(corner > 0 ? new(Point.Empty, Inner.Size) : null, corner);
+            return;
+        }
         // The space for the native arrows lies under the field's own.
         var native = Inner is UpDownBase { Controls.Count: > 0 } upDown ? upDown.Controls[0].Width + 2 : 0;
-        var height = Math.Min(Inner.PreferredSize.Height, Height - edge * 2);
-        Inner.Bounds = new(pad, (Height - height) / 2 + Ui.Drop(Inner.Font), Math.Max(1, right - pad + native), height);
+        // Windows starts the text at the top of the control, so its place follows from the height of a line and not from that of the control.
+        int text = Ui.Measure("M", Inner.Font).Height, height = Math.Min(Inner is TextBox ? text : Inner.PreferredSize.Height, Height - edge * 2);
+        Inner.Bounds = new(pad, (Height - text) / 2 + Ui.Drop(Inner.Font), Math.Max(1, right - pad + native), height);
         // Without the field's own arrows nothing covers the native ones, so the control ends at the divider.
-        if (!Arrows) { var old = Inner.Region; Inner.Region = new(new Rectangle(0, 0, Math.Max(1, right - pad), height)); old?.Dispose(); }
+        ShowPart(DrawsText ? Rectangle.Empty : Arrows ? null : new(0, 0, Math.Max(1, right - pad), height));
+    }
+
+    private int Corner => Ui.Scale(this, 6);
+    private (Rectangle? Part, int Corner) shown;
+    /// <summary>Limits what shows of the native control. Null shows all of it and an empty part hides it, while it keeps its place and its name for a screen reader.</summary>
+    private void ShowPart(Rectangle? part, int corner = 0)
+    {
+        if (shown == (part, corner)) return;
+        shown = (part, corner);
+        var old = Inner.Region;
+        if (part is { IsEmpty: false } box) { using var path = Ui.Rounded(box, corner); Inner.Region = new(path); }
+        else Inner.Region = part is null ? null : new(Rectangle.Empty);
+        old?.Dispose();
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -109,13 +138,16 @@ public sealed class UiField : Panel, IThemed
         var p = Colors; var g = e.Graphics;
         Ui.Fill(g, ClientRectangle, BackColor);
         var box = ClientRectangle;
-        var radius = Ui.Scale(this, line ? 6 : Math.Clamp(inset + 1, 1, 6));
         var focus = ShowsFocus && Inner is not PictureBox;
         var border = error ? p.Danger : focus ? p.FocusOuter : !Inner.Enabled || FillColor == p.Sunken ? p.Border : FillColor == p.Stage ? p.Stage : p.ControlBorder;
         if (focus && line) { box = Ui.FocusRing(g, this, p, box); border = FillColor; }
-        Ui.DrawBox(g, box, radius, FillColor, border, Ui.Scale(this, error || focus ? 2 : 1));
-        using var divider = new Pen(p.ControlBorder);
+        Ui.DrawBox(g, box, Corner, FillColor, border, Ui.Scale(this, error || focus ? 2 : 1));
+        using var divider = new Pen(Inner.Enabled ? p.ControlBorder : p.Border);
         if (attached is not null) g.DrawLine(divider, attached.Left - 1, box.Top + 1, attached.Left - 1, box.Bottom - 2);
+        if (!DrawsText) return;
+        var words = Inner.Text.Length > 0 ? Inner.Text : (Inner as TextBox)?.PlaceholderText ?? "";
+        var end = spin is not null && Arrows ? spin.Left : attached is not null ? attached.Left - 1 : Inner.Right;
+        Ui.DrawText(g, words, Inner.Font, new(Inner.Left, 0, Math.Max(1, end - Inner.Left), Height), p.Disabled);
     }
 
     protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (line && Inner.CanFocus) Inner.Focus(); }

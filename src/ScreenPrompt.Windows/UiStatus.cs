@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 
 namespace ScreenPrompt;
 
@@ -9,6 +10,8 @@ public sealed class UiStatus : Control, IThemed
 {
     private StatusKind kind;
     private UiIcon icon;
+    private int angle;
+    private System.Windows.Forms.Timer? spinner;
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Palette Colors { get; set; } = Palette.For(ThemeChoice.Light);
     Palette IThemed.Colors { get => Colors; set => Colors = value; }
@@ -26,16 +29,34 @@ public sealed class UiStatus : Control, IThemed
         this.kind = kind; Text = text; AccessibleName = text;
         this.icon = icon != UiIcon.None ? icon : kind switch { StatusKind.Done => UiIcon.Check, StatusKind.Error => UiIcon.Warning, StatusKind.Info => UiIcon.Info, _ => UiIcon.None };
         AccessibilityNotifyClients(AccessibleEvents.NameChange, -1);
+        UpdateSpinner();
         Parent?.PerformLayout(this, nameof(PreferredSize)); Invalidate();
     }
 
+    /// <summary>True while the ring turns.</summary>
+    internal bool Spinning => spinner is not null;
+    // The same pace as the rings in UiButton and PromptStatus. The timer lives only while the work is shown.
+    private void UpdateSpinner()
+    {
+        if (kind != StatusKind.Busy || !Visible || IsDisposed || !SystemInformation.UIEffectsEnabled) { spinner?.Dispose(); spinner = null; return; }
+        if (spinner is not null) return;
+        spinner = new() { Interval = 80 };
+        spinner.Tick += (_, _) => { angle = (angle + 36) % 360; Invalidate(new Rectangle(0, 0, TextLeft, Height)); };
+        spinner.Start();
+    }
+    protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); UpdateSpinner(); }
+    protected override void Dispose(bool disposing) { if (disposing) { spinner?.Dispose(); spinner = null; } base.Dispose(disposing); }
+
     private Font TextFont => Ui.FontFor(this, kind == StatusKind.Error ? TextStep.Strong14 : TextStep.Small14);
     private int TextLeft => kind != StatusKind.Busy && icon == UiIcon.None ? 0 : Ui.Scale(this, 28);
+    // The icon and the first line share a row, as tall as the taller of them.
+    private int IconSize => Ui.Scale(this, 20);
+    private int LineHeight => Ui.Measure("M", TextFont).Height;
     public override Size GetPreferredSize(Size proposedSize)
     {
         var limit = MaximumSize.Width > 0 ? MaximumSize.Width : proposedSize.Width is > 1 and < short.MaxValue ? proposedSize.Width : 0;
         var text = Ui.Measure(Text.Length == 0 ? " " : Text, TextFont, limit > TextLeft ? limit - TextLeft : 0);
-        return new(TextLeft + text.Width + 1, Math.Max(Ui.Scale(this, 24), text.Height + Ui.Scale(this, 4)));
+        return new(TextLeft + text.Width + 1, text.Height + Math.Max(0, IconSize - LineHeight) + Ui.Scale(this, 4));
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -43,19 +64,20 @@ public sealed class UiStatus : Control, IThemed
         var p = Colors; var g = e.Graphics;
         Ui.Fill(g, ClientRectangle, BackColor);
         var ink = kind == StatusKind.Error ? p.Danger : ForeColor;
-        var size = Ui.Scale(this, 20);
-        var top = Ui.Scale(this, 2);
-        if (kind == StatusKind.Busy) Ui.DrawSpinner(g, new(1, top + 1, size - 2, size - 2), ink, 0, Ui.Scale(this, 3));
-        else UiIcons.Draw(g, icon, new(0, top, size, size), ink);
-        Ui.DrawParagraph(g, Text, TextFont, new(TextLeft, top + Ui.Drop(TextFont), Math.Max(1, Width - TextLeft), Height), ink);
+        int size = IconSize, line = LineHeight, row = Math.Max(size, line), top = Ui.Scale(this, 2);
+        var mark = new RectangleF(0, top + (row - size) / 2f, size, size);
+        if (kind == StatusKind.Busy) Ui.DrawSpinner(g, Rectangle.Inflate(Rectangle.Round(mark), -1, -1), ink, angle, Ui.Scale(this, 3));
+        else UiIcons.Draw(g, icon, mark, ink);
+        Ui.DrawParagraph(g, Text, TextFont, new(TextLeft, top + (row - line) / 2 + Ui.Drop(TextFont), Math.Max(1, Width - TextLeft), Height), ink);
     }
 }
 
 /// <summary>Progress bar. A null value shows that work goes on without a known share.</summary>
 public sealed class UiProgress : Control, IThemed
 {
+    private const double SweepSeconds = 1.4;
     private double? value = 0;
-    private int step = 28;
+    private readonly Stopwatch moving = new();
     private System.Windows.Forms.Timer? mover;
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Palette Colors { get; set; } = Palette.For(ThemeChoice.Light);
@@ -76,11 +98,21 @@ public sealed class UiProgress : Control, IThemed
     // The timer lives only while the bar is visible and the share is unknown.
     private void UpdateMover()
     {
-        if (value is not null || !Visible || IsDisposed || !SystemInformation.UIEffectsEnabled) { mover?.Dispose(); mover = null; step = 28; return; }
+        if (value is not null || !Visible || IsDisposed || !SystemInformation.UIEffectsEnabled) { mover?.Dispose(); mover = null; moving.Reset(); return; }
         if (mover is not null) return;
-        mover = new() { Interval = 40 };
-        mover.Tick += (_, _) => { step = step >= 100 ? -34 : step + 2; Invalidate(); };
-        mover.Start();
+        mover = new() { Interval = 15 };
+        mover.Tick += (_, _) => Invalidate();
+        moving.Restart(); mover.Start();
+    }
+
+    /// <summary>Where the moving part stands, from 0 at the left edge to 1 at the right. It slows down at each edge and turns there.</summary>
+    internal static double Swing(double seconds) => (1 - Math.Cos(Math.PI * seconds / SweepSeconds)) / 2;
+    /// <summary>The filled part. Without a known share it is a third of the bar and goes from edge to edge, or stands in the middle when nothing may move.</summary>
+    internal Rectangle Part(Rectangle bar, double seconds)
+    {
+        if (value is { } share) return bar with { Width = (int)(bar.Width * share) };
+        var width = bar.Width * 34 / 100;
+        return bar with { X = bar.X + (int)Math.Round((bar.Width - width) * (mover is null ? 0.5 : Swing(seconds))), Width = width };
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -88,7 +120,7 @@ public sealed class UiProgress : Control, IThemed
         var g = e.Graphics; Ui.Fill(g, ClientRectangle, BackColor);
         var bar = new Rectangle(0, (Height - Ui.Scale(this, 12)) / 2, Width, Ui.Scale(this, 12));
         Ui.FillRounded(g, bar, bar.Height / 2, Colors.Contrast ? Colors.Track : Colors.SunkenDeep);
-        var part = value is { } share ? bar with { Width = (int)(bar.Width * share) } : Rectangle.Intersect(bar, new(bar.Width * step / 100, bar.Top, bar.Width * 34 / 100, bar.Height));
+        var part = Part(bar, moving.Elapsed.TotalSeconds);
         if (part.Width >= bar.Height) Ui.FillRounded(g, part, part.Height / 2, Colors.Foreground);
     }
     protected override AccessibleObject CreateAccessibilityInstance() => new ProgressAccessible(this);
