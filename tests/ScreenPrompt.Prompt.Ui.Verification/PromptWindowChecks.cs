@@ -27,10 +27,11 @@ internal static class PromptWindowChecks
         CheckExternalWindow();
         CheckSizes(run);
         CheckRealQuestions(run);
+        PromptLayoutChecks.Run(run, recorder);
         CheckResources(run);
     }
 
-    private static VideoProject Project(string run, int pictures = 3)
+    internal static VideoProject Project(string run, int pictures = 3)
     {
         var paths = PromptProof.Pictures(run, pictures);
         var project = new VideoProject { SourcePath = Path.Combine(run, "synthetic-only.mp4"), DurationSeconds = 42, Width = 1280, Height = 720, TrimEnd = 42, SelectedImagePaths = [.. paths] };
@@ -40,7 +41,7 @@ internal static class PromptWindowChecks
             MediaEngine.GetTranscriptionFingerprint(project), DateTimeOffset.UtcNow);
         return project;
     }
-    private static PromptReviewForm Window(VideoProject project, string run, PromptTranscriptionOperation? transcribe = null)
+    internal static PromptReviewForm Window(VideoProject project, string run, PromptTranscriptionOperation? transcribe = null)
     {
         var form = new PromptReviewForm(new EditedProject(project), run, transcribe ?? ((_, _, _, _, _, _, _) => throw new IOException("Synthetic failure.")));
         PromptProof.Model(form, true);
@@ -48,9 +49,9 @@ internal static class PromptWindowChecks
         return form;
     }
     private static T Named<T>(Control parent, string name) where T : Control => PromptProof.Named<T>(parent, name);
-    private static IEnumerable<Control> All(Control parent) => parent.Controls.Cast<Control>().SelectMany(control => All(control).Prepend(control));
+    internal static IEnumerable<Control> All(Control parent) => parent.Controls.Cast<Control>().SelectMany(control => All(control).Prepend(control));
     private static WayBand Band(Control form) => All(form).OfType<WayBand>().Single();
-    private static void Key(Form form, Keys keys)
+    internal static void Key(Form form, Keys keys)
     {
         object[] arguments = [new Message(), keys];
         form.GetType().GetMethod("ProcessCmdKey", Hidden)!.Invoke(form, arguments);
@@ -118,9 +119,9 @@ internal static class PromptWindowChecks
         typeof(PromptReviewForm).GetField("injectedTranscriber", Hidden)!.SetValue(form, false);
         PromptProof.Model(form, false);
         var install = Named<Button>(form, "installModel");
-        record("Without the local model the install button shows and transcription is dimmed", install.Visible && !Named<Button>(form, "transcribe").Enabled && !Named<Control>(form, "modelStatus").Visible);
+        record("Without the local model the install button stands in the place of the transcription", install.Visible && !Named<Button>(form, "transcribe").Enabled && !Named<Button>(form, "transcribe").Visible && !Named<Control>(form, "modelStatus").Visible);
         Named<ComboBox>(form, "provider").SelectedIndex = 1;
-        record("The external service needs no local model", !install.Visible && Named<Button>(form, "transcribe").Enabled && Named<CheckBox>(form, "externalConsent").Visible && Named<Button>(form, "configureExternal").Visible);
+        record("The external service needs no local model", !install.Visible && Named<Button>(form, "transcribe") is { Enabled: true, Visible: true } && Named<CheckBox>(form, "externalConsent").Visible && Named<Button>(form, "configureExternal").Visible);
         var asked = 0;
         Named<ComboBox>(form, "provider").SelectedIndex = 0;
         form.Ask = _ => { asked++; return DialogResult.Cancel; };

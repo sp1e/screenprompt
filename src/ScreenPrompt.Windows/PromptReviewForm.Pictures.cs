@@ -35,6 +35,7 @@ public sealed partial class PromptReviewForm
         }
         finally { images.EndUpdate(); syncing = false; }
         ShowSelectedImage();
+        UpdateMoves();
         RefreshSources();
     }
 
@@ -85,5 +86,19 @@ public sealed partial class PromptReviewForm
         var chosen = images.CheckedItems.Cast<UiListRow>().Select(PathOf).ToList();
         edited.EditPrompt(prompt => prompt.SelectedImagePaths = chosen);
         ShowSelectedImage();
+        UpdateMoves();
+    }
+
+    /// <summary>The first picture cannot move further up and the last not further down. The other button takes the focus from one that is dimmed.</summary>
+    private void UpdateMoves()
+    {
+        bool before = !busy && images.SelectedIndex > 0, after = !busy && images.SelectedIndex >= 0 && images.SelectedIndex < images.Items.Count - 1;
+        bool leavesUp = up.Focused && !before, leavesDown = down.Focused && !after;
+        // The button that takes over has to be enabled before the other one is dimmed.
+        if (before) up.Enabled = true;
+        if (after) down.Enabled = true;
+        if (leavesUp && after) down.Focus(); else if (leavesDown && before) up.Focus();
+        up.Enabled = before;
+        down.Enabled = after;
     }
 }

@@ -38,7 +38,7 @@ public sealed partial class PromptReviewForm
     private readonly PromptLabel sources = new("", TextStep.Small13, UiRole.Muted) { Name = "audioSources" };
 
     private readonly PromptLabel imagesHeading = new("Bilder", TextStep.Section22);
-    private readonly PromptLabel imagesNote = new("Ikryssade bilder följer med, i den här ordningen.", TextStep.Small14, UiRole.Muted);
+    private readonly PromptLabel imagesNote = new("Ikryssade följer med i denna ordning.", TextStep.Small14, UiRole.Muted);
     private readonly PromptCard imagesCard = new() { Visible = false };
     private readonly UiCheckList images = new() { Name = "promptImages", Thumbnails = true, AccessibleName = "Bilder till prompten, i kopieringsordning" };
     private UiField imagesField = null!;
@@ -51,12 +51,13 @@ public sealed partial class PromptReviewForm
     private PromptStatus status => footer.Status;
     private bool? narrow;
     private bool arranging;
+    // Where the content starts in the scrolled view: zero, or above the edge.
+    private int origin;
 
-    private static TextBox TextArea(string name, string accessibleName, bool readOnly) => new()
+    private static TextBox TextArea(string name, string accessibleName, bool readOnly) => new PromptTextArea
     {
-        Name = name, AccessibleName = accessibleName, Multiline = true, ReadOnly = readOnly,
-        ScrollBars = ScrollBars.Vertical, AcceptsReturn = true,
-        AcceptsTab = false, WordWrap = true, HideSelection = false, MaxLength = PromptWorkspace.MaximumTextCharacters,
+        Name = name, AccessibleName = accessibleName, ReadOnly = readOnly,
+        AcceptsTab = false, HideSelection = false, MaxLength = PromptWorkspace.MaximumTextCharacters,
     };
     private static UiComboBox Choice(string name, string accessibleName, string[] items)
     {
@@ -96,7 +97,7 @@ public sealed partial class PromptReviewForm
         consentCard.Controls.Add(consent);
 
         // Status and delivery stay visible at the bottom, like the other review windows.
-        footer = new(ActionButton("copyText", "Kopiera text", () => CopyAsync(true, false), ButtonRole.Quiet),
+        footer = new(ActionButton("copyText", "Kopiera text", () => CopyAsync(true, false)),
             ActionButton("copyImages", "Kopiera bilder", () => CopyAsync(false, true)),
             ActionButton("copyCombined", "Kopiera prompt och bilder", () => CopyAsync(true, true), ButtonRole.Primary, UiIcon.Copy)) { TabIndex = 2 };
         footer.Status.Name = "jobStatus";
@@ -127,8 +128,9 @@ public sealed partial class PromptReviewForm
         Ui.Role(imagesNote, value ? UiRole.Default : UiRole.Muted);
         imagesNote.Lead = value ? "Bilder." : "";
         images.InRow = value;
+        NameMove(up, value ? "Flytta åt vänster" : "Flytta upp", value ? UiIcon.ChevronLeft : UiIcon.ArrowUp);
+        NameMove(down, value ? "Flytta åt höger" : "Flytta ned", value ? UiIcon.ChevronRight : UiIcon.ArrowDown);
         footer.ShowNote = !value;
-        footer.Status.Strong = !value;
         if (value) { band.Trailing = null; appearance.OnBand(false); body.Controls.Add(appearance); }
         else { body.Controls.Remove(appearance); band.Trailing = appearance; appearance.OnBand(true); }
         // The tab order follows the order on the screen.
@@ -141,6 +143,11 @@ public sealed partial class PromptReviewForm
         if (focused is { Visible: true, Enabled: true } && focused != ActiveControl) ActiveControl = focused;
     }
 
+    /// <summary>The button names the way that the picture moves on the screen.</summary>
+    private static void NameMove(UiButton button, string label, UiIcon icon) { button.Text = button.AccessibleName = label; button.Icon = icon; }
+
+    /// <summary>Windows shows every step on the way, so the measuring starts from the width and the heights that the parts already have.
+    /// A part that keeps its place is then never moved.</summary>
     private protected override void Arrange()
     {
         // The parts are complete once the footer stands in the window.
@@ -152,27 +159,31 @@ public sealed partial class PromptReviewForm
             SetShape(body.Width < S(WideFrom));
             draft.Font = UiFonts.Pixels(TextWeight.Regular, S(narrow == true ? 15 : 16));
             original.Font = UiFonts.Pixels(TextWeight.Regular, S(15));
-            var origin = body.AutoScrollPosition.Y;
-            var height = Place(body.Width, 0);
-            if (height > body.Height) height = Place(body.Width - SystemInformation.VerticalScrollBarWidth, 0);
-            body.AutoScrollMinSize = new(0, height);
             // Children stand relative to the scrolled view.
-            if (origin != 0) foreach (Control control in body.Controls) control.Top += body.AutoScrollPosition.Y;
+            origin = body.AutoScrollPosition.Y;
+            int whole = body.Width, beside = whole - SystemInformation.VerticalScrollBarWidth;
+            var scrolls = body.VerticalScroll.Visible;
+            var height = Place(scrolls ? beside : whole);
+            if (height > body.Height != scrolls) height = Place(scrolls ? whole : beside);
+            body.AutoScrollMinSize = new(0, height);
         }
         finally { body.ResumeLayout(); arranging = false; }
     }
 
-    private int Place(int width, int top) => narrow == true ? PlaceNarrow(width, top + S(16)) : PlaceWide(width, top + S(18));
+    /// <summary>Returns the height of the content.</summary>
+    private int Place(int width) => (narrow == true ? PlaceNarrow(width, origin + S(16)) : PlaceWide(width, origin + S(18))) - origin;
 
     private int PlaceWide(int width, int top)
     {
         int side = S(20), column = S(336), left = width - side * 2 - S(28) - column;
         // The prompt takes the height that is left over, and three quarters of what a tall window adds.
-        var rest = PlaceText(side, top, left, 0, S(116));
-        var spare = body.Height - S(18) - rest;
+        // Four rows of the prompt and three of the original always show. That leaves room for the choices of the external service.
+        int prompt = draftField.Height, words = originalField.Height, least = S(100);
+        var rest = PlaceText(side, top, left, prompt, words) - prompt - words + least;
+        var spare = body.Height - S(18) - (rest - origin);
         var extra = Math.Max(0, spare - S(250));
-        var bottom = PlaceText(side, top, left, Math.Max(S(150), spare - extra / 4), S(116) + extra / 4);
-        return Math.Max(bottom, PlacePictures(width - side - column, top, column)) + S(18);
+        var bottom = PlaceText(side, top, left, Math.Max(S(140), spare - extra / 4), least + extra / 4);
+        return Math.Max(bottom, PlacePictures(width - side - column, column)) + S(18);
     }
 
     private int PlaceText(int x, int y, int width, int draftHeight, int originalHeight)
@@ -184,7 +195,7 @@ public sealed partial class PromptReviewForm
         return PlaceTranscription(x, y, width, S(190), S(186), S(10));
     }
 
-    private int PlaceHeading(PromptLabel heading, PromptLabel? note, int x, int y, int width, UiButton? button = null)
+    private int PlaceHeading(PromptLabel heading, PromptLabel? note, int x, int y, int width, UiButton? button = null, int? baseline = null)
     {
         var size = heading.SizeFor();
         var right = x + width;
@@ -196,12 +207,12 @@ public sealed partial class PromptReviewForm
             button.Bounds = new(right - wanted.Width, y + (height - wanted.Height) / 2, wanted.Width, wanted.Height);
             right = button.Left - S(12);
         }
-        heading.Bounds = new(x, y + (height - size.Height) / 2, size.Width, size.Height);
+        heading.Bounds = new(x, baseline is { } line ? line - heading.Baseline : y + (height - size.Height) / 2, size.Width, size.Height);
         if (note is null) return y + height;
         var words = note.SizeFor();
         note.Visible = heading.Right + S(12) + words.Width <= right;
         // Both texts stand on the same baseline.
-        note.Bounds = new(heading.Right + S(12), heading.Bottom - words.Height - (size.Height - words.Height) / 6, words.Width, words.Height);
+        note.Bounds = new(heading.Right + S(12), heading.Top + heading.Baseline - note.Baseline, words.Width, words.Height);
         return y + height;
     }
 
@@ -228,7 +239,7 @@ public sealed partial class PromptReviewForm
         provider.Bounds = new(x + languageWidth + gap, y, providerWidth, provider.Height);
         var next = provider.Right + gap;
         var high = S(44);
-        foreach (var control in new (Control Control, bool Shown)[] { (installModel, ModelMissing), (transcribeButton, true), (configureExternal, External), (cancel, busy), (modelStatus, ShowsModel) })
+        foreach (var control in new (Control Control, bool Shown)[] { (installModel, ModelMissing), (transcribeButton, CanTranscribe), (configureExternal, External), (cancel, busy), (modelStatus, ShowsModel) })
         {
             if (!control.Shown) continue;
             var size = control.Control.GetPreferredSize(Size.Empty);
@@ -252,20 +263,19 @@ public sealed partial class PromptReviewForm
         return consentCard.Bottom;
     }
 
-    private int PlacePictures(int x, int y, int width)
+    /// <summary>The heading stands on the same line as Prompt, and the list starts where the prompt field does.</summary>
+    private int PlacePictures(int x, int width)
     {
-        y = PlaceHeading(imagesHeading, null, x, y, width) + S(8);
-        var note = imagesNote.SizeFor(width).Height;
-        imagesNote.Bounds = new(x, y, width, note);
-        y += note + S(8);
+        PlaceHeading(imagesHeading, imagesNote, x, promptHeading.Top, width, baseline: promptHeading.Top + promptHeading.Baseline);
+        var y = draftField.Top;
         var explanation = previewNote.SizeFor(width).Height;
-        int buttons = S(36), full = images.Items.Count * images.ItemHeight + S(2), picture = PreviewHeight(width);
+        int buttons = S(36), full = images.Items.Count * images.ItemHeight + S(1) * 2, picture = PreviewHeight(width);
         // A long list and the preview share the height that the window has.
-        var room = body.Height - S(18) - y - S(8) - buttons - S(12) - S(8) - explanation;
+        var room = body.Height - S(18) - (y - origin) - S(8) - buttons - S(12) - S(8) - explanation;
         var list = Math.Max(S(142), Math.Min(full, room - picture));
         if (list < full) picture = Math.Max(S(120), Math.Min(picture, room - list));
         imagesField.Bounds = new(x, y, width, list);
-        y = PlaceMoves(x, y + list + S(8), false) + S(12);
+        y = PlaceMoves(x, y + list + S(8)) + S(12);
         if (PlacePreview(x, y, width, picture)) y += picture + S(8);
         previewNote.Bounds = new(x, y, width, explanation);
         return y + explanation;
@@ -283,12 +293,11 @@ public sealed partial class PromptReviewForm
         return shown;
     }
 
-    private int PlaceMoves(int x, int y, bool stacked)
+    private int PlaceMoves(int x, int y)
     {
         Size first = up.GetPreferredSize(Size.Empty), second = down.GetPreferredSize(Size.Empty);
-        if (stacked) second.Width = first.Width = Math.Max(first.Width, second.Width);
         up.Bounds = new(new(x, y), first);
-        down.Bounds = new(stacked ? new(x, y + first.Height + S(8)) : new(x + first.Width + S(8), y), second);
+        down.Bounds = new(new(x + first.Width + S(8), y), second);
         return down.Bottom;
     }
 
@@ -297,13 +306,13 @@ public sealed partial class PromptReviewForm
         int x = S(20), inner = width - x * 2;
         y = PlaceHeading(promptHeading, null, x, y, inner, regenerate) + S(8);
         // A tall window gives the prompt what the other parts leave.
-        var above = y;
-        draftField.Bounds = new(x, y, inner, S(182));
-        y = PlaceBelowPrompt(x, draftField.Bottom + S(16), inner);
-        var spare = body.Height - y - S(16);
-        if (spare <= 0) return y + S(16);
-        draftField.Height += spare;
-        return PlaceBelowPrompt(x, above + draftField.Height + S(16), inner) + S(16);
+        int smallest = S(182), high = Math.Max(smallest, draftField.Height);
+        draftField.Bounds = new(x, y, inner, high);
+        var bottom = PlaceBelowPrompt(x, y + high + S(16), inner) + S(16);
+        var wanted = smallest + Math.Max(0, body.Height - (bottom - high + smallest - origin));
+        if (wanted == high) return bottom;
+        draftField.Height = wanted;
+        return PlaceBelowPrompt(x, y + wanted + S(16), inner) + S(16);
     }
 
     private int PlaceBelowPrompt(int x, int y, int width)
@@ -326,7 +335,7 @@ public sealed partial class PromptReviewForm
         top += note + S(6);
         images.Bounds = new(S(2), top, width - S(4), images.RowHeight(width - S(4)));
         top += images.Height + S(8);
-        var bottom = PlaceMoves(left, top, true);
+        var bottom = PlaceMoves(left, top);
         if (PlacePreview(left + inner - S(160), top, S(160), S(90))) bottom = Math.Max(bottom, previewField.Bottom);
         imagesCard.Bounds = new(x, y, width, bottom + S(12));
         return imagesCard.Bottom;

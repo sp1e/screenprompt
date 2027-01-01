@@ -23,6 +23,7 @@ public sealed partial class PromptReviewForm
     private bool External => provider.SelectedIndex == 1;
     private bool ShowsModel => !External && modelInstalled && !busy;
     private bool ModelMissing => !External && !modelInstalled;
+    private bool CanTranscribe => !ModelMissing || injectedTranscriber;
 
     public Task StartDefaultTranscriptionAsync()
     {
@@ -117,18 +118,32 @@ public sealed partial class PromptReviewForm
     /// the external service is chosen. The text and the copy buttons stay available while a job runs.</summary>
     private void UpdateControls()
     {
-        var hadFocus = busy ? transcribeButton.Focused : cancel.Focused;
-        foreach (var control in new Control[] { language, provider, images, regenerate, up, down, configureExternal, installModel }) control.Enabled = !busy;
+        // Without the model the install button stands in the place of the transcription.
+        var start = CanTranscribe ? transcribeButton : installModel;
+        var hadFocus = busy ? start.Focused : cancel.Focused;
+        foreach (var control in new Control[] { language, provider, images, configureExternal, installModel }) control.Enabled = !busy;
         consent.Enabled = !busy && External;
-        transcribeButton.Enabled = !busy && (!ModelMissing || injectedTranscriber);
-        transcribeButton.Role = transcribeButton.Enabled ? ButtonRole.Strong : ButtonRole.Secondary;
+        transcribeButton.Enabled = !busy && CanTranscribe;
+        transcribeButton.Visible = CanTranscribe;
+        UpdateTranscriptActions();
+        UpdateMoves();
         cancel.Enabled = cancel.Visible = busy;
         configureExternal.Visible = consent.Visible = consentCard.Visible = External;
         installModel.Visible = ModelMissing;
         // The install button already says the model is missing.
         modelStatus.Visible = ShowsModel;
-        if (hadFocus) ((Control)(busy ? cancel : transcribeButton)).Focus();
+        if (hadFocus) (busy ? cancel : start).Focus();
         UpdateBand();
         Arrange();
+    }
+
+    /// <summary>Transcribing is what the row is for until there is a transcript that still holds, and a new suggestion needs a transcript to
+    /// start from. Called before Arrange, because the weight changes the width of the button.</summary>
+    private void UpdateTranscriptActions()
+    {
+        var missing = Project.Prompt.OriginalTranscript is null;
+        var role = transcribeButton.Enabled && (missing || stale) ? ButtonRole.Strong : ButtonRole.Secondary;
+        if (transcribeButton.Role != role) { transcribeButton.Role = role; transcribeButton.Invalidate(); }
+        regenerate.Enabled = !busy && !missing;
     }
 }

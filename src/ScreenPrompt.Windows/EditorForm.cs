@@ -20,6 +20,8 @@ public sealed class EditorForm : PromptScaledForm
     /// <summary>The user chose Lämna över in the band. Without a listener the picture is copied.</summary>
     public event EventHandler? HandOverRequested;
     private int savedVersion;
+    // Markings that Redo can bring back. A new marking empties them.
+    private int undone;
     private string? delivered;
     private readonly bool ownerSaves;
     private readonly AnnotationDocument document;
@@ -52,7 +54,7 @@ public sealed class EditorForm : PromptScaledForm
         KeyPreview = true;
         canvas = Ui.Role(new AnnotationCanvas(document) { Dock = DockStyle.Fill, TabIndex = 2 }, UiRole.Stage);
         canvas.Initialize();
-        canvas.Changed += MarkEdited;
+        canvas.Changed += () => { undone = 0; MarkEdited(); };
         appearance = new(AppSettings.Load().Theme);
         band.Trailing = appearance;
         appearance.OnBand(true);
@@ -115,19 +117,10 @@ public sealed class EditorForm : PromptScaledForm
         toolbar.Layout += (_, _) => ArrangeTools();
     }
 
-    // The window is visible before it is drawn, and Windows shows that as a white surface.
     protected override void OnLoad(EventArgs e)
     {
-        Native.Cloak(this, true);
         base.OnLoad(e);
         band.SetStopEnabled(WayStop.Record, RecordRequested is not null);
-    }
-
-    protected override void OnShown(EventArgs e)
-    {
-        try { Native.DrawNow(this); }
-        finally { Native.Cloak(this, false); }
-        base.OnShown(e);
     }
 
     private void ApplyTheme(ThemeChoice theme)
@@ -180,7 +173,16 @@ public sealed class EditorForm : PromptScaledForm
     private void UpdateStatus()
     {
         message.Show($"{document.Source.Width} × {document.Source.Height} px · {document.Count} {(document.Count == 1 ? "markering" : "markeringar")} · Esc stänger");
+        UpdateSteps();
         UpdateBand();
+    }
+    private void UpdateSteps()
+    {
+        bool back = document.Count > 0, forward = undone > 0;
+        // A dimmed button loses the focus, and the keys belong to the picture.
+        if (undo.Focused && !back || redo.Focused && !forward) canvas.Focus();
+        undo.Enabled = back;
+        redo.Enabled = forward;
     }
     private void UpdateBand()
     {
@@ -192,8 +194,8 @@ public sealed class EditorForm : PromptScaledForm
     private void MarkDelivered(string word, string text) { savedVersion = Version; delivered = word; message.Show(text, StatusKind.Done); UpdateBand(); }
 
     private void MarkEdited() { Version++; delivered = null; UpdateStatus(); Edited?.Invoke(); }
-    private void Undo() { if (document.Undo()) MarkEdited(); canvas.Invalidate(); }
-    private void Redo() { if (document.Redo()) MarkEdited(); canvas.Invalidate(); }
+    private void Undo() { if (document.Undo()) { undone++; MarkEdited(); } canvas.Invalidate(); }
+    private void Redo() { if (document.Redo()) { undone--; MarkEdited(); } canvas.Invalidate(); }
     private void ShowError(string heading, string? explanation = null)
     {
         if (DiagnosticMode) message.Show(explanation is null ? heading + "." : $"{heading}. {explanation}", StatusKind.Error);
@@ -251,7 +253,8 @@ public sealed class EditorForm : PromptScaledForm
         syncingTheme = true;
         try { themes.SelectedIndex = (int)theme; }
         finally { syncingTheme = false; }
-        ApplyTheme(theme);
+        // Every control is drawn again with a theme, so only a change is applied.
+        if (((IThemed)toolbar).Colors != Palette.For(theme)) ApplyTheme(theme);
     }
     protected override void Dispose(bool disposing)
     {

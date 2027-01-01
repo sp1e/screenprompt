@@ -92,7 +92,7 @@ public sealed partial class PromptReviewForm : PromptScaledForm
             edited.EditPrompt(prompt => prompt.SelectedImagePaths = chosen);
             UpdateBand();
         };
-        images.SelectedIndexChanged += (_, _) => { if (!syncing) ShowSelectedImage(); };
+        images.SelectedIndexChanged += (_, _) => { if (!syncing) { ShowSelectedImage(); UpdateMoves(); } };
         band.StopSelected += (_, e) =>
         {
             if (e.Stop == WayStop.Record) RecordRequested?.Invoke(this, EventArgs.Empty);
@@ -128,6 +128,7 @@ public sealed partial class PromptReviewForm : PromptScaledForm
         stale = warning.Length > 0;
         if (staleWarning.Text != warning) staleWarning.Show(warning, StatusKind.Error);
         staleWarning.Visible = stale;
+        UpdateTranscriptActions();
         UpdateBand();
         Arrange();
     }

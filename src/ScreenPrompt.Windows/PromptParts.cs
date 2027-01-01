@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 
 namespace ScreenPrompt;
 
@@ -35,6 +36,20 @@ public abstract class PromptScaledForm : Form
 
     /// <summary>Places every control. Called when the size, the scale or the shown controls change.</summary>
     private protected abstract void Arrange();
+
+    // The window is visible before it is drawn, and Windows shows that as a white surface.
+    protected override void OnLoad(EventArgs e)
+    {
+        Native.Cloak(this, true);
+        base.OnLoad(e);
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        try { Native.DrawNow(this); }
+        finally { Native.Cloak(this, false); }
+        base.OnShown(e);
+    }
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)
     {
@@ -79,6 +94,27 @@ public sealed class PromptLabel : Label, IThemed
     public override Size GetPreferredSize(Size proposedSize) => SizeFor();
     /// <summary>Height of the row that a heading takes. The font's own line is higher and may reach into the space around it.</summary>
     internal int Row => Ui.Scale(this, Step switch { TextStep.Title28 => 34, TextStep.Section22 => 26, TextStep.Heading18 => 24, _ => 21 });
+    /// <summary>Distance from the top of the label to the line that the letters of the first row stand on.</summary>
+    internal int Baseline
+    {
+        get
+        {
+            // GDI draws the text, and its rows are taller than the ones that the font family describes.
+            var font = TextFont;
+            using var screen = Graphics.FromHwnd(IntPtr.Zero);
+            IntPtr dc = screen.GetHdc(), handle = font.ToHfont(), previous = SelectObject(dc, handle);
+            try { return GetTextMetrics(dc, out var metric) ? Ui.Drop(font) + metric.Ascent : 0; }
+            finally { SelectObject(dc, previous); DeleteObject(handle); screen.ReleaseHdc(dc); }
+        }
+    }
+    [StructLayout(LayoutKind.Explicit, Size = 60)]
+    private struct TextMetric { [FieldOffset(4)] public int Ascent; }
+    [DllImport("gdi32.dll", EntryPoint = "GetTextMetricsW")]
+    private static extern bool GetTextMetrics(IntPtr dc, out TextMetric metric);
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr SelectObject(IntPtr dc, IntPtr item);
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr item);
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -99,9 +135,6 @@ public sealed class PromptStatus : Control, IThemed
     internal Palette Colors { get; set; } = Palette.For(ThemeChoice.Light);
     Palette IThemed.Colors { get => Colors; set => Colors = value; }
     public StatusKind Kind { get; private set; }
-    /// <summary>Bold text, for the status that leads a wide footer.</summary>
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public bool Strong { get; set { if (field == value) return; field = value; Invalidate(); } }
     /// <summary>True while the ring turns.</summary>
     internal bool Turning => spinner is not null;
 
@@ -131,8 +164,10 @@ public sealed class PromptStatus : Control, IThemed
     protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); UpdateSpinner(); }
     protected override void Dispose(bool disposing) { if (disposing) { spinner?.Dispose(); spinner = null; } base.Dispose(disposing); }
 
-    private Font TextFont => Ui.FontFor(this, Strong ? TextStep.Bold14 : Kind == StatusKind.Error ? TextStep.Strong14 : TextStep.Small14);
+    private Font TextFont => Ui.FontFor(this, Kind == StatusKind.Error ? TextStep.Strong14 : TextStep.Small14);
     private int TextLeft => Kind == StatusKind.Plain ? 0 : Ui.Scale(this, 28);
+    /// <summary>Height of the line when its text takes this many rows.</summary>
+    internal int HeightFor(int rows) => Math.Max(Ui.Scale(this, 24), Ui.Measure(" ", TextFont).Height * rows + Ui.Scale(this, 4));
     public override Size GetPreferredSize(Size proposedSize)
     {
         var limit = proposedSize.Width is > 1 and < short.MaxValue ? proposedSize.Width : 0;
@@ -149,6 +184,51 @@ public sealed class PromptStatus : Control, IThemed
         if (Kind == StatusKind.Busy) Ui.DrawSpinner(g, new(1, top + 1, size - 2, size - 2), ink, angle, Ui.Scale(this, 3));
         else if (Kind != StatusKind.Plain) UiIcons.Draw(g, Kind switch { StatusKind.Done => UiIcon.Check, StatusKind.Info => UiIcon.Info, _ => UiIcon.Warning }, new(0, top, size, size), ink);
         Ui.DrawParagraph(g, Text, TextFont, new(TextLeft, top + Ui.Drop(TextFont), Math.Max(1, Width - TextLeft), Height), ink);
+    }
+}
+
+/// <summary>Field for a long text inside a UiField. The scroll bar shows only while the text is taller than the field, and then it stands
+/// beside the frame instead of inside the text's margin.</summary>
+public sealed class PromptTextArea : TextBox
+{
+    private const int VerticalBar = 1, LineScroll = 0x00B6, LineCount = 0x00BA;
+    private bool scrolls = true;
+    private int framed;
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowScrollBar(IntPtr window, int bar, bool show);
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern nint SendMessage(IntPtr window, int message, nint wParam, nint lParam);
+
+    public PromptTextArea() { Multiline = true; WordWrap = true; AcceptsReturn = true; ScrollBars = ScrollBars.Vertical; }
+
+    // Never wider than the bar itself: a bar that gave the text more width could make itself unnecessary and come back at once.
+    private int IntoMargin => scrolls ? Math.Min(Ui.Scale(this, 10), SystemInformation.VerticalScrollBarWidth) : 0;
+
+    protected override void SetBoundsCore(int x, int y, int width, int height, BoundsSpecified specified)
+    {
+        if ((specified & BoundsSpecified.Width) != 0) framed = width;
+        base.SetBoundsCore(x, y, framed + IntoMargin, height, specified);
+    }
+
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); scrolls = true; UpdateScrollBar(); }
+    protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); UpdateScrollBar(); }
+    protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); UpdateScrollBar(); }
+    protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); UpdateScrollBar(); }
+
+    // A new value of ScrollBars would create the field again and empty its undo history.
+    private void UpdateScrollBar()
+    {
+        if (!IsHandleCreated) return;
+        var rows = SendMessage(Handle, LineCount, 0, 0);
+        var needed = rows * Ui.Measure(" ", Font).Height > ClientSize.Height;
+        if (needed == scrolls) return;
+        scrolls = needed;
+        ShowScrollBar(Handle, VerticalBar, needed);
+        base.SetBoundsCore(Left, Top, framed + IntoMargin, Height, BoundsSpecified.None);
+        // Without a bar the first row has to be in view, and with one the place where the user writes.
+        if (!needed) SendMessage(Handle, LineScroll, 0, -rows);
+        else if (Focused) ScrollToCaret();
     }
 }
 
@@ -229,13 +309,15 @@ public sealed class PromptFooter : PromptBar
     {
         int gap = Ui.Scale(this, 16), inner = width - Ui.Scale(this, 40), space = Ui.Scale(this, 12), high = Ui.Scale(this, 44);
         var row = ButtonsWidth(true);
-        var least = Status.Text.Length == 0 ? 0 : Ui.Scale(this, 230) + gap;
-        if (row + least > inner) row = ButtonsWidth(false);
-        var beside = row + least <= inner;
+        var words = Status.Text.Length == 0 ? 0 : Ui.Scale(this, 230) + gap;
+        if (row + words > inner) row = ButtonsWidth(false);
+        var beside = row + words <= inner;
         var room = Math.Max(1, beside ? inner - row - gap : inner);
         var status = Status.Text.Length == 0 ? 0 : Status.GetPreferredSize(new(room, 0)).Height;
         var note = ShowNote ? Note.SizeFor(room).Height : 0;
-        var height = beside ? Math.Max(Ui.Scale(this, 76), Math.Max(status + note, high) + space * 2) : status + note + Ui.Scale(this, 8) + high + space * 2;
+        // The status over the note has room for two rows from the start, so that a longer one does not move the buttons.
+        var least = ShowNote ? Status.HeightFor(2) + note + space * 2 : Ui.Scale(this, 76);
+        var height = beside ? Math.Max(least, Math.Max(status + note, high) + space * 2) : status + note + Ui.Scale(this, 8) + high + space * 2;
         return new(beside, row, room, status, note, height);
     }
 
