@@ -184,6 +184,6 @@ public sealed class HomeForm : Form
         syncingTheme = true;
         try { theme.SelectedIndex = (int)choice; }
         finally { syncingTheme = false; }
-        Palette.Apply(this, choice);
+        Palette.Refresh(this, choice);
     }
 }

@@ -1,4 +1,5 @@
 using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
 using ScreenPrompt;
 
 /// <summary>Draws every component in light and dark, in the draft's order, with --components and a directory. All content is made up.</summary>
@@ -21,6 +22,22 @@ internal static class ComponentProof
     }
     private static string Name(ThemeChoice theme) => theme == ThemeChoice.Dark ? "morkt" : "ljust";
 
+    [DllImport("user32.dll")] private static extern IntPtr GetDCEx(IntPtr window, IntPtr clip, uint flags);
+    [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr window, IntPtr dc);
+    [DllImport("gdi32.dll")] private static extern bool BitBlt(IntPtr to, int x, int y, int width, int height, IntPtr from, int left, int top, uint operation);
+
+    /// <summary>The surface of a window of our own as Windows shows it. DrawToBitmap paints every child whole, so it misses regions and lets a native field cover what lies above it.</summary>
+    internal static Bitmap Surface(Control window)
+    {
+        const uint withoutChildClipping = 0x2, copy = 0x00CC0020;
+        window.Refresh(); Application.DoEvents();
+        var bitmap = new Bitmap(window.Width, window.Height); using var g = Graphics.FromImage(bitmap);
+        IntPtr to = g.GetHdc(), from = GetDCEx(window.Handle, 0, withoutChildClipping);
+        try { if (!BitBlt(to, 0, 0, bitmap.Width, bitmap.Height, from, 0, 0, copy)) throw new InvalidOperationException("Fönstrets yta kunde inte läsas."); }
+        finally { ReleaseDC(window.Handle, from); g.ReleaseHdc(to); }
+        return bitmap;
+    }
+
     private static void Render(Form form, ThemeChoice theme, string path)
     {
         using (form)
@@ -28,6 +45,7 @@ internal static class ComponentProof
             Palette.Apply(form, theme);
             form.ShowInTaskbar = false; form.StartPosition = FormStartPosition.Manual; form.Location = new(-30000, -30000); form.Opacity = 0;
             form.Show(); Application.DoEvents();
+            if (form is Sheet) { using var surface = Surface(form); surface.Save(path, ImageFormat.Png); return; }
             using var bitmap = new Bitmap(form.Width, form.Height);
             form.DrawToBitmap(bitmap, new(Point.Empty, bitmap.Size));
             bitmap.Save(path, ImageFormat.Png);
@@ -139,20 +157,21 @@ internal static class ComponentProof
         private void Fields()
         {
             Say("Fält", TextStep.Section22, 32, 936);
-            SwedishNumericUpDown Number(decimal value) => new() { DecimalPlaces = 2, Maximum = 100, Value = value };
+            var font = UiFonts.Pixels(TextWeight.Regular, S(16)); // Windows scales the font of a native field on a real screen.
+            SwedishNumericUpDown Number(decimal value) => new() { DecimalPlaces = 2, Maximum = 100, Value = value, Font = font };
             Say("Från (s)", TextStep.Strong14, 32, 972); var from = new UiField(Number(18)); from.Attach("Nu", () => { }, "Hämta tiden från bildrutan"); Put(from, 32, 994, 210, 44);
             Say("Fokus", TextStep.Strong14, 256, 972); Put(new UiField(Number(23.5m)) { PreviewFocus = true }, 256, 994, 208, 44);
             Say("Fel", TextStep.Strong14, 32, 1048); Put(new UiField(Number(50)) { Error = true }, 32, 1070, 210, 44);
-            Say("Spärrat", TextStep.Strong14, 256, 1048); Put(new UiField(Number(0)) { Enabled = false }, 256, 1070, 208, 44);
-            Say("Text till textverktyget", TextStep.Strong14, 32, 1124); Put(new UiField(new TextBox { PlaceholderText = "Skriv texten här" }), 32, 1146, 432, 44);
+            Say("Spärrat", TextStep.Strong14, 256, 1048); var off = new UiField(Number(12.8m)) { Enabled = false }; off.Attach("Nu", () => { }, "Hämta tiden från bildrutan"); Put(off, 256, 1070, 208, 44);
+            Say("Text till textverktyget", TextStep.Strong14, 32, 1124); Put(new UiField(new TextBox { Text = "Bokningen är bekräftad och går ut", Font = font }), 32, 1146, 432, 44);
             Say("Skrivskyddat", TextStep.Strong14, 32, 1200);
-            Put(Ui.Framed(new TextBox { Multiline = true, ReadOnly = true, BorderStyle = BorderStyle.None, Text = "Här är listan med bokningar. Jag klickar på Ny bokning och fyller i formuläret." }, 12, UiRole.Sunken), 32, 1222, 432, 98);
+            Put(Ui.Framed(new TextBox { Font = font, Multiline = true, ReadOnly = true, BorderStyle = BorderStyle.None, Text = "Här är listan med bokningar. Jag klickar på Ny bokning och fyller i formuläret." }, 12, UiRole.Sunken), 32, 1222, 432, 98);
         }
         private void Lists()
         {
             Say("Listruta och reglage", TextStep.Section22, 504, 936);
-            UiComboBox Theme(bool focus) { var box = new UiComboBox { PreviewFocus = focus }; box.Items.AddRange(["Följ systemet", "Ljust", "Mörkt"]); box.SelectedIndex = 0; return box; }
-            Say("Stängd", TextStep.Strong14, 504, 972); Put(Theme(false), 504, 994, 432);
+            UiComboBox Theme(bool focus, bool hover = false) { var box = new UiComboBox { PreviewFocus = focus, PreviewHover = hover }; box.Items.AddRange(["Följ systemet", "Ljust", "Mörkt"]); box.SelectedIndex = 0; return box; }
+            Say("Stängd", TextStep.Strong14, 504, 972); Put(Theme(false), 504, 994, 208); Say("Hover", TextStep.Strong14, 728, 972); Put(Theme(false, true), 728, 994, 208);
             Say("Fokus", TextStep.Strong14, 504, 1048); Put(Theme(true), 504, 1070, 432);
             Say("Linjetjocklek, 4", TextStep.Strong14, 504, 1124); Put(new UiSlider { Maximum = 24, Value = 3 }, 504, 1146, 432, 32);
             Say("Med fokus", TextStep.Strong14, 504, 1190); Put(new UiSlider { Maximum = 24, Value = 12, PreviewFocus = true }, 504, 1212, 432, 32);
@@ -186,11 +205,11 @@ internal static class ComponentProof
         {
             Say("Lista, förlopp, status", TextStep.Section22, 1008, 1346);
             var list = new UiList { SelectedIndex = -1 }; list.Items.AddRange([new UiListRow("Bild 1", "4,20 s"), new UiListRow("Bild 2", "12,80 s"), new UiListRow("Bild 3", "31,50 s")]); list.SelectedIndex = 1;
-            Put(new UiField(list, 1), 1008, 1386, 400, 124);
+            Put(new UiField(list, 0), 1008, 1386, 400, 122);
             var pictures = new UiCheckList { Thumbnails = true };
             foreach (var (title, time) in new[] { ("Bild 1", "4,20 s"), ("Bild 2", "12,80 s") }) pictures.Items.Add(new UiListRow(title, time, Picture()), true);
             pictures.SetItemChecked(1, false);
-            Put(new UiField(pictures, 1), 1008, 1518, 400, 144);
+            Put(new UiField(pictures, 0), 1008, 1518, 400, 142);
             Say("Exporterar", TextStep.Strong14, 1008, 1668); Put(new UiProgress { Value = 0.62 }, 1008, 1692, 400, 12); Put(new UiProgress { Value = null }, 1008, 1712, 400, 12);
             var y = 1736;
             foreach (var (text, kind) in new[] { ("Ditt aktuella promptutkast är kopierat.", StatusKind.Done), ("Kontrollerar inspelningen…", StatusKind.Busy), ("Ange ett intervall inom videon, med slut efter start.", StatusKind.Error) }) { var status = new UiStatus(); status.Show(text, kind); Put(status, 1008, y, 400); y += 28; }
@@ -212,7 +231,7 @@ internal static class ComponentProof
     private sealed class Line : Control
     {
         private readonly TextStep step; private readonly bool muted;
-        public Line(string text, TextStep step, bool muted) { this.step = step; this.muted = muted; Text = text; var size = Ui.Measure(text, Ui.FontFor(this, step)); Size = new(size.Width + 4, size.Height + 2); }
+        public Line(string text, TextStep step, bool muted) { this.step = step; this.muted = muted; Text = text; var size = Ui.Measure(text, Ui.FontFor(this, step)); Size = new(size.Width + 4, size.Height); }
         protected override void OnPaint(PaintEventArgs e) => Ui.DrawText(e.Graphics, Text, Ui.FontFor(this, step), ClientRectangle, muted ? Palette.For(BackColor.GetBrightness() < 0.5 ? ThemeChoice.Dark : ThemeChoice.Light).Muted : ForeColor);
     }
     private sealed class Glyph(UiIcon icon) : Control { protected override void OnPaint(PaintEventArgs e) => UiIcons.Draw(e.Graphics, icon, ClientRectangle, ForeColor); }

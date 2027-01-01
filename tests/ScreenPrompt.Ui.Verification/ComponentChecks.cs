@@ -44,6 +44,14 @@ internal static partial class Program
     {
         CheckFontsAndIcon();
         CheckContrast();
+        CheckTextPlace();
+        CheckStatusRow();
+        CheckWaiting();
+        CheckKeyCapAndChoiceBox();
+        CheckListRows();
+        CheckFieldFrame();
+        CheckDisabledField();
+        CheckThemeRefresh();
         CheckBand();
         CheckBandLayout();
         CheckBandMotion();
@@ -98,13 +106,14 @@ internal static partial class Program
             var pairs = new (string Name, Color Ink, Color Ground)[]
             {
                 ("text", p.Foreground, p.Background), ("text on surface", p.Foreground, p.Surface), ("text on sunken", p.Foreground, p.Sunken), ("muted", p.Muted, p.Background), ("muted on surface", p.Muted, p.Surface),
-                ("yellow", p.AccentText, p.Accent), ("yellow hover", p.AccentText, p.AccentHover), ("yellow pressed", p.AccentText, p.AccentPressed), ("danger button", p.DangerText, p.Danger), ("danger text", p.Danger, p.Surface),
+                ("yellow", p.AccentText, p.Accent), ("yellow hover", p.AccentText, p.AccentHover), ("yellow pressed", p.AccentText, p.AccentPressed), ("danger button", p.DangerText, p.Danger), ("danger hover", p.DangerText, p.DangerHover), ("danger pressed", p.DangerText, p.DangerPressed), ("danger text", p.Danger, p.Surface),
                 ("danger text on background", p.Danger, p.Background), ("band", p.BandText, p.Band), ("here", p.HereText, p.Here), ("stage", p.StageText, p.Stage),
             };
             var low = pairs.Where(pair => Contrast(pair.Ink, pair.Ground) < 4.5).Select(pair => $"{pair.Name} {Contrast(pair.Ink, pair.Ground):0.00}").ToArray();
             Record($"Text has at least 4.5:1 contrast in {choice}{(low.Length > 0 ? ": " + string.Join(", ", low) : "")}", low.Length == 0);
             Record($"Control outlines and focus have at least 3:1 contrast in {choice}", Contrast(p.ControlBorder, p.Surface) >= 3 && Contrast(p.FocusOuter, p.Background) >= 3 && Contrast(p.FocusOuter, p.Surface) >= 3);
             Record($"A chosen box has an outline of at least 3:1 in {choice}", Contrast(p.AccentEdge, p.Surface) >= 3);
+            Record($"A pressed danger button differs from one under the pointer in {choice}", p.Contrast || p.DangerPressed != p.DangerHover && p.DangerPressed != p.Danger);
         }
         try
         {
@@ -114,6 +123,194 @@ internal static partial class Program
         }
         finally { Palette.Forced = null; }
         Record("Without a contrast theme the choice in the app decides", SystemInformation.HighContrast || !Palette.For(ThemeChoice.Light).Dark && Palette.For(ThemeChoice.Dark).Dark);
+    }
+
+    /// <summary>The middle of the ink in a part of a picture, as pixels below the middle of the picture. The first pixel tells the ground.</summary>
+    private static double InkOffset(Bitmap picture, int left, int right)
+    {
+        var ground = picture.GetPixel(0, 0);
+        var rows = Enumerable.Range(0, picture.Height).Where(y => Enumerable.Range(left, Math.Min(right, picture.Width) - left).Any(x => Contrast(picture.GetPixel(x, y), ground) > 2)).ToArray();
+        return rows.Length == 0 ? double.NaN : (rows[0] + rows[^1] + 1 - picture.Height) / 2d;
+    }
+    private static Bitmap Picture(Control control) { var picture = new Bitmap(control.Width, control.Height); control.DrawToBitmap(picture, new(Point.Empty, control.Size)); return picture; }
+    /// <summary>Runs the same check at the four scales and gives back what failed.</summary>
+    private static string[] AtScales(Func<int, IEnumerable<string>> check) => [.. new[] { 100, 125, 150, 200 }.SelectMany(scale =>
+    {
+        Ui.DpiOverride = 96 * scale / 100;
+        try { return check(scale).Select(fault => $"{scale} %: {fault}").ToArray(); }
+        finally { Ui.DpiOverride = null; }
+    })];
+    private static string Told(string[] faults) => faults.Length > 0 ? ": " + string.Join("; ", faults.Take(6)) : "";
+
+    private static void CheckTextPlace()
+    {
+        static double Place(Font font, int height, bool shared)
+        {
+            using var picture = new Bitmap(120, height); using var g = Graphics.FromImage(picture); g.Clear(Color.White);
+            if (shared) Ui.DrawText(g, "H", font, new(10, 0, 110, height), Color.Black);
+            else TextRenderer.DrawText(g, "H", font, new Rectangle(10, UiFonts.DropOf(font), 110, height), Color.Black, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
+            return InkOffset(picture, 0, 120);
+        }
+        var low = AtScales(scale => from size in Enumerable.Range(9, 20) from weight in Enum.GetValues<TextWeight>() from height in new[] { 44, 45 }
+            let place = Place(UiFonts.Pixels(weight, size * scale / 100), height * scale / 100, true) where !(Math.Abs(place) <= 0.5) select $"{size} px {weight} {place:+0.0;-0.0}");
+        Record("The middle of the capitals meets the middle of the row from 9 to 28 px at 100 to 200 %" + Told(low), low.Length == 0);
+        var others = new[] { "Segoe UI", "Georgia", "Verdana", "Consolas", "Times New Roman", "Calibri" }.SelectMany(name => Enumerable.Range(9, 48).Select(size =>
+        {
+            using var font = new Font(name, size, GraphicsUnit.Pixel); var place = Place(font, 120, false);
+            return Math.Abs(place) <= 0.5 ? "" : $"{name} {size} px {place:+0.0;-0.0}";
+        })).Where(fault => fault.Length > 0).ToArray();
+        Record("The same holds for a typeface with other measures" + Told(others), others.Length == 0);
+    }
+
+    private static void CheckStatusRow()
+    {
+        var apart = AtScales(scale =>
+        {
+            using var status = new UiStatus(); status.Show("H", StatusKind.Info); using var stand = new Stand(status); status.Size = status.GetPreferredSize(Size.Empty);
+            using var picture = Picture(status); var edge = 24 * scale / 100;
+            double icon = InkOffset(picture, 0, edge), text = InkOffset(picture, edge, picture.Width);
+            return Math.Abs(icon - text) <= 1 ? [] : [$"ikon {icon:0.0}, text {text:0.0}"];
+        });
+        Record("The icon of a message stands beside the capitals of its first line" + Told(apart), apart.Length == 0);
+    }
+
+    private static void CheckWaiting()
+    {
+        using var status = new UiStatus(); using var progress = new UiProgress { Value = null, Size = new(400, 12) }; using var stand = new Stand(status, progress);
+        var may = SystemInformation.UIEffectsEnabled;
+        status.Show("Kontrollerar inspelningen", StatusKind.Busy); var turning = status.Spinning;
+        status.Visible = false; var hidden = status.Spinning; status.Visible = true; var back = status.Spinning;
+        status.Show("Klar", StatusKind.Done);
+        Record("The ring of a message turns only while work is shown", turning == may && !hidden && back == may && !status.Spinning);
+
+        var bar = new Rectangle(0, 0, 400, 12);
+        var parts = Enumerable.Range(0, 188).Select(i => progress.Part(bar, i * 0.015)).ToArray();
+        Record("The moving part of a progress bar keeps its length and stays inside the bar", parts.All(part => part.Width == 136 && part.Left >= 0 && part.Right <= 400));
+        Record("The moving part goes from edge to edge in steps of at most 5 px", parts.Zip(parts.Skip(1)).All(pair => Math.Abs(pair.Second.Left - pair.First.Left) <= 5) && (!may || parts.Min(part => part.Left) == 0 && parts.Max(part => part.Right) == 400));
+        progress.Value = 0.25;
+        Record("A known share fills the bar from the left", progress.Part(bar, 0.7) == new Rectangle(0, 0, 100, 12));
+    }
+
+    private static void CheckKeyCapAndChoiceBox()
+    {
+        static (Color Edge, Color Ground) Cap(Palette? forced, ThemeChoice theme)
+        {
+            Palette.Forced = forced;
+            try
+            {
+                using var button = new UiButton(); using var stand = new Stand(button); Palette.Apply(stand, theme); var p = ((IThemed)button).Colors;
+                using var picture = new Bitmap(60, 40); using var g = Graphics.FromImage(picture); g.Clear(p.Surface);
+                KeyCap.Draw(g, button, "K", new(10, 8, 24, 24), p.Foreground);
+                return (picture.GetPixel(10, 20), p.Surface);
+            }
+            finally { Palette.Forced = null; }
+        }
+        foreach (var theme in new[] { ThemeChoice.Light, ThemeChoice.Dark })
+        {
+            var (edge, ground) = Cap(null, theme); var ratio = Contrast(edge, ground);
+            Record($"The outline of a key is quieter than its text in {theme} and keeps 3:1", SystemInformation.HighContrast || ratio is >= 3 and < 8);
+        }
+        Record("The outline of a key has full color in a contrast theme", Cap(ContrastTheme(true), ThemeChoice.Light).Edge.ToArgb() == Color.White.ToArgb());
+
+        var light = Palette.For(ThemeChoice.Light);
+        using var box = new UiComboBox { Size = new(200, 44) }; using var onBand = Ui.Role(new UiComboBox { Size = new(200, 44) }, UiRole.Band);
+        box.Items.Add("Följ systemet"); onBand.Items.Add("Följ systemet"); using var window = new Stand(box, onBand);
+        (Color Fill, Color Edge) Look(UiComboBox of) { using var picture = Picture(of); return (picture.GetPixel(5, 22), picture.GetPixel(100, 0)); }
+        bool Shows(UiComboBox of, Color fill, Color edge) => Look(of) == (Color.FromArgb(fill.ToArgb()), Color.FromArgb(edge.ToArgb()));
+        var rest = Shows(box, light.Surface, light.ControlBorder) && Shows(onBand, light.Band, Palette.Mix(light.BandText, light.Band, 0.4));
+        MouseMove(box, new(20, 20), false); var lit = Shows(box, light.Sunken, light.Foreground);
+        MouseMove(onBand, new(20, 20), false); var litBand = Shows(onBand, Palette.Mix(light.Band, light.BandText, 0.1), light.BandText);
+        Native.SendMessage(box.Handle, 0x02A3, 0, 0); Native.SendMessage(onBand.Handle, 0x02A3, 0, 0);
+        Record("A choice box answers the pointer with its surface and outline, also on the band", SystemInformation.HighContrast || rest && lit && litBand && Shows(box, light.Surface, light.ControlBorder));
+        Record("The outline of a choice box on the band keeps 3:1 at rest", Contrast(Palette.Mix(light.BandText, light.Band, 0.4), light.Band) >= 3 && Contrast(Palette.Mix(Palette.For(ThemeChoice.Dark).BandText, Palette.For(ThemeChoice.Dark).Band, 0.4), Palette.For(ThemeChoice.Dark).Band) >= 3);
+    }
+
+    private static void CheckListRows()
+    {
+        using var still = new Bitmap(1920, 1080); using (var g = Graphics.FromImage(still)) g.Clear(Color.White);
+        using var list = new UiList { Size = new(300, 200) }; using var pictures = new UiCheckList { Thumbnails = true, Size = new(300, 200) }; using var stand = new Stand(list, pictures);
+        list.Items.AddRange([new UiListRow("Bild 1", "4,20 s"), new UiListRow("Bild 2", "12,80 s"), new UiListRow("Bild 3", "31,50 s")]); pictures.Items.Add(new UiListRow("Bild 1", "4,20 s", still)); list.SelectedIndex = 1;
+        var p = list.Colors;
+        Color Pixel(int x, int y) { using var picture = Picture(list); return picture.GetPixel(x, y); }
+        bool Is(int y, Color color) => Pixel(290, y).ToArgb() == color.ToArgb();
+        Record("Lines divide the rows of a list and none follows the last row", Is(39, p.Border) && Is(119, p.Surface));
+        MouseMove(list, new(50, 10), false); var first = list.HotRow == 0 && Is(10, p.Sunken) && Is(50, p.Accent);
+        MouseMove(list, new(50, 50), false); var chosen = list.HotRow == 1 && Is(50, p.AccentHover) && Is(10, p.Surface);
+        Record("The row under the pointer is marked, also when it is the chosen one", first && chosen);
+        MouseMove(list, new(50, 160), false); var below = list.HotRow;
+        MouseMove(list, new(50, 90), false); var third = list.HotRow; list.Items.Clear();
+        Record("The space below the last row marks nothing and a list that is emptied forgets the row", below == -1 && third == 2 && list.HotRow == -1);
+        MouseMove(pictures, new(50, 10), false); var marked = pictures.HotRow == 0; pictures.Enabled = false;
+        Record("A list with check boxes marks its row too and stops when it is disabled", marked && pictures.HotRow == -1);
+
+        var dark = AtScales(scale =>
+        {
+            using var scaled = new UiCheckList { Thumbnails = true, Size = new(300 * scale / 100, 200 * scale / 100) }; using var window = new Stand(scaled);
+            scaled.Items.Add(new UiListRow("Bild 1", "4,20 s", still)); using var drawn = Picture(scaled);
+            // The picture is white, and so is the row around it. Only the outline of its place is darker, and the ground of the place is black.
+            int width = Ui.Scale(scaled, 96), right = scaled.ClientSize.Width - Ui.Scale(scaled, 12);
+            var count = (from y in Enumerable.Range(0, Ui.Scale(scaled, 70)) from x in Enumerable.Range(right - width, width) where drawn.GetPixel(x, y).GetBrightness() < p.Border.GetBrightness() - 0.02 select (x, y)).Count();
+            return count == 0 ? [] : [$"{count} px"];
+        });
+        Record("A 16:9 picture fills its place in the row without a dark line" + Told(dark), dark.Length == 0);
+    }
+
+    private static void CheckFieldFrame()
+    {
+        var faults = AtScales(scale =>
+        {
+            int S(int value) => value * scale / 100;
+            using var list = new UiList(); using var rows = new UiField(list, 0) { Size = new(S(200), S(122)) };
+            using var words = new TextBox { Text = "18", Font = UiFonts.Pixels(TextWeight.Regular, S(16)) }; using var text = new UiField(words) { Size = new(S(200), S(44)) };
+            using var number = new SwedishNumericUpDown { DecimalPlaces = 0, Maximum = 100, Value = 18, Font = UiFonts.Pixels(TextWeight.Regular, S(16)) }; using var digits = new UiField(number) { Size = new(S(200), S(44)) };
+            using var stand = new Stand(rows, text, digits); var wrong = new List<string>();
+            using var a = Picture(rows); using var b = Picture(text); using var c = Picture(digits); using var g = list.CreateGraphics();
+            if (Enumerable.Range(0, S(8)).Any(x => a.GetPixel(x, 0) != b.GetPixel(x, 0))) wrong.Add("hörnen har olika radie");
+            if (list.Region is not { } part || part.IsVisible(0, 0, g) || part.IsVisible(list.Width - 1, list.Height - 1, g) || !part.IsVisible(list.Width / 2, 0, g)) wrong.Add("listan sticker ut över hörnet");
+            foreach (var (name, picture) in new[] { ("text", b), ("siffror", c) })
+                // The middle of the field decides; the frame itself lies outside the columns that are read.
+                if (InsideOffset(picture, S(12), S(60), S(4)) is var place && !(Math.Abs(place) <= 1)) wrong.Add($"{name} {place:+0.0;-0.0}");
+            return wrong;
+        });
+        Record("Every field has the same corners, and a list keeps inside them" + Told([.. faults.Where(f => f.Contains("hörn"))]), !faults.Any(f => f.Contains("hörn")));
+        Record("Windows' own text stands in the middle of its field, at most 1 px away" + Told([.. faults.Where(f => !f.Contains("hörn"))]), faults.All(f => f.Contains("hörn")));
+    }
+    /// <summary>As InkOffset, for a picture with a frame around it.</summary>
+    private static double InsideOffset(Bitmap picture, int left, int right, int edge)
+    {
+        using var inside = picture.Clone(new(left, edge, right - left, picture.Height - edge * 2), picture.PixelFormat);
+        return InkOffset(inside, 0, inside.Width);
+    }
+
+    private static void CheckDisabledField()
+    {
+        foreach (var theme in new[] { ThemeChoice.Light, ThemeChoice.Dark })
+        {
+            using var number = new SwedishNumericUpDown { DecimalPlaces = 2, Maximum = 100, Value = 18 }; using var field = new UiField(number) { Size = new(260, 44) }; field.Attach("Nu", () => { }, "Hämta tiden från bildrutan");
+            using var code = new TextBox { UseSystemPasswordChar = true, Text = "test", Enabled = false }; using var hidden = new UiField(code) { Size = new(260, 44) };
+            using var stand = new Stand(field, hidden); Palette.Apply(stand, theme); var p = field.Colors; using var g = number.CreateGraphics();
+            var divider = field.Controls.OfType<UiButton>().First().Left - 1;
+            Color Line() { using var picture = Picture(field); return picture.GetPixel(divider, 22); }
+            var open = number.Region is null && Line().ToArgb() == p.ControlBorder.ToArgb();
+            field.Enabled = false; var away = number.Region?.IsEmpty(g) == true; var quiet = Line().ToArgb() == p.Border.ToArgb();
+            // Without the native control only what the field draws itself is left.
+            number.Visible = false; using var own = Picture(field); number.Visible = true;
+            var strongest = (from y in Enumerable.Range(8, 28) from x in Enumerable.Range(12, 50) select Contrast(own.GetPixel(x, y), p.Sunken)).Max();
+            field.Enabled = true;
+            Record($"A disabled field draws its value in the color for disabled text in {theme} ({strongest:0.0}:1)", SystemInformation.HighContrast || open && away && number.Region is null && Math.Abs(strongest - Contrast(p.Disabled, p.Sunken)) < 0.6);
+            Record($"The line before a button in a field fades with the field in {theme}", SystemInformation.HighContrast || quiet && Line().ToArgb() == p.ControlBorder.ToArgb());
+            Record($"A disabled field for a hidden value leaves the drawing to Windows in {theme}", code.Region is null);
+        }
+    }
+
+    private static void CheckThemeRefresh()
+    {
+        using var form = new Stand(); var mark = Color.FromArgb(1, 2, 3);
+        form.BackColor = mark; Palette.Refresh(form, ThemeChoice.Light); var kept = form.BackColor == mark;
+        Palette.Refresh(form, ThemeChoice.Dark); var changed = SystemInformation.HighContrast || form.BackColor == Palette.For(ThemeChoice.Dark).Background;
+        form.BackColor = mark;
+        try { Palette.Forced = ContrastTheme(true); Palette.Refresh(form, ThemeChoice.Dark); Record("An active window takes its colors again only when they have changed", kept && changed && form.BackColor.ToArgb() == Color.Black.ToArgb()); }
+        finally { Palette.Forced = null; }
     }
 
     private static void CheckBand()

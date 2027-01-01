@@ -1,4 +1,5 @@
 using System.Drawing.Drawing2D;
+using System.Runtime.CompilerServices;
 using Microsoft.Win32;
 
 namespace ScreenPrompt;
@@ -50,6 +51,7 @@ public readonly record struct Palette
     public Color AccentEdge => Dark || Contrast ? Accent : AccentText;
     public Color Danger { get; private init; }
     public Color DangerHover { get; private init; }
+    public Color DangerPressed { get; private init; }
     public Color DangerSurface { get; private init; }
     public Color DangerText { get; private init; }
     public Color Band { get; private init; }
@@ -72,7 +74,7 @@ public readonly record struct Palette
         Foreground = Hex(0x1b1a17), Muted = Hex(0x555b61), Disabled = Hex(0x666d73),
         Border = Hex(0xd3d7da), ControlBorder = Hex(0x858c92), WindowBorder = Hex(0x8d959b),
         Accent = Hex(0xffc61a), AccentHover = Hex(0xf4b900), AccentPressed = Hex(0xdfa700), AccentText = Hex(0x1b1a17),
-        Danger = Hex(0xb3261e), DangerHover = Hex(0x971d16), DangerSurface = Hex(0xfbecea), DangerText = Hex(0xffffff),
+        Danger = Hex(0xb3261e), DangerHover = Hex(0x971d16), DangerPressed = Hex(0x7d1b15), DangerSurface = Hex(0xfbecea), DangerText = Hex(0xffffff),
         Band = Hex(0xffc61a), BandText = Hex(0x1b1a17), Here = Hex(0x1b1a17), HereText = Hex(0xffc61a), Recording = Hex(0xff5a4f),
         Track = Hex(0xb9c0c5), Stage = Hex(0x26282a), StageText = Hex(0xf2f2ef), FocusInner = Hex(0xffc61a), FocusOuter = Hex(0x1b1a17),
     };
@@ -83,7 +85,7 @@ public readonly record struct Palette
         Foreground = Hex(0xf2f2ef), Muted = Hex(0xb3b8bd), Disabled = Hex(0x8e959b),
         Border = Hex(0x363b40), ControlBorder = Hex(0x7b838a), WindowBorder = Hex(0x4b5258),
         Accent = Hex(0xffc61a), AccentHover = Hex(0xffd24d), AccentPressed = Hex(0xe8b000), AccentText = Hex(0x1b1a17),
-        Danger = Hex(0xff9c93), DangerHover = Hex(0xffb5ae), DangerSurface = Hex(0x3a2422), DangerText = Hex(0x2a0f0c),
+        Danger = Hex(0xff9c93), DangerHover = Hex(0xffb5ae), DangerPressed = Hex(0xe68c84), DangerSurface = Hex(0x3a2422), DangerText = Hex(0x2a0f0c),
         Band = Hex(0x0a0b0c), BandText = Hex(0xffc61a), Here = Hex(0xffc61a), HereText = Hex(0x1b1a17), Recording = Hex(0xb3261e),
         Track = Hex(0x5a6269), Stage = Hex(0x0a0b0c), StageText = Hex(0xf2f2ef), FocusInner = Hex(0x16181a), FocusOuter = Hex(0xffc61a),
     };
@@ -110,7 +112,7 @@ public readonly record struct Palette
         Foreground = ink, Muted = ink, Disabled = gray,
         Border = ink, ControlBorder = ink, WindowBorder = ink,
         Accent = highlight, AccentHover = highlight, AccentPressed = highlight, AccentText = highlightText,
-        Danger = ink, DangerHover = ink, DangerSurface = window, DangerText = window,
+        Danger = ink, DangerHover = ink, DangerPressed = ink, DangerSurface = window, DangerText = window,
         Band = window, BandText = ink, Here = highlight, HereText = highlightText, Recording = highlightText,
         Track = Mix(window, ink, 0.5), Stage = window, StageText = ink, FocusInner = window, FocusOuter = ink,
     };
@@ -120,11 +122,22 @@ public readonly record struct Palette
 
     private static Color Hex(int value) => Color.FromArgb(255, (value >> 16) & 255, (value >> 8) & 255, value & 255);
 
+    // The palette each window shows. A new window handle has lost the title bar's colors, so the handle is kept as well.
+    private static readonly ConditionalWeakTable<Form, StrongBox<(Palette Colors, IntPtr Window)>> shown = new();
+
+    /// <summary>For a window that becomes active: applies the theme only when the choice, Windows' theme or a contrast theme has changed since the last time.
+    /// Use Apply when new controls need their colors.</summary>
+    public static void Refresh(Form form, ThemeChoice choice)
+    {
+        if (!shown.TryGetValue(form, out var last) || last.Value != (For(choice), form.Handle)) Apply(form, choice);
+    }
+
     public static void Apply(Control control, ThemeChoice choice)
     {
         var p = For(choice);
         if (control is Form form)
         {
+            shown.GetOrCreateValue(form).Value = (p, form.Handle);
             int dark = p.Dark ? 1 : 0;
             Native.DwmSetWindowAttribute(form.Handle, 20, ref dark, sizeof(int));
             // Windows 11 caption colors; older builds ignore the attributes.

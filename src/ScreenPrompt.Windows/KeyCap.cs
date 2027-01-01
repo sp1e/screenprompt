@@ -2,7 +2,7 @@ using System.Drawing.Drawing2D;
 
 namespace ScreenPrompt;
 
-/// <summary>A shortcut drawn as a key: small text in an outlined box.</summary>
+/// <summary>A shortcut drawn as a key: small text in an outlined box. The outline is as quiet as that of a button, so that the name of the action stands out.</summary>
 internal static class KeyCap
 {
     public static Size Measure(Control control, string keys) =>
@@ -12,7 +12,9 @@ internal static class KeyCap
     {
         var state = g.Save();
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        using (var pen = new Pen(ink, Math.Max(1, Ui.Scale(control, 1))))
+        // The paint mixes with what lies under, so the outline keeps at least 3:1 on white, on yellow and in the dark theme. A contrast theme has only whole colors.
+        var contrast = (control as IThemed)?.Colors.Contrast ?? SystemInformation.HighContrast;
+        using (var pen = new Pen(contrast ? ink : Color.FromArgb(140, ink), Math.Max(1, Ui.Scale(control, 1))))
         using (var path = Ui.Rounded(new(box.X, box.Y, box.Width - 1, box.Height - 1), Ui.Scale(control, 4)))
             g.DrawPath(pen, path);
         g.Restore(state);
