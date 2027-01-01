@@ -25,7 +25,7 @@ public sealed class UiStrip : UiItemControl
     public StripStyle Style { get; }
     /// <summary>Tools as icons only, 36 pixels each. The names and keys are tooltips and accessible names.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public bool Compact { get; init; }
+    public bool Compact { get; init { field = value; Size = GetPreferredSize(Size.Empty); } }
 
     public UiStrip(StripStyle style, params StripItem[] choices)
     {
@@ -82,8 +82,6 @@ public sealed class UiStrip : UiItemControl
     internal bool ShowsNames => Fit != Room.IconsOnly;
     /// <summary>Width when every tool shows only its icon.</summary>
     internal int NarrowWidth => items.Sum(item => ItemWidth(item, Room.IconsOnly));
-    /// <summary>Width of the items as they are drawn now.</summary>
-    internal int UsedWidth => items.Sum(item => ItemWidth(item, Fit));
 
     public override Size GetPreferredSize(Size proposedSize) => new(Compact ? NarrowWidth : items.Sum(NaturalWidth), RowHeight);
 
