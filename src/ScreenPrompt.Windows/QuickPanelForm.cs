@@ -27,8 +27,9 @@ public sealed class QuickPanelForm : UiFittedForm
         Text = "ScreenPrompt"; AccessibleName = "ScreenPrompt snabbpanel";
         FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; KeyPreview = true;
         StartPosition = FormStartPosition.Manual; Padding = new(1);
-        var body = Ui.Role(new UiStack(gap: 10) { Edges = new(17, 16, 17, 10) }, UiRole.Surface);
-        body.Add(Ui.Text("ScreenPrompt", UiRole.Heading)).Add(Summary(state), above: -8);
+        // The buttons start and end where the band's first node and last word do.
+        var body = Ui.Role(new UiStack(gap: 10) { Edges = new(12, 16, 12, 12) }, UiRole.Surface);
+        body.Add(Heading(state));
         var captureButton = Wide(state.Recording ? "Ta bild" : "Ny skärmbild", state.Recording ? UiIcon.Camera : UiIcon.Region, capture,
             state.Recording ? ButtonRole.Secondary : ButtonRole.Primary, state.CaptureHotkey ? "F1" : null);
         var recordButton = Wide(state.Recording ? "Stoppa och granska" : "Spela in…", state.Recording ? UiIcon.Stop : UiIcon.Record, record,
@@ -48,17 +49,14 @@ public sealed class QuickPanelForm : UiFittedForm
         if (!state.Busy) ActiveControl = state.Recording ? recordButton : captureButton;
     }
 
-    private static Control Summary(QuickPanelState state)
+    /// <summary>What goes on right now. The buttons below say what can be done about it.</summary>
+    private static Control Heading(QuickPanelState state)
     {
-        if (state.Busy)
-        {
-            var status = new UiStatus { Margin = Padding.Empty };
-            status.Show("Inspelningen startar eller färdigställs.", StatusKind.Busy);
-            return Ui.Role(status, UiRole.Muted);
-        }
-        var label = Ui.Text(state.Recording ? "Inspelning pågår." : "Ta en skärmbild eller spela in skärmen.", state.Recording ? UiRole.Danger : UiRole.Muted);
-        label.Font = state.Recording ? Ui.Strong : Ui.Body;
-        return label;
+        if (!state.Busy) return Ui.Text(state.Recording ? "Inspelning pågår" : "Vad vill du göra?", UiRole.Heading);
+        var ring = new UiStatus { Margin = Padding.Empty };
+        ring.Show("", StatusKind.Busy); ring.AccessibleName = "Pågår";
+        // A recording that is about to end still counts as a recording.
+        return UiStack.Row(0, ring, Ui.Text(state.Recording ? "Inspelningen färdigställs" : "Inspelningen startar", UiRole.Heading));
     }
 
     private WayBand Band(QuickPanelState state, Action<WayStop>? goTo)
