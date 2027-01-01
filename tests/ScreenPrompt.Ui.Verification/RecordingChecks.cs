@@ -75,10 +75,12 @@ internal static partial class Program
         using (var setup = Offscreen(new RecordingSetupForm(HomeProof.Catalog()) { DiagnosticMode = true }))
         {
             var kind = Inside(setup).OfType<UiStrip>().Single(); var section = Inside(setup).OfType<SectionToggle>().Single();
-            Titled<Button>(setup, "Starta inspelning").PerformClick();
-            Record("An area must be chosen before the start", setup.DialogResult == DialogResult.None && VisibleText(setup).Contains("eller markera ett område."));
+            var start = Titled<UiButton>(setup, "Starta inspelning"); var choose = Titled<UiButton>(setup, "Markera område…");
+            start.PerformClick();
+            Record("An area must be chosen before the start", setup.DialogResult == DialogResult.None && !start.Enabled && setup.AcceptButton == choose && choose.Role == ButtonRole.Strong && VisibleText(setup).Contains("Markera ett område innan du startar."));
             setup.UseArea(new(Screen.PrimaryScreen!.Bounds.Location + new Size(10, 10), new(320, 180))); Settled();
             Record("The chosen area is named", VisibleText(setup).Contains("320 × 180 pixlar"));
+            Record("A chosen area makes the start the next step", start.Enabled && setup.AcceptButton == start && choose.Role == ButtonRole.Secondary);
             setup.UseArea(new(-90000, 0, 100, 100));
             Record("An area outside the screens is refused", VisibleText(setup).Contains("ryms inom en skärm"));
             var closed = setup.ClientSize.Height; var hiddenChoice = !Titled<CheckBox>(setup, "Transkribera mikrofonen").Visible;
@@ -92,9 +94,43 @@ internal static partial class Program
             Titled<Button>(setup, "Starta inspelning").PerformClick();
             Record("The choices end up in the request", setup.DialogResult == DialogResult.OK && setup.Request is { Target.Kind: "window", Microphone: false, SystemAudio: false } && !setup.TranscribeAfterStop);
         }
+        CheckSetupLines(); CheckMissingSources();
+    }
+
+    private static void CheckSetupLines()
+    {
+        using var setup = Offscreen(new RecordingSetupForm(HomeProof.Catalog()) { DiagnosticMode = true });
+        var kind = Inside(setup).OfType<UiStrip>().Single(); var heights = new List<int>();
+        foreach (var index in new[] { 1, 2, 0 }) { kind.SelectedIndex = index; Settled(); heights.Add(setup.ClientSize.Height); }
+        setup.UseArea(new(Screen.PrimaryScreen!.Bounds.Location, new(320, 180))); Settled(); heights.Add(setup.ClientSize.Height);
+        Record("The window keeps its height whatever is recorded", heights.Distinct().Count() == 1);
+        setup.UseArea(new(-90000, 0, 100, 100)); Settled();
+        var refused = setup.ClientSize.Height;
+        setup.UseArea(new(Screen.PrimaryScreen!.Bounds.Location, new(320, 180))); Settled();
+        Record("The window makes room for the message about a refused area and takes it back", refused > heights[0] && setup.ClientSize.Height == heights[0]);
+        Inside(setup).OfType<SectionToggle>().Single().PerformClick(); Settled();
+        var box = InForm(setup, Titled<CheckBox>(setup, "Transkribera mikrofonen"));
+        var language = InForm(setup, Titled<Label>(setup, "Språk").Parent!);
+        Record("The footer and the check boxes follow the lines of the content", InForm(setup, Titled<Button>(setup, "Starta inspelning")).Right == InForm(setup, kind).Right
+            && box.Left + Ui.Scale(setup, 5) == language.Left && language.Left == InForm(setup, kind).Left + Ui.Scale(setup, 28));
+        float Size(string text) => Titled<Label>(setup, text).Font.Size;
+        Record("The question outweighs the groups below it", Size("Vad vill du spela in?") > Size("Ljud") && Size("Ljud") == Size("Bild"));
+    }
+
+    private static void CheckMissingSources()
+    {
         using var empty = Offscreen(new RecordingSetupForm(new CatalogResult()) { DiagnosticMode = true });
-        Inside(empty).OfType<UiStrip>().Single().SelectedIndex = 1; Settled();
-        Record("A missing window is reported and cannot be recorded", VisibleText(empty).Contains("Inga fönster hittades."));
+        var start = Titled<Button>(empty, "Starta inspelning"); var kind = Inside(empty).OfType<UiStrip>().Single();
+        ComboBox List(Form form, string name) => Inside(form).OfType<ComboBox>().Single(c => c.AccessibleName == name);
+        foreach (var (index, text) in new[] { (1, "Inga fönster hittades."), (2, "Inga skärmar hittades.") })
+        {
+            kind.SelectedIndex = index; Settled();
+            Record($"{text} The window says how to go on and cannot start", VisibleText(empty).Contains(text) && VisibleText(empty).Contains("starta Spela in… på nytt.") && !start.Enabled && !List(empty, "Skärm eller fönster").Visible);
+        }
+        Record("An empty sound list says what is missing", List(empty, "Mikrofonenhet") is { Enabled: false, Text: "Ingen mikrofon hittades" } && List(empty, "Datorljudsenhet") is { Enabled: false, Text: "Inget datorljud hittades" });
+        using var silent = Offscreen(new RecordingSetupForm(new CatalogResult { Displays = HomeProof.Catalog().Displays }) { DiagnosticMode = true });
+        Inside(silent).OfType<UiStrip>().Single().SelectedIndex = 2; Titled<Button>(silent, "Starta inspelning").PerformClick();
+        Record("The text in an empty sound list is not a device", silent.DialogResult == DialogResult.OK && silent.Request is { Microphone: false, SystemAudio: false, MicrophoneDeviceId: null, SystemAudioDeviceId: null });
     }
 
     private static void CheckShade()
