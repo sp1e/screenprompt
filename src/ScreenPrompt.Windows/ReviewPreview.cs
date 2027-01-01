@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 
 namespace ScreenPrompt;
 
@@ -7,6 +8,9 @@ namespace ScreenPrompt;
 internal sealed class ReviewPreview : Control, IThemed
 {
     private Bitmap? bitmap;
+    // The picture in the pixels that show it. Scaling takes many times longer than copying, so it is done once per picture and size
+    // and not for every movement of the mouse.
+    private Bitmap? scaled;
     private Point? dragStart;
     private Point dragEnd;
     private (UiIcon Icon, string Text) empty = Waiting;
@@ -32,14 +36,16 @@ internal sealed class ReviewPreview : Control, IThemed
         AccessibleDescription = empty.Text;
     }
 
-    public void SetImage(Bitmap image) { var previous = bitmap; bitmap = image; previous?.Dispose(); AccessibleDescription = null; Invalidate(); }
+    public void SetImage(Bitmap image) { ReleaseImage(); bitmap = image; AccessibleDescription = null; Invalidate(); }
     public void ClearImage() => ClearImage(Waiting);
     public void ClearImage((UiIcon Icon, string Text) reason)
     {
-        bitmap?.Dispose(); bitmap = null; empty = reason; AccessibleDescription = reason.Text;
+        ReleaseImage(); empty = reason; AccessibleDescription = reason.Text;
         if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.DescriptionChange, -1);
         Invalidate();
     }
+
+    private void ReleaseImage() { bitmap?.Dispose(); scaled?.Dispose(); bitmap = scaled = null; }
 
     private RectangleF Fit()
     {
@@ -77,10 +83,28 @@ internal sealed class ReviewPreview : Control, IThemed
 
     private void PaintImage(Graphics g, Palette p, Rectangle inside)
     {
-        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        g.DrawImage(bitmap!, Fit());
+        var place = Rectangle.Round(Fit());
+        if (place.Width > 0 && place.Height > 0)
+        {
+            g.InterpolationMode = InterpolationMode.NearestNeighbor;
+            g.DrawImage(Scaled(place.Size), place);
+        }
         // The picture dims while a job runs.
         if (!Enabled) { using var veil = new SolidBrush(Color.FromArgb(150, p.Stage)); g.FillRectangle(veil, inside); }
+    }
+
+    private Bitmap Scaled(Size size)
+    {
+        if (scaled is { } ready && ready.Size == size) return ready;
+        scaled?.Dispose(); scaled = null;
+        var result = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
+        using var g = Graphics.FromImage(result);
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.Half;
+        // Mirrored edges keep the outermost pixels from fading into the stage.
+        using var edges = new ImageAttributes();
+        edges.SetWrapMode(WrapMode.TileFlipXY);
+        g.DrawImage(bitmap!, new Rectangle(Point.Empty, size), 0, 0, bitmap!.Width, bitmap.Height, GraphicsUnit.Pixel, edges);
+        return scaled = result;
     }
 
     private void PaintEmpty(Graphics g, Palette p, Rectangle inside)
@@ -94,9 +118,12 @@ internal sealed class ReviewPreview : Control, IThemed
             TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsClipping | TextFormatFlags.PreserveGraphicsTranslateTransform);
     }
 
+    private static Rectangle Between(Point one, Point other) =>
+        Rectangle.FromLTRB(Math.Min(one.X, other.X), Math.Min(one.Y, other.Y), Math.Max(one.X, other.X), Math.Max(one.Y, other.Y));
+
     private void PaintDrag(Graphics g, Palette p, Point start)
     {
-        var box = Rectangle.FromLTRB(Math.Min(start.X, dragEnd.X), Math.Min(start.Y, dragEnd.Y), Math.Max(start.X, dragEnd.X), Math.Max(start.Y, dragEnd.Y));
+        var box = Between(start, dragEnd);
         using var dark = new Pen(p.AccentText, Ui.Scale(this, 4)); using var yellow = new Pen(p.Accent, Ui.Scale(this, 2)) { DashStyle = DashStyle.Dash };
         g.DrawRectangle(dark, box); g.DrawRectangle(yellow, box);
     }
@@ -110,16 +137,25 @@ internal sealed class ReviewPreview : Control, IThemed
         if (e.Button != MouseButtons.Left || bitmap is null || !Fit().Contains(e.Location)) return;
         Focus(); dragStart = e.Location; dragEnd = e.Location; Capture = true;
     }
-    protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); if (dragStart is not null) { dragEnd = e.Location; Invalidate(); } }
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (dragStart is not { } start) return;
+        // Only the old and the new rectangle are drawn again, with room for the line around them.
+        var changed = Rectangle.Union(Between(start, dragEnd), Between(start, e.Location));
+        dragEnd = e.Location;
+        var line = Ui.Scale(this, 4);
+        Invalidate(Rectangle.Inflate(changed, line, line));
+    }
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
         if (e.Button != MouseButtons.Left || dragStart is not { } first) return;
         var start = ToSource(first); var end = ToSource(e.Location);
         dragStart = null; Capture = false; Invalidate();
-        var rectangle = Rectangle.FromLTRB(Math.Min(start.X, end.X), Math.Min(start.Y, end.Y), Math.Max(start.X, end.X), Math.Max(start.Y, end.Y));
+        var rectangle = Between(start, end);
         if (rectangle.Width > 0 && rectangle.Height > 0) SelectionMade?.Invoke(rectangle);
     }
     protected override void OnMouseCaptureChanged(EventArgs e) { base.OnMouseCaptureChanged(e); if (!Capture) { dragStart = null; Invalidate(); } }
-    protected override void Dispose(bool disposing) { if (disposing) { bitmap?.Dispose(); bitmap = null; } base.Dispose(disposing); }
+    protected override void Dispose(bool disposing) { if (disposing) ReleaseImage(); base.Dispose(disposing); }
 }
