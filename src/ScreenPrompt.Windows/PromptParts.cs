@@ -292,6 +292,8 @@ public sealed class PromptAppearance : Panel
     internal void OnBand(bool value)
     {
         foreach (Control control in new Control[] { this, label, List }) Ui.Role(control, value ? UiRole.Band : UiRole.Default);
+        // Lighter than the names of the stops, so that the label does not read as a fourth stop.
+        label.Step = value ? TextStep.Small14 : TextStep.Strong14;
         Size = PreferredSize;
     }
 

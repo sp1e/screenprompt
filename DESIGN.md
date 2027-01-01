@@ -481,7 +481,7 @@ Arbetsytan är platt. Djup kommer av ytfärg, linjer och kanter. Skuggan hör ti
 
 Bakom frågan ligger `rgba(10,11,12,.6)`. Områdesvalet i Windows använder samma toning över skärmen. Snabbpanelen i Windows har systemets egen skugga, och övriga fönster får `fonsterkant` som ram i Windows 11.
 
-Rörelse används för pågående arbete: ringen snurrar ett varv på 1 s på webben och pricken vid `Inspelning pågår` pulserar på 1,6 s. Båda står still när användaren begär mindre rörelse. I Windows står ringen still när systemets effekter är avstängda. Pilen i en utfällbar rubrik vrids på 0,15 s. Bandet och stoppen byter läge utan övergång.
+Rörelse används för pågående arbete: ringen snurrar ett varv på 1 s på webben och pricken vid `Inspelning pågår` pulserar på 1,6 s. Båda står still när användaren begär mindre rörelse. I Windows står ringen still när systemets effekter är avstängda. Pilen i en utfällbar rubrik vrids på 0,15 s. Webbens band byter läge utan övergång. I Windows visar bandet bytet på 300 ms, se Ledbandet.
 
 ### Named Rules
 
@@ -505,9 +505,9 @@ Bandet är navigering och lägesrad. Varje stopp visar en nod, namnet och läget
 
 - **Här:** ett block i `plats` med fylld nod och fetare namn. Det går över bandets hela höjd.
 - **Passerat:** fylld nod med bock. Det kompakta bandet saknar bocken. Linjen fram till stoppet är heldragen.
-- **Kvar:** ihålig nod och streckad linje, 8 px streck och 8 px lucka.
+- **Kvar:** ihålig nod och streckad linje, 8 px streck och 8 px lucka. I Windows fördelas luckorna så att linjen börjar och slutar med ett helt streck.
 - **Spelar in:** noden vid Spela in är röd (`spelar`) och läget visar tiden.
-- **Hover:** namnet får en 2 px understrykning.
+- **Hover:** namnet får en 2 px understrykning. I Windows får stoppet också en yta med 10 % av bandets textfärg, och 22 % när det är nedtryckt. Kontrasttema har bara understrykningen.
 - **Spärrat, Windows:** stoppets färg blandas med 35 % av bandets färg och går inte att välja. Webbens stopp går alltid att välja.
 
 | | Webben | Windows | Windows, kompakt |
@@ -522,6 +522,10 @@ Bandet är navigering och lägesrad. Varje stopp visar en nod, namnet och läget
 På webben räknas ett tidigare stopp som passerat när det har innehåll: en video, respektive minst en vald bild. Linjen fram till nuvarande stopp är streckad när stoppet före saknar innehåll. Windows följer ordningen mellan stoppen, och fönstret kan sätta ett eget läge.
 
 Webbens band finns på alla sidor. Kontrollfönstret under inspelning visar ett band på 44 px med ett stopp. I Windows finns det höga bandet i bildeditorn, videogranskningen och promptgranskningen. Snabbpanelen och inspelningsraden har det kompakta. Hemmet, inspelningsinställningarna, förberedelserutan och frågerutor saknar band.
+
+Rörelse i Windows: blocket glider till det nya stoppet på 300 ms och bromsar in utan studs. Linjen fylls i på vägen, den ihåliga noden sluts och sedan ritas bocken. Ett nytt lägesord tonar in på 200 ms. Ett fönster med det höga bandet visar en gång, när det öppnas, vägen från stoppet före. Läget, skärmläsarens text och klickytorna är nya direkt. Under inspelning byts siffrorna utan rörelse, eftersom en puls varje sekund kostade över 3 % av en processorkärna. Timern finns bara medan övergången pågår. När animeringar är avstängda i Windows byter bandet läge direkt.
+
+Etiketten Utseende på bandet har 14/400, så att den skiljs från stoppens namn.
 
 Tangentbord: webbens stopp är tre knappar i en lista, och det aktuella har `aria-current="step"`. I Windows är bandet ett tabbstopp med vänsterpil, högerpil, Home, End och Enter eller blanksteg. Saknar bandet plats i Windows försvinner namnen på övriga stopp först och därefter läget.
 

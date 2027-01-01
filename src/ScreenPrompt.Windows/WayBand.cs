@@ -7,8 +7,9 @@ public enum WayState { Passed, Here, Remaining }
 public sealed class WayStopEventArgs(WayStop stop) : EventArgs { public WayStop Stop { get; } = stop; }
 
 /// <summary>The band with the three stops on the way: Spela in, Granska and Lämna över. 64 pixels high, or 44 when Compact.
-/// The band never moves by itself: StopSelected asks the owner, who sets Current when the window has changed.</summary>
-public sealed class WayBand : UiItemControl
+/// The band never moves by itself: StopSelected asks the owner, who sets Current when the window has changed.
+/// A change of state is drawn as a short transition, see WayBand.Paint.cs. Everything else reads the new state at once.</summary>
+public sealed partial class WayBand : UiItemControl
 {
     private static readonly string[] Names = ["Spela in", "Granska", "Lämna över"];
     private readonly string?[] status = new string?[3];
@@ -40,13 +41,13 @@ public sealed class WayBand : UiItemControl
         set
         {
             if (current == value) return;
-            current = value; FocusedItem = (int)value; Invalidate();
+            BeginMove(); current = value; FocusedItem = (int)value; Invalidate();
             AccessibilityNotifyClients(AccessibleEvents.Selection, (int)value);
         }
     }
     /// <summary>Red node at the current stop while a recording runs.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public bool Recording { get => recording; set { if (recording == value) return; recording = value; Invalidate(); } }
+    public bool Recording { get => recording; set { if (recording == value) return; BeginMove(); recording = value; Invalidate(); } }
     /// <summary>Control at the right edge, for example the appearance list. It is placed by the band and takes the band's colors.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Control? Trailing
@@ -62,26 +63,32 @@ public sealed class WayBand : UiItemControl
     }
 
     /// <summary>Short word under the name, such as "42 s inspelat". Null shows only the name.</summary>
-    public void SetStatus(WayStop stop, string? text) { if (status[(int)stop] == text) return; status[(int)stop] = text; Invalidate(); AccessibilityNotifyClients(AccessibleEvents.NameChange, (int)stop); }
+    public void SetStatus(WayStop stop, string? text)
+    {
+        if (status[(int)stop] == text) return;
+        BeginWord(stop); status[(int)stop] = text; Invalidate();
+        AccessibilityNotifyClients(AccessibleEvents.NameChange, (int)stop);
+    }
     public string? StatusOf(WayStop stop) => status[(int)stop];
     /// <summary>A disabled stop is dimmed and cannot be chosen, for example while a job runs.</summary>
     public void SetStopEnabled(WayStop stop, bool value) { if (enabled[(int)stop] == value) return; enabled[(int)stop] = value; Invalidate(); AccessibilityNotifyClients(AccessibleEvents.StateChange, (int)stop); }
     public bool IsStopEnabled(WayStop stop) => Enabled && enabled[(int)stop];
     /// <summary>Overrides the state that follows from the order, for example when the user has gone back. Null follows the order again.</summary>
-    public void SetPassed(WayStop stop, bool? value) { passed[(int)stop] = value; Invalidate(); }
-    public WayState StateOf(WayStop stop) => stop == current ? WayState.Here : passed[(int)stop] ?? stop < current ? WayState.Passed : WayState.Remaining;
+    public void SetPassed(WayStop stop, bool? value) { if (passed[(int)stop] == value) return; BeginMove(); passed[(int)stop] = value; Invalidate(); }
+    public WayState StateOf(WayStop stop) => StateOf((int)stop, (int)current);
+    private WayState StateOf(int index, int here) => index == here ? WayState.Here : passed[index] ?? index < here ? WayState.Passed : WayState.Remaining;
 
     private void TrailingResized(object? sender, EventArgs e) => PerformLayout();
     private static void UseBandColors(Control control)
     {
         Ui.Role(control, UiRole.Band);
-        if (control is Label label) label.Font = Ui.SmallStrong;
+        if (control is Label label) label.Font = Ui.Small; // Lighter than the stops, so that it does not read as a fourth one.
         foreach (Control child in control.Controls) UseBandColors(child);
     }
     private void SetHeight() => Height = Ui.Scale(this, compact ? 44 : 64);
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); SetHeight(); }
     protected override void OnDpiChangedAfterParent(EventArgs e) { base.OnDpiChangedAfterParent(e); SetHeight(); }
-    protected override void Dispose(bool disposing) { if (disposing) tip?.Dispose(); base.Dispose(disposing); }
+    protected override void Dispose(bool disposing) { if (disposing) { tip?.Dispose(); motion?.Dispose(); } base.Dispose(disposing); }
 
     internal override int ItemCount => 3;
     internal override AccessibleRole ItemRole => AccessibleRole.PushButton;
@@ -109,33 +116,33 @@ public sealed class WayBand : UiItemControl
 
     private readonly record struct Place(Rectangle Block, bool Named, bool WithStatus);
 
-    private int TextWidth(int index, bool withStatus)
+    private int TextWidth(int index, bool withStatus, bool here)
     {
-        var here = index == (int)current;
         var name = Ui.Measure(Names[index], NameFont(here)).Width;
         if (status[index] is not { Length: > 0 } text || !withStatus || compact && !here) return name + 1;
         var second = Ui.Measure(text, StatusFont(here)).Width;
         return (compact ? name + S(8) + second : Math.Max(name, second)) + 1;
     }
-    private int ContentWidth(int index, bool named, bool withStatus = true)
+    private int ContentWidth(int index, int here, bool named, bool withStatus = true)
     {
-        var width = Node + (named ? NodeGap + TextWidth(index, withStatus) : 0);
-        if (index == (int)current) return width + S(compact ? 26 : 44);
+        var width = Node + (named ? NodeGap + TextWidth(index, withStatus, index == here) : 0);
+        if (index == here) return width + S(compact ? 26 : 44);
         return Math.Max(width + S(compact ? 0 : 8), named ? 0 : S(28));
     }
 
     /// <summary>The first stop keeps its own width, the other two share the rest with their lines. Without room the names of the other stops give way first, then the status words.</summary>
-    private Place[] Places()
+    private Place[] Places() => Places((int)current);
+    private Place[] Places(int here)
     {
-        var here = (int)current;
-        var left = here == 0 && compact ? 0 : S(compact ? 12 : 16);
-        var right = trailing is not null ? trailing.PreferredSize.Width + S(compact ? 24 : 44) : here == 2 ? 0 : S(compact ? 12 : 16);
+        // The block of the first stop stands against the edge, so its node has the same place before and after.
+        var left = here == 0 ? 0 : S(compact ? 12 : 16);
+        var right = trailing is not null ? trailing.PreferredSize.Width + S(compact ? 24 : 52) : here == 2 ? 0 : S(compact ? 12 : 16);
         var minimum = LineMargin * 2 + S(compact ? 8 : 14);
         var room = Math.Max(0, Width - left - right);
-        var named = Enumerable.Range(0, 3).Sum(i => ContentWidth(i, true)) + minimum * 2 <= room;
-        var widths = Enumerable.Range(0, 3).Select(i => ContentWidth(i, named || i == here)).ToArray();
+        var named = Enumerable.Range(0, 3).Sum(i => ContentWidth(i, here, true)) + minimum * 2 <= room;
+        var widths = Enumerable.Range(0, 3).Select(i => ContentWidth(i, here, named || i == here)).ToArray();
         var words = widths.Sum() + minimum * 2 <= room;
-        if (!words) widths[here] = ContentWidth(here, true, false);
+        if (!words) widths[here] = ContentWidth(here, here, true, false);
         var shared = Math.Max(0, room - widths[0]);
         var second = Math.Max(widths[1] + minimum, Math.Min(shared / 2, shared - widths[2] - minimum));
         var places = new Place[3];
@@ -157,74 +164,6 @@ public sealed class WayBand : UiItemControl
         trailing.Location = new(Width - S(compact ? 12 : 20) - size.Width, (Height - size.Height) / 2);
     }
 
-    // ---- Painting ----------------------------------------------------------------------------------------------
-
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        var p = Colors; var g = e.Graphics;
-        Ui.Fill(g, ClientRectangle, p.Band);
-        var places = Places();
-        for (var i = 1; i < 3; i++) PaintLine(g, p, places[i - 1].Block.Right, places[i].Block.Left, StateOf((WayStop)i) == WayState.Remaining);
-        for (var i = 0; i < 3; i++) PaintStop(g, p, i, places[i]);
-    }
-
-    private void PaintLine(Graphics g, Palette p, int from, int to, bool dashed)
-    {
-        int left = from + LineMargin, right = to - LineMargin, height = S(compact ? 3 : 4), top = (Height - height) / 2;
-        using var brush = new SolidBrush(p.BandText);
-        if (!dashed) { if (right > left) g.FillRectangle(brush, left, top, right - left, height); return; }
-        for (var x = left; x < right; x += S(16)) g.FillRectangle(brush, x, top, Math.Min(S(8), right - x), height);
-    }
-
-    private void PaintStop(Graphics g, Palette p, int index, Place place)
-    {
-        var state = StateOf((WayStop)index); var here = state == WayState.Here;
-        var block = place.Block;
-        var ink = here ? p.HereText : ItemEnabled(index) ? p.BandText : Palette.Mix(p.BandText, p.Band, 0.35);
-        if (here) using (var fill = new SolidBrush(p.Here)) g.FillRectangle(fill, block);
-        if (index == FocusedItem && ShowsFocus) PaintFocus(g, p, block, here);
-        var x = block.Left + S(here ? compact ? 12 : 20 : compact ? 0 : 4);
-        if (!place.Named) x = block.Left + (block.Width - Node) / 2;
-        PaintNode(g, p, new(x, (Height - Node) / 2, Node, Node), state, ink);
-        if (place.Named) PaintNames(g, index, x + Node + NodeGap, here, ink, place.WithStatus);
-    }
-
-    private void PaintFocus(Graphics g, Palette p, Rectangle block, bool here)
-    {
-        var box = here ? block : Rectangle.Inflate(block, S(4), 0);
-        box = Rectangle.Intersect(box, ClientRectangle);
-        if (!here) box.Inflate(0, -S(compact ? 4 : 6));
-        var inside = Ui.FocusRing(g, this, p, box, 4);
-        Ui.FillRounded(g, inside, S(2), here ? p.Here : p.Band);
-    }
-
-    private void PaintNode(Graphics g, Palette p, Rectangle node, WayState state, Color ink)
-    {
-        if (state == WayState.Here) { Ui.FillCircle(g, node, recording ? p.Recording : ink); return; }
-        Ui.FillCircle(g, node, ink);
-        if (state == WayState.Remaining) { var edge = S(compact ? 2 : 3); Ui.FillCircle(g, Rectangle.Inflate(node, -edge, -edge), p.Band); return; }
-        if (compact) return;
-        var size = S(14);
-        UiIcons.Draw(g, UiIcon.Check, new(node.Left + (node.Width - size) / 2f, node.Top + (node.Height - size) / 2f, size, size), p.Band);
-    }
-
-    private void PaintNames(Graphics g, int index, int x, bool here, Color ink, bool withStatus)
-    {
-        Font name = NameFont(here), second = StatusFont(here);
-        var width = TextWidth(index, withStatus); var nameWidth = Ui.Measure(Names[index], name).Width + 1;
-        var text = withStatus ? status[index] : null; var both = text is { Length: > 0 } && !compact;
-        // Two lines stand 21 and 17 pixels high around the middle of the band.
-        var row = both ? new Rectangle(x, Height / 2 - S(20), width, S(22)) : new Rectangle(x, 0, nameWidth, Height);
-        Ui.DrawText(g, Names[index], name, row, ink);
-        if (index == HotItem && !here && ItemEnabled(index))
-        {
-            var middle = row.Top + row.Height / 2 + (int)(name.Size * 0.62f);
-            using var line = new SolidBrush(ink); g.FillRectangle(line, x, middle, nameWidth - 1, S(2));
-        }
-        if (both) Ui.DrawText(g, text!, second, new(x, Height / 2 + S(2), width, S(18)), ink);
-        else if (compact && here && text is { Length: > 0 }) Ui.DrawText(g, text, second, new(x + nameWidth - 1 + S(8), 0, width - nameWidth - S(8) + 2, Height), ink);
-    }
-
     // ---- Mouse and keyboard ------------------------------------------------------------------------------------
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -236,11 +175,11 @@ public sealed class WayBand : UiItemControl
         tip ??= new ToolTip();
         tip.SetToolTip(this, ItemName(HotItem));
     }
-    protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (e.Button == MouseButtons.Left) down = ItemAt(e.Location); }
+    protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (e.Button == MouseButtons.Left) { down = ItemAt(e.Location); Invalidate(); } }
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
-        var index = down; down = -1;
+        var index = down; down = -1; Invalidate();
         if (e.Button == MouseButtons.Left && index >= 0 && index == ItemAt(e.Location) && ItemEnabled(index)) Activate(index);
     }
     protected override bool IsInputKey(Keys keyData) => keyData is Keys.Left or Keys.Right or Keys.Home or Keys.End or Keys.Enter || base.IsInputKey(keyData);

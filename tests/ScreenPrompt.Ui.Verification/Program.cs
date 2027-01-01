@@ -23,6 +23,18 @@ internal static partial class Program
             ComponentProof.Write(Path.GetFullPath(components));
             return 0;
         }
+        if (Argument(args, "--band") is { } bands)
+        {
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2); Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
+            BandProof.Write(Path.GetFullPath(bands));
+            return 0;
+        }
+        if (args.Contains("--band-cost"))
+        {
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2); Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
+            MeasureBand();
+            return 0;
+        }
         if (Argument(args, "--video-review") is { } pictures)
         {
             Environment.SetEnvironmentVariable("SCREENPROMPT_DATA_ROOT", Path.Combine(root, "video-review"));
