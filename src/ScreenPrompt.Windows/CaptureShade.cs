@@ -10,7 +10,7 @@ internal static class CaptureShade
     private static readonly CultureInfo Swedish = CultureInfo.GetCultureInfo("sv-SE");
 
     /// <summary>Draws everything at once above a picture of the screen.</summary>
-    public static void Paint(Graphics g, Control owner, Rectangle all, Rectangle selected, Rectangle primary)
+    public static void Paint(Graphics g, Control owner, Rectangle all, Rectangle selected, Rectangle screen)
     {
         using (var around = g.Clip)
         {
@@ -18,7 +18,7 @@ internal static class CaptureShade
             Dim(g, all);
             g.Clip = around;
         }
-        Mark(g, owner, all, selected, primary);
+        Mark(g, owner, all, selected, screen);
     }
 
     public static bool Chosen(Rectangle selected) => selected is { Width: > 0, Height: > 0 };
@@ -28,19 +28,19 @@ internal static class CaptureShade
         g.FillRectangle(shade, all);
     }
 
-    /// <summary>The frame, the size of the area and the instruction.</summary>
-    public static void Mark(Graphics g, Control owner, Rectangle all, Rectangle selected, Rectangle primary)
+    /// <summary>The frame, the size of the area and the instruction, which stands on the given screen.</summary>
+    public static void Mark(Graphics g, Control owner, Rectangle all, Rectangle selected, Rectangle screen)
     {
         if (Chosen(selected)) { Outline(g, owner, selected); Measure(g, owner, all, selected); }
-        var hint = HintBox(owner, primary);
+        var hint = HintBox(owner, screen);
         // The instruction must not hide what the user is about to capture.
         if (!hint.IntersectsWith(selected) && g.IsVisible(hint)) Hint(g, owner, hint);
     }
 
     /// <summary>Everything that Mark draws for one area. The instruction only counts when the area makes it disappear.</summary>
-    public static Region Marked(Control owner, Rectangle all, Rectangle selected, Rectangle primary)
+    public static Region Marked(Control owner, Rectangle all, Rectangle selected, Rectangle screen)
     {
-        var hint = HintBox(owner, primary);
+        var hint = HintBox(owner, screen);
         var marked = new Region(hint.IntersectsWith(selected) ? hint : Rectangle.Empty);
         if (!Chosen(selected)) return marked;
         using var frame = new Region(Rectangle.Inflate(selected, FrameWidth(owner), FrameWidth(owner)));
@@ -95,10 +95,10 @@ internal static class CaptureShade
     }
 
     private const string Drag = "Dra för att välja område", Cancel = "avbryter", Key = "Esc";
-    private static Rectangle HintBox(Control owner, Rectangle primary)
+    private static Rectangle HintBox(Control owner, Rectangle screen)
     {
         Size first = Ui.Measure(Drag, Ui.FontFor(owner, TextStep.Heading16)), last = Ui.Measure(Cancel, Ui.FontFor(owner, TextStep.Body16)), cap = KeyCap.Measure(owner, Key);
-        return new(primary.Left + Ui.Scale(owner, 24), primary.Top + Ui.Scale(owner, 24),
+        return new(screen.Left + Ui.Scale(owner, 24), screen.Top + Ui.Scale(owner, 24),
             Ui.Scale(owner, 20) * 2 + first.Width + Ui.Scale(owner, 18) + cap.Width + Ui.Scale(owner, 8) + last.Width + 2, Ui.Scale(owner, 28) + Math.Max(first.Height, cap.Height));
     }
     private static void Hint(Graphics g, Control owner, Rectangle box)

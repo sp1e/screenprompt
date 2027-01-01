@@ -30,7 +30,7 @@ public sealed class CaptureOverlay : Form
     // Dimming the whole screen takes longer than a movement of the mouse may take, so it is done once. Premultiplied pixels are
     // the only ones that Windows copies without converting the whole picture first.
     private readonly Bitmap desktop, dimmed, frame;
-    private readonly Rectangle virtualScreen, all, primary;
+    private readonly Rectangle virtualScreen, all, hintScreen;
     private Rectangle shown;
     private Point start;
     private Point end;
@@ -47,8 +47,9 @@ public sealed class CaptureOverlay : Form
         this.desktop = desktop; this.virtualScreen = virtualScreen; this.regionOnly = regionOnly;
         AutoScaleMode = AutoScaleMode.None;
         all = new(Point.Empty, virtualScreen.Size);
-        primary = Screen.PrimaryScreen?.Bounds ?? virtualScreen;
-        primary.Offset(-virtualScreen.X, -virtualScreen.Y);
+        // The instruction stands on the screen where the mouse is, since that is where the user looks.
+        hintScreen = Screen.FromPoint(Cursor.Position).Bounds;
+        hintScreen.Offset(-virtualScreen.X, -virtualScreen.Y);
         dimmed = new(all.Width, all.Height, PixelFormat.Format32bppPArgb);
         using (var g = Graphics.FromImage(dimmed)) { g.DrawImage(desktop, all, all, GraphicsUnit.Pixel); CaptureShade.Dim(g, all); }
         frame = new(all.Width, all.Height, PixelFormat.Format32bppPArgb);
@@ -120,8 +121,8 @@ public sealed class CaptureOverlay : Form
         if (shown == before) return;
         using var changed = new Region(before);
         changed.Xor(shown);
-        using (var old = CaptureShade.Marked(this, all, before, primary)) changed.Union(old);
-        using (var marked = CaptureShade.Marked(this, all, shown, primary)) changed.Union(marked);
+        using (var old = CaptureShade.Marked(this, all, before, hintScreen)) changed.Union(old);
+        using (var marked = CaptureShade.Marked(this, all, shown, hintScreen)) changed.Union(marked);
         Draw(changed);
     }
     private void Draw(Region changed)
@@ -139,7 +140,7 @@ public sealed class CaptureOverlay : Form
             }
             g.CompositingMode = CompositingMode.SourceOver;
             g.Clip = changed;
-            CaptureShade.Mark(g, this, all, shown, primary);
+            CaptureShade.Mark(g, this, all, shown, hintScreen);
         }
         foreach (var strip in strips) { Invalidate(strip); Update(); }
     }
