@@ -25,7 +25,10 @@ internal static class HomeProof
             Ui.DpiOverride = 96 * scale / 100;
             try
             {
-                Render(Scaled(new HomeForm(() => { }, true, true)), Path.Combine(directory, $"hem-{scale}.png"));
+                // The window measured its texts before they got the scale of the proof.
+                var home = new HomeForm(() => { }, true, true) { DiagnosticMode = true }; Scaled(home); home.Tell("");
+                Render(home, Path.Combine(directory, $"hem-{scale}.png"));
+                Render(Scaled(new QuickPanelForm(new(true, true, true, true, "Färdigställer…"), Point.Empty, () => { }, () => { }, () => { }, () => { }) { DiagnosticMode = true }), Path.Combine(directory, $"panel-{scale}.png"));
                 Render(Scaled(new RecordingSetupForm(Catalog()) { DiagnosticMode = true }), Path.Combine(directory, $"val-{scale}.png"));
                 using var ink = Ink();
                 Render(Scaled(Bar(ink)), Path.Combine(directory, $"rad-{scale}.png"));
@@ -57,6 +60,7 @@ internal static class HomeProof
         var failed = Form(capture: false); failed.Tell("Bilden kunde inte öppnas. Prova en PNG- eller JPEG-bild.", StatusKind.Error); save(failed, "hem-upptaget-fel");
         save(Form(false, false), "hem-bada-upptagna");
         save(Form(record: false), "hem-inspelning-upptagen");
+        foreach (var (free, name) in new[] { (true, "hem-spelar-in"), (false, "hem-spelar-in-upptagen") }) { var running = Form(capture: free); running.ShowRecording(true); save(running, name); }
     }
 
     private static void Panel(Action<Form, string> save)
@@ -65,6 +69,7 @@ internal static class HomeProof
         Save(new(false, false, true, true), "panel");
         Save(new(true, false, true, true, "00:27"), "panel-spelar-in");
         Save(new(false, true, true, true, "Startar"), "panel-upptagen");
+        Save(new(true, true, true, true, "Färdigställer…"), "panel-fardigstaller");
         Save(new(false, false, false, false, ReviewOpen: true), "panel-utan-kortkommandon");
     }
 
