@@ -46,6 +46,7 @@ internal static partial class Program
         CheckContrast();
         CheckBand();
         CheckBandLayout();
+        CheckBandMotion();
         CheckChoices();
         CheckTimeline();
         CheckTimelineRanges();
