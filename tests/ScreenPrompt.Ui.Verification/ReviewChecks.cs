@@ -38,6 +38,12 @@ internal static partial class Program
             Group("Stale transcript", () => CheckStaleTranscript(source, root));
             Group("Close with open image editor", () => CheckCloseWithOpenEditor(source, root));
             Group("Save video over the original", () => CheckSaveOverOriginal(source, root));
+            Group("Undo and redo buttons", () => CheckReviewSteps(source, root));
+            Group("Answer that discards", () => CheckReviewDiscard(source, root));
+            Group("Drag in the picture", () => CheckReviewDrag(source, root));
+            Group("Corners of the tab panel", () => CheckReviewCorners(source, root));
+            Group("Texts on one line", () => CheckReviewLines(source, root));
+            Group("Play row", () => CheckReviewPlayRow(source, root));
             Record("Review checks raise no unhandled window errors: " + string.Join(", ", unhandled), unhandled.Count == 0);
             Record("Review checks open no message boxes", dialogs == 0);
         }
@@ -314,6 +320,177 @@ internal static partial class Program
         File.WriteAllText(other, "older export");
         Finish((Task)Call(review, "SaveVideoToAsync", other)!, 60);
         Record("An older export can still be replaced", new FileInfo(other).Length > 1000);
+    }
+
+    // ---- Looks and states that can be measured -----------------------------------------------------------------
+
+    private static void CheckReviewSteps(string source, string root)
+    {
+        using var review = OpenReview(NewProject(source), root);
+        var undo = Field<UiButton>(review, "undoButton"); var redo = Field<UiButton>(review, "redoButton"); var line = Line(review);
+        Record("An untouched video has nothing to undo or redo", !undo.Enabled && !redo.Enabled);
+        Number(review, "trimStart").Value = 0.5m;
+        Record("An edit opens Ångra and leaves Gör om closed", undo.Enabled && !redo.Enabled);
+        undo.Select(); undo.PerformClick();
+        Record("The last undo closes Ångra, opens Gör om and gives the keyboard to the timeline", !undo.Enabled && redo.Enabled && review.ActiveControl == line && CurrentProject(review).TrimStart == 0);
+        Number(review, "trimEnd").Value = 0;
+        Record("A rejected edit keeps the step that can be done again", redo.Enabled && CurrentProject(review).TrimEnd == 2);
+        redo.Select(); redo.PerformClick();
+        Record("The last redo closes Gör om and gives the keyboard to the timeline", undo.Enabled && !redo.Enabled && review.ActiveControl == line && CurrentProject(review).TrimStart == 0.5);
+        Call(review, "Undo"); Number(review, "trimEnd").Value = 1.5m;
+        Record("A new edit ends what could be done again", undo.Enabled && !redo.Enabled);
+        Call(review, "SetBusy", true);
+        var closed = !undo.Enabled && !redo.Enabled;
+        Call(review, "SetBusy", false);
+        Record("A job closes the buttons and gives back only what has a step", closed && undo.Enabled && !redo.Enabled);
+        Closes(review);
+    }
+
+    private static void CheckReviewDiscard(string source, string root)
+    {
+        using var review = OpenReview(NewProject(source), root);
+        ButtonRole? save = null, discard = null;
+        Modal(() => (DialogResult)Call(review, "AskToSave")!, form =>
+        {
+            form.Opacity = 0;
+            save = form.Buttons.Single(button => button.DialogResult == DialogResult.Yes).Role; discard = form.Buttons.Single(button => button.DialogResult == DialogResult.No).Role;
+            form.Close();
+        });
+        Record("The answer that throws the edits away is red, and only the one that saves is filled", save == ButtonRole.Primary && discard == ButtonRole.DangerText);
+        Closes(review);
+    }
+
+    private static void CheckReviewDrag(string source, string root)
+    {
+        using var review = OpenReview(NewProject(source), root);
+        var picture = Field<ReviewPreview>(review, "preview");
+        Bitmap Plain(Color color) { var image = new Bitmap(1280, 720); using var g = Graphics.FromImage(image); g.Clear(color); g.FillRectangle(Brushes.White, 300, 200, 401, 203); return image; }
+        Bitmap Drawn() { var copy = new Bitmap(picture.Width, picture.Height); picture.DrawToBitmap(copy, new(Point.Empty, copy.Size)); return copy; }
+        picture.SetImage(Plain(Color.SeaGreen));
+        using var first = Drawn(); var kept = Field<Bitmap>(picture, "scaled");
+        using var second = Drawn();
+        Record("The picture is scaled once and then copied without a change", ReferenceEquals(kept, Field<Bitmap>(picture, "scaled")) && SameReviewPixels(first, second, new(Point.Empty, first.Size)));
+
+        var middle = Center(picture.ClientRectangle); var redrawn = new List<Rectangle>();
+        picture.Invalidated += (_, e) => redrawn.Add(e.InvalidRect);
+        MouseDown(picture, middle); redrawn.Clear();
+        MouseMove(picture, middle + new Size(60, 40)); MouseMove(picture, middle + new Size(30, 50));
+        Record("A drag redraws the old and the new rectangle and not the whole picture", redrawn is [_, { } last] && last.Contains(new Rectangle(middle, new(61, 51))) && redrawn.All(part => part.Width < 80 && part.Height < 70));
+        foreach (var step in new Size[] { new(-120, 70), new(90, -60), new(20, 15) }) { MouseMove(picture, middle + step); picture.Update(); }
+        using var partly = ReviewWindow(review); picture.Invalidate(); picture.Update();
+        using var whole = ReviewWindow(review);
+        var place = review.RectangleToClient(picture.RectangleToScreen(picture.ClientRectangle)); place.Offset(review.PointToScreen(Point.Empty).X - review.Left, review.PointToScreen(Point.Empty).Y - review.Top);
+        Record("A drag leaves nothing behind where the rectangle has been", SameReviewPixels(partly, whole, place));
+        Native.ReleaseCapture();
+
+        review.ClientSize -= new Size(0, 60);
+        using var smaller = Drawn();
+        Record("Another size gives a new scaled picture", Field<Bitmap>(picture, "scaled").Height <= picture.Height && !ReferenceEquals(kept, Field<Bitmap>(picture, "scaled")));
+        picture.SetImage(Plain(Color.Firebrick));
+        using var replaced = Drawn();
+        Record("A new picture replaces the scaled one", replaced.GetPixel(picture.Width / 2, picture.Height / 8).ToArgb() == Color.Firebrick.ToArgb());
+        Closes(review);
+    }
+
+    /// <summary>The window as Windows has it, without asking it to draw again.</summary>
+    private static Bitmap ReviewWindow(Form form)
+    {
+        var copy = new Bitmap(form.Width, form.Height);
+        using var g = Graphics.FromImage(copy); var target = g.GetHdc();
+        try { Require(PrintWindow(form.Handle, target, 2), "Fönstret kunde inte ritas av."); } finally { g.ReleaseHdc(target); }
+        return copy;
+    }
+    private static bool SameReviewPixels(Bitmap one, Bitmap other, Rectangle area)
+    {
+        for (var y = area.Top; y < area.Bottom; y++) for (var x = area.Left; x < area.Right; x++) if (one.GetPixel(x, y) != other.GetPixel(x, y)) return false;
+        return true;
+    }
+
+    /// <summary>Opens the review in each scale that Windows offers, with the sizes counted in 96 DPI.</summary>
+    private static void ReviewAtEachScale(VideoProject project, string root, Action<VideoReviewForm, int, Action<int, int>> look)
+    {
+        foreach (var scale in new[] { 100, 125, 150, 200 })
+        {
+            Ui.DpiOverride = scale == 100 ? null : 96 * scale / 100;
+            try
+            {
+                using var review = OpenReview(project.Snapshot(), root);
+                review.MaximumSize = new(6000, 6000);
+                look(review, scale, (width, height) => { review.ClientSize = new(width * scale / 100, height * scale / 100); Call(review, "Arrange"); });
+                Closes(review);
+            }
+            finally { Ui.DpiOverride = null; }
+        }
+    }
+
+    private static void CheckReviewCorners(string source, string root)
+    {
+        var wrong = new List<string>();
+        ReviewAtEachScale(EditedProject(source), root, (review, scale, resize) =>
+        {
+            var panel = Field<ReviewPanel>(review, "editPanel"); var radius = Ui.Scale(review, 6);
+            foreach (var width in new[] { 1280, 640 })
+                for (var tab = 0; tab < 4; tab++)
+                {
+                    Field<UiStrip>(review, "tabs").SelectedIndex = tab; resize(width, 983);
+                    var page = panel.Controls.Cast<Control>().Single(control => control.Visible);
+                    if (page.Controls.Cast<Control>().Any(control => control.Visible && control.Bottom > page.Height)) wrong.Add($"innehåll klipps, {scale} %, {width}, panel {tab + 1}");
+                    // The same panel without a page shows how its corners are meant to look.
+                    using var bare = new ReviewPanel(ReviewPanel.Shape.Tabs) { Size = panel.Size, Colors = panel.Colors };
+                    using var shown = new Bitmap(panel.Width, panel.Height); panel.DrawToBitmap(shown, new(Point.Empty, shown.Size));
+                    using var wanted = new Bitmap(panel.Width, panel.Height); bare.DrawToBitmap(wanted, new(Point.Empty, wanted.Size));
+                    var line = Ui.Scale(review, 1);
+                    foreach (var left in new[] { 0, panel.Width - radius })
+                        if (!SameReviewPixels(shown, wanted, new(left, panel.Height - radius, radius, radius))) wrong.Add($"hörn vid {left}, {scale} %, {width}, panel {tab + 1}");
+                    foreach (var left in new[] { 0, panel.Width - line })
+                        if (!SameReviewPixels(shown, wanted, new(left, 0, line, panel.Height))) wrong.Add($"sidokant vid {left}, {scale} %, {width}, panel {tab + 1}");
+                }
+        });
+        Record("The tab panel keeps its rounded corners and all of its content" + (wrong.Count > 0 ? ": " + string.Join("; ", wrong.Take(4)) : ""), wrong.Count == 0);
+    }
+
+    private static void CheckReviewLines(string source, string root)
+    {
+        var wrong = new List<string>();
+        ReviewAtEachScale(EditedProject(source), root, (review, scale, resize) =>
+        {
+            var info = Field<ReviewLabel>(review, "timing"); var heading = Field<ReviewLabel>(review, "bookmarkHeading");
+            foreach (var width in new[] { 1280, 640 })
+            {
+                resize(width, 983);
+                foreach (var text in new[] { info, heading }) if (text.Height != text.HeightFor(9999)) wrong.Add($"{text.Text}, {scale} %, {width}");
+            }
+        });
+        Record("The video's facts and the heading of the marked times stay on one line" + (wrong.Count > 0 ? ": " + string.Join("; ", wrong.Take(4)) : ""), wrong.Count == 0);
+        using var review = OpenReview(EditedProject(source), root);
+        var facts = Field<ReviewLabel>(review, "timing"); var marks = Field<ReviewLabel>(review, "bookmarkHeading");
+        Record("The tabs count the edits, and a screen reader also hears them with the video's facts", facts.Text == "Original: 00:02,000 · 1280 × 720 px · Export: 00:01,500" && facts.AccessibleName!.EndsWith("2 borttagna mittavsnitt, 1 övertäckning", StringComparison.Ordinal));
+        Record("The list of marked times is named after them", marks.Text == "Markerade tidpunkter" && marks.AccessibleName == "Bilder markerade under inspelningen");
+        Record("A cover's size is written as the video's", Field<ListBox>(review, "covers").Items[0]!.ToString()!.EndsWith("200 × 80 px", StringComparison.Ordinal));
+        Closes(review);
+    }
+
+    private static void CheckReviewPlayRow(string source, string root)
+    {
+        var wrong = new List<string>(); var least = int.MaxValue;
+        ReviewAtEachScale(EditedProject(source), root, (review, scale, resize) =>
+        {
+            Control play = Field<Control>(review, "playVideo"), label = Field<Control>(review, "currentLabel"), field = Field<Control>(review, "currentField"), undo = Field<Control>(review, "undoButton");
+            bool OneRow(int width)
+            {
+                resize(width, 983);
+                if (label.Left - play.Right <= field.Left - label.Right) wrong.Add($"etiketten står närmast knappen vid {scale} %, {width}");
+                return undo.Top == field.Top;
+            }
+            // The narrowest window with Ångra in the play row has the least room in it.
+            int below = 860, limit = 1000;
+            if (OneRow(below) || !OneRow(limit)) wrong.Add($"gränsen syns inte vid {scale} %");
+            while (limit - below > 1) { var middle = (below + limit) / 2; if (OneRow(middle)) limit = middle; else below = middle; }
+            OneRow(limit);
+            least = Math.Min(least, (undo.Left - field.Right) * 100 / scale);
+            if (undo.Left - field.Right < Ui.Scale(review, 8)) wrong.Add($"{undo.Left - field.Right} px mellan fältet och Ångra vid {scale} %, {limit}");
+        });
+        Record($"The time belongs to its field and never runs into Ångra (least {least} px)" + (wrong.Count > 0 ? ": " + string.Join("; ", wrong.Take(4)) : ""), wrong.Count == 0);
     }
 
     private static VideoProject NewProject(string source) => new() { SourcePath = source, DurationSeconds = 2, Width = 1280, Height = 720, TrimEnd = 2 };

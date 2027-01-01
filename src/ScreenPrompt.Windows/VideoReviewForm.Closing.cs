@@ -79,7 +79,7 @@ public sealed partial class VideoReviewForm
         return Ask?.Invoke($"{question} {explanation}") ?? MessageForm.Ask(this, new MessageText(question, explanation) { Title = "Osparade redigeringar", Stacked = true },
             new("Fortsätt redigera", DialogResult.Cancel, ButtonRole.Quiet, Hint: "Esc"),
             new MessageChoice("Spara projektet", DialogResult.Yes, ButtonRole.Primary, UiIcon.Save),
-            new MessageChoice("Stäng utan att spara", DialogResult.No));
+            new MessageChoice("Stäng utan att spara", DialogResult.No, ButtonRole.DangerText));
     }
     protected override void OnFormClosed(FormClosedEventArgs e)
     {

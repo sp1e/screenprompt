@@ -165,15 +165,16 @@ public sealed partial class VideoReviewForm : Form
             transcribeMicrophone.Enabled = microphone.Enabled;
             transcribeSystem.Enabled = systemAudio.Enabled;
             Fill(cuts, Project.Cuts.Select(cut => $"{FormatTime(cut.Start)} – {FormatTime(cut.End)}"));
-            Fill(covers, Project.Redactions.Select(cover => $"{FormatTime(cover.Start)} – {FormatTime(cover.End)} · {cover.Width}×{cover.Height} px"));
+            Fill(covers, Project.Redactions.Select(cover => $"{FormatTime(cover.Start)} – {FormatTime(cover.End)} · {cover.Width} × {cover.Height} px"));
             Fill(bookmarks, Project.Bookmarks.Select(BookmarkRow));
             SyncTimeline();
         }
         finally { syncing = false; }
         UpdateListActions();
         preview.SourceSize = new(Project.Width, Project.Height);
-        timing.Text = $"Original: {FormatTime(Project.DurationSeconds)} · {Project.Width} × {Project.Height} px · Export: {FormatTime(Timeline.KeptDuration(Project))} · {Amount(Project.Cuts.Count, "borttaget mittavsnitt", "borttagna mittavsnitt")}, {Amount(Project.Redactions.Count, "övertäckning", "övertäckningar")}";
-        timing.AccessibleName = $"{FileName}, {timing.Text}";
+        timing.Text = $"Original: {FormatTime(Project.DurationSeconds)} · {Project.Width} × {Project.Height} px · Export: {FormatTime(Timeline.KeptDuration(Project))}";
+        // The tabs show how many edits there are. A screen reader hears the numbers here too.
+        timing.AccessibleName = $"{FileName}, {timing.Text} · {Amount(Project.Cuts.Count, "borttaget mittavsnitt", "borttagna mittavsnitt")}, {Amount(Project.Redactions.Count, "övertäckning", "övertäckningar")}";
         Text = $"ScreenPrompt · Granska och redigera video{(edited.HasUnsavedWork ? " *" : "")}";
         UpdateBand();
         Arrange();
@@ -223,9 +224,11 @@ public sealed partial class VideoReviewForm : Form
         var minutes = time.ToString(@"mm\:ss\,fff");
         return time.TotalHours >= 1 ? $"{(int)time.TotalHours}:{minutes}" : minutes;
     }
-    // A list action stays disabled until a row is chosen; an empty list says how to fill it.
+    // A list action stays disabled until a row is chosen; an empty list says how to fill it. Undo and redo wait for a step to take.
     private void UpdateListActions()
     {
+        EnableStep(undoButton, edited.UndoCount > 0);
+        EnableStep(redoButton, redoSteps > 0);
         restoreCut.Enabled = cuts.SelectedIndex >= 0;
         removeCover.Enabled = covers.SelectedIndex >= 0;
         openBookmark.Enabled = !busy && bookmarks.SelectedIndex >= 0;
@@ -234,6 +237,13 @@ public sealed partial class VideoReviewForm : Form
             empty.Visible = list.Items.Count == 0;
             if (list.Parent is UiField frame) frame.Visible = list.Items.Count > 0;
         }
+    }
+
+    // Windows moves the keyboard from a disabled button to the next one. After the last undo that is Gör om, and a second Enter would take the step back.
+    private void EnableStep(UiButton button, bool possible)
+    {
+        if (!possible && !busy && ActiveControl == button) timeline.Select();
+        button.Enabled = possible && !busy;
     }
 
     private void SetBusy(bool value)

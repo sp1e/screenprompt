@@ -2,8 +2,9 @@ namespace ScreenPrompt;
 
 public sealed partial class VideoReviewForm
 {
-    /// <summary>Widths in 96 DPI: the window for two columns, the left column for one row of controls, and a panel for its columns.</summary>
-    private const int TwoColumns = 1190, OneRow = 868, PanelColumns = 800;
+    /// <summary>Widths in 96 DPI: the window for two columns, the footer for one row of buttons with words, the left column for the play row with
+    /// Ångra and Gör om, and a panel for its columns.</summary>
+    private const int TwoColumns = 1190, OneRow = 868, PlayRow = 888, PanelColumns = 800;
 
     // The body scrolls between the band and the footer when the window is lower than its content.
     private readonly Panel scroll = new() { AutoScroll = true, Margin = Padding.Empty };
@@ -17,7 +18,7 @@ public sealed partial class VideoReviewForm
     private readonly ReviewLabel narrowThemeLabel = new("Utseende", TextStep.Strong14);
     private readonly ReviewLabel currentLabel = new("Originaltid, sekunder", TextStep.Strong14);
     private readonly ReviewLabel previewHelp = new("Stillbild med dina redigeringar. Alla tider gäller originalvideon. Spela upp öppnar den redigerade filen i din videospelare.", TextStep.Small14, UiRole.Muted);
-    private readonly ReviewLabel bookmarkHeading = Heading("Bilder markerade under inspelningen");
+    private readonly ReviewLabel bookmarkHeading = Heading("Markerade tidpunkter", "Bilder markerade under inspelningen");
     private readonly ReviewLabel trimHeading = Heading("Trimma början och slutet");
     private readonly ReviewLabel rangeHeading = Heading("Markerat tidsintervall");
     private readonly ReviewLabel cutsHeading = Heading("Borttaget");
@@ -35,7 +36,7 @@ public sealed partial class VideoReviewForm
     private bool built, arranging, scrolls;
 
     private int S(int value) => Ui.Scale(this, value);
-    private static ReviewLabel Heading(string text) => new(text, TextStep.Heading18);
+    private static ReviewLabel Heading(string text, string? spoken = null) => new(text, TextStep.Heading18) { AccessibleName = spoken };
 
     // ---- Building ----------------------------------------------------------------------------------------------
 
@@ -177,7 +178,7 @@ public sealed partial class VideoReviewForm
         int side = S(20), top = S(14);
         var wide = width >= S(TwoColumns);
         var left = width - side * 2 - (wide ? S(332) : 0);
-        var oneRow = left >= S(OneRow);
+        var oneRow = left >= S(PlayRow);
         FitFonts();
         var y = oneRow ? Place(timing, side, top, left) : ArrangeCompactInfo(side, left);
         timing.Lead = oneRow ? FileName : null;
@@ -247,10 +248,12 @@ public sealed partial class VideoReviewForm
             undoButton.Text = "Ångra"; redoButton.Text = "Gör om";
             tips.SetToolTip(undoButton, "Ctrl+Z"); tips.SetToolTip(redoButton, "Ctrl+Y");
             var redo = redoButton.GetPreferredSize(Size.Empty); var undo = undoButton.GetPreferredSize(Size.Empty);
-            redoButton.Bounds = new(frameButton.Left - S(10) - redo.Width, y, redo.Width, redo.Height);
-            undoButton.Bounds = new(redoButton.Left - S(8) - undo.Width, y, undo.Width, undo.Height);
+            // Buttons without an edge have air of their own at the sides.
+            redoButton.Bounds = new(frameButton.Left - S(4) - redo.Width, y, redo.Width, redo.Height);
+            undoButton.Bounds = new(redoButton.Left - S(4) - undo.Width, y, undo.Width, undo.Height);
         }
-        var next = x + PlaceButton(playVideo, x, y).Width + S(8);
+        // Twice the distance to the field, so that the text is read with the time and not with the button.
+        var next = x + PlaceButton(playVideo, x, y).Width + S(16);
         var label = oneRow ? currentLabel.NaturalWidth : S(84);
         var height = currentLabel.HeightFor(label);
         currentLabel.Bounds = new(next, y + (S(44) - height) / 2, label, height);
@@ -313,7 +316,8 @@ public sealed partial class VideoReviewForm
         var heights = new[] { cut, cover, ArrangeAudioPage(S(18), inner), ArrangeExportPage(S(18), inner) };
         for (var i = 0; i < pages.Length; i++)
         {
-            pages[i].Bounds = new(S(1), 0, width - S(2), heights[i] - S(1));
+            // The page is a rectangle, so it ends above the panel's rounded corners. The last control is further up than that.
+            pages[i].Bounds = new(S(1), 0, width - S(1) * 2, heights[i] - S(6));
             pages[i].Visible = i == chosen;
         }
         return (heights[chosen], Math.Max(cut, cover));
