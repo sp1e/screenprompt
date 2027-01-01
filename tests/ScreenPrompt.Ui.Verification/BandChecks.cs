@@ -105,6 +105,8 @@ internal static partial class Program
         using var stand = new Stand(band); band.Refresh();
         band.SetStatus(WayStop.Record, "Spelar in 00:28 / 05:00");
         Record("The clock of a recording changes at once and starts no timer", !band.Moving);
+        var places = Enumerable.Range(0, 60).Select(second => { band.SetStatus(WayStop.Record, $"00:{second:00} av 05:00"); return (band.ItemBounds(0), band.ItemBounds(1), band.ItemBounds(2)); }).Distinct().Count();
+        Record($"The stops stand still while the clock counts a minute ({places} placering)", places == 1);
         band.Recording = false; var moving = band.Moving; PumpUntil(() => !band.Moving, TimeSpan.FromSeconds(3));
         Record("A stopped recording fades out the red once", moving && !band.Moving);
     }

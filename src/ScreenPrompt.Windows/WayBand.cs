@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text.RegularExpressions;
 
 namespace ScreenPrompt;
 
@@ -120,9 +121,12 @@ public sealed partial class WayBand : UiItemControl
     {
         var name = Ui.Measure(Names[index], NameFont(here)).Width;
         if (status[index] is not { Length: > 0 } text || !withStatus || compact && !here) return name + 1;
+        // The clock of a recording gets the room of its widest digits, so that the block and the line after it stand still while it counts.
+        if (recording && here) text = Digits().Replace(text, UiFonts.WidestDigit(StatusFont(here)).ToString());
         var second = Ui.Measure(text, StatusFont(here)).Width;
         return (compact ? name + S(8) + second : Math.Max(name, second)) + 1;
     }
+    [GeneratedRegex("[0-9]")] private static partial Regex Digits();
     private int ContentWidth(int index, int here, bool named, bool withStatus = true)
     {
         var width = Node + (named ? NodeGap + TextWidth(index, withStatus, index == here) : 0);
