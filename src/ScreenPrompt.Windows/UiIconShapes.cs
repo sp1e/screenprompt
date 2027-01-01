@@ -7,7 +7,7 @@ public enum UiIcon
     Cover, Frame, Undo, Redo, Close, Minimize, Maximize, ChevronDown, ChevronUp, ChevronRight, ChevronLeft, ArrowUp, ArrowDown,
     ArrowRight, Check, Copy, File, Folder, Save, Trash, Settings, Monitor, Window, Region, Crop, Mic, Speaker, SpeakerOff, Clock,
     Film, Scissors, Shield, Warning, Info, Question, Plus, Eye, Grip, Keyboard, Search, Key, Refresh, Language, TextLines, More,
-    Power, Pip, Theme, Brand,
+    Power, Pip, Theme, Brand, Line2, Line4, Line8, Line12,
 }
 
 public static partial class UiIcons
@@ -80,5 +80,10 @@ public static partial class UiIcons
         [UiIcon.Pip] = "s M4.5 4.5h15a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1 -1.5 1.5h-15a1.5 1.5 0 0 1 -1.5 -1.5v-12a1.5 1.5 0 0 1 1.5 -1.5Z|f M12 11.5h6.5v5h-6.5Z",
         [UiIcon.Theme] = "s M3.5 12A8.5 8.5 0 1 1 20.5 12A8.5 8.5 0 1 1 3.5 12Z|b M12 3.5v17a8.5 8.5 0 0 0 0-17Z",
         [UiIcon.Brand] = "s M8 3H4v5m12-5h4v5M4 16v5h4m12-5v5h-4|f m9 8 7 4-7 4Z",
+        // Line widths for drawing: the same stroke, drawn as thick as it is in proportion to the others.
+        [UiIcon.Line2] = "s1.3 M5 12h14",
+        [UiIcon.Line4] = "s2.6 M5 12h14",
+        [UiIcon.Line8] = "s4.6 M6 12h12",
+        [UiIcon.Line12] = "s6.8 M7 12h10",
     };
 }

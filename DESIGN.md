@@ -566,7 +566,7 @@ Segmentknappar på webben har en 3 px ring innanför kanten. Listrader i Windows
 
 ### Flikar och segment
 
-Flikar byter panel. Den valda har `yta`, full textfärg, 700 och en 4 px gul linje under. Antalet står i en liten rundad ruta. Fliken är 50 px hög på webben och 46 px i Windows. Segment väljer ett av få alternativ i en gemensam ram, och valt segment är gult med mörk text. Bildeditorns verktyg ligger i en rad med ett valt verktyg i gult. I Windows försvinner först siffertangenterna och sedan namnen när raden saknar plats.
+Flikar byter panel. Den valda har `yta`, full textfärg, 700 och en 4 px gul linje under. Antalet står i en liten rundad ruta. Fliken är 50 px hög på webben och 46 px i Windows. Segment väljer ett av få alternativ i en gemensam ram, och valt segment är gult med mörk text. Bildeditorns verktyg ligger i en rad med ett valt verktyg i gult. I Windows är raden 48 px hög och samlad från vänster, med ikonknappar på 36 px: sex verktyg, färgrutan, fyra linjebredder, ångra och gör om. Namnet och siffertangenten står i verktygstipset och läses upp av skärmläsare.
 
 ### Tidslinjen
 

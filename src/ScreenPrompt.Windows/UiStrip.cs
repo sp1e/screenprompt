@@ -11,7 +11,8 @@ public sealed record StripItem(string Text, UiIcon Icon = UiIcon.None, int? Coun
 }
 
 /// <summary>One choice out of several, in one row. Arrow keys change the choice, as in Windows' own tabs.
-/// A row of tools without room drops its key symbols first and then its names, which are shown as tooltips instead.</summary>
+/// A row of tools without room drops its key symbols first and then its names, which are shown as tooltips instead.
+/// A Compact row of tools shows only icons from the start.</summary>
 public sealed class UiStrip : UiItemControl
 {
     private readonly List<StripItem> items = [];
@@ -22,6 +23,9 @@ public sealed class UiStrip : UiItemControl
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public StripStyle Style { get; }
+    /// <summary>Tools as icons only, 36 pixels each. The names and keys are tooltips and accessible names.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool Compact { get; init; }
 
     public UiStrip(StripStyle style, params StripItem[] choices)
     {
@@ -61,8 +65,8 @@ public sealed class UiStrip : UiItemControl
     internal override bool ItemEnabled(int index) => Enabled && items[index].Enabled;
     internal override void Activate(int index) => SelectedIndex = index;
 
-    private int RowHeight => Ui.Scale(this, Style == StripStyle.Tabs ? 46 : 44);
-    private int ItemPadding => Ui.Scale(this, Style == StripStyle.Tools ? 14 : 16);
+    private int RowHeight => Ui.Scale(this, Compact ? 36 : Style == StripStyle.Tabs ? 46 : 44);
+    private int ItemPadding => Ui.Scale(this, Compact ? 8 : Style == StripStyle.Tools ? 14 : 16);
     private int BadgeWidth(StripItem item) => item.Count is { } count ? Math.Max(Ui.Scale(this, 20), Ui.Measure(count.ToString(), Ui.FontFor(this, TextStep.Strong13)).Width + Ui.Scale(this, 12)) + Ui.Scale(this, 9) : 0;
     private int IconWidth(StripItem item) => item.Icon == UiIcon.None ? 0 : Ui.Scale(this, 20 + 9);
     private int HintWidth(StripItem item) => item.Hint is { } hint ? KeyCap.Measure(this, hint).Width + Ui.Scale(this, 10) : 0;
@@ -71,7 +75,7 @@ public sealed class UiStrip : UiItemControl
     private int NaturalWidth(StripItem item) => ItemPadding * 2 + IconWidth(item) + TextWidth(item) + BadgeWidth(item) + HintWidth(item);
 
     private enum Room { Full, NoHints, IconsOnly }
-    private Room Fit => Style != StripStyle.Tools || items.Sum(NaturalWidth) <= Width ? Room.Full
+    private Room Fit => Compact ? Room.IconsOnly : Style != StripStyle.Tools || items.Sum(NaturalWidth) <= Width ? Room.Full
         : items.Sum(item => NaturalWidth(item) - HintWidth(item)) <= Width || items.Any(item => item.Icon == UiIcon.None) ? Room.NoHints : Room.IconsOnly;
     private int ItemWidth(StripItem item, Room fit) => fit switch { Room.Full => NaturalWidth(item), Room.NoHints => NaturalWidth(item) - HintWidth(item), _ => ItemPadding * 2 + Ui.Scale(this, 20) };
     /// <summary>False when the tools show only their icons.</summary>
@@ -81,7 +85,7 @@ public sealed class UiStrip : UiItemControl
     /// <summary>Width of the items as they are drawn now.</summary>
     internal int UsedWidth => items.Sum(item => ItemWidth(item, Fit));
 
-    public override Size GetPreferredSize(Size proposedSize) => new(items.Sum(NaturalWidth), RowHeight);
+    public override Size GetPreferredSize(Size proposedSize) => new(Compact ? NarrowWidth : items.Sum(NaturalWidth), RowHeight);
 
     internal override Rectangle ItemBounds(int index)
     {

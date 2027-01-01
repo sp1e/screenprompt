@@ -189,8 +189,14 @@ internal static class PromptWindowChecks
     private static void CheckEditor()
     {
         using var editor = PromptProof.Show(PromptProof.Editor());
-        var tools = All(editor).OfType<UiStrip>().Single();
+        var tools = All(editor).OfType<UiStrip>().Single(strip => strip.AccessibleName == "Ritverktyg");
+        var widths = All(editor).OfType<UiStrip>().Single(strip => strip.AccessibleName == "Linjebredd i pixlar");
         var canvas = All(editor).OfType<AnnotationCanvas>().Single();
+        record("The editor opens with the line width that the picture draws with", widths.SelectedIndex == 1 && canvas.StrokeWidth == 4);
+        widths.SelectedIndex = 3;
+        record("Choosing a line width changes the width on the picture", canvas.StrokeWidth == 12 && widths.ItemName(3) == "Linjebredd 12 px");
+        record("The tools are one tight row of icons", !tools.ShowsNames && !widths.ShowsNames && tools.Width == Ui.Scale(editor, 36) * 6 && tools.Parent!.Height == Ui.Scale(editor, 48)
+            && All(editor).OfType<UiButton>().Single(button => button.AccessibleName == "Gör om (Ctrl+Y)").Right < Ui.Scale(editor, 640));
         for (var i = 0; i < 6; i++)
         {
             Key(editor, Keys.D1 + i);

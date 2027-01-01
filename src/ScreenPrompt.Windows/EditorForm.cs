@@ -29,9 +29,10 @@ public sealed class EditorForm : PromptScaledForm
     private UiComboBox themes => appearance.List;
     private readonly PromptBar toolbar = new() { Dock = DockStyle.Top, TabIndex = 1 };
     private readonly UiStrip tools;
-    private readonly Label divider = new() { AutoSize = false };
+    private readonly Label[] dividers = [new() { AutoSize = false }, new() { AutoSize = false }];
     private readonly UiButton colorButton;
-    private readonly UiComboBox widths = new() { AccessibleName = "Linjebredd i pixlar", TabIndex = 2 };
+    private readonly UiStrip widths;
+    private static readonly int[] Widths = [2, 4, 8, 12];
     private readonly UiButton undo;
     private readonly UiButton redo;
     private readonly PromptToolTip tips = new();
@@ -57,14 +58,15 @@ public sealed class EditorForm : PromptScaledForm
         appearance.OnBand(true);
 
         tools = new(StripStyle.Tools, new StripItem("Penna", UiIcon.Pen) { Hint = "1" }, new StripItem("Ringa in", UiIcon.Ellipse) { Hint = "2" }, new StripItem("Ruta", UiIcon.Rect) { Hint = "3" },
-            new StripItem("Pil", UiIcon.Arrow) { Hint = "4" }, new StripItem("Text", UiIcon.Text) { Hint = "5" }, new StripItem("Täck över", UiIcon.Cover) { Hint = "6" }) { AccessibleName = "Ritverktyg", TabIndex = 0 };
-        colorButton = Tool("Färg…", "Välj ritfärg", ChooseColor, 1);
+            new StripItem("Pil", UiIcon.Arrow) { Hint = "4" }, new StripItem("Text", UiIcon.Text) { Hint = "5" }, new StripItem("Täck över", UiIcon.Cover) { Hint = "6" }) { Compact = true, AccessibleName = "Ritverktyg", TabIndex = 0 };
+        colorButton = Tool("", "Välj ritfärg", ChooseColor, 1);
         colorButton.Swatch = canvas.StrokeColor;
-        widths.Items.AddRange(["2 px", "4 px", "8 px", "12 px"]);
-        widths.SelectedIndex = 1;
+        widths = new(StripStyle.Tools, new StripItem("Linjebredd 2 px", UiIcon.Line2), new StripItem("Linjebredd 4 px", UiIcon.Line4), new StripItem("Linjebredd 8 px", UiIcon.Line8), new StripItem("Linjebredd 12 px", UiIcon.Line12))
+            { Compact = true, AccessibleName = "Linjebredd i pixlar", TabIndex = 2 };
+        widths.SelectedIndex = Array.IndexOf(Widths, (int)canvas.StrokeWidth);
         undo = Tool("", "Ångra (Ctrl+Z)", Undo, 3, UiIcon.Undo);
         redo = Tool("", "Gör om (Ctrl+Y)", Redo, 4, UiIcon.Redo);
-        toolbar.Controls.AddRange([tools, divider, colorButton, widths, undo, redo]);
+        toolbar.Controls.AddRange([tools, dividers[0], colorButton, widths, dividers[1], undo, redo]);
 
         var save = new UiButton { Text = "Spara PNG…", AccessibleName = "Spara PNG…", AccessibleDescription = "Spara en bildfil, Ctrl+S", Role = ButtonRole.Quiet, Icon = UiIcon.Save, Hint = "Ctrl+S" };
         save.Click += (_, _) => SaveImage();
@@ -85,7 +87,7 @@ public sealed class EditorForm : PromptScaledForm
 
     private UiButton Tool(string text, string accessible, Action action, int tab, UiIcon icon = UiIcon.None)
     {
-        var button = new UiButton { Text = text, AccessibleName = accessible, Icon = icon, Role = icon == UiIcon.None ? ButtonRole.Secondary : ButtonRole.Quiet, AutoSize = false, TabIndex = tab, Padding = new(13, 4, 13, 4) };
+        var button = new UiButton { Text = text, AccessibleName = accessible, Icon = icon, Role = ButtonRole.Quiet, AutoSize = false, TabIndex = tab, Padding = new(8, 4, 8, 4) };
         button.Click += (_, _) => action();
         tips.SetToolTip(button, accessible);
         return button;
@@ -96,7 +98,8 @@ public sealed class EditorForm : PromptScaledForm
         tools.SelectedIndexChanged += (_, _) => canvas.Tool = (AnnotationTool)tools.SelectedIndex;
         // After a click the keys belong to the picture. Arrow keys keep moving in the row.
         tools.MouseUp += (_, _) => canvas.Focus();
-        widths.SelectedIndexChanged += (_, _) => canvas.StrokeWidth = new[] { 2, 4, 8, 12 }[widths.SelectedIndex];
+        widths.SelectedIndexChanged += (_, _) => canvas.StrokeWidth = Widths[widths.SelectedIndex];
+        widths.MouseUp += (_, _) => canvas.Focus();
         themes.SelectedIndexChanged += (_, _) =>
         {
             if (syncingTheme) return;
@@ -121,13 +124,13 @@ public sealed class EditorForm : PromptScaledForm
     private void ApplyTheme(ThemeChoice theme)
     {
         Palette.Apply(this, theme);
-        divider.BackColor = ((IThemed)toolbar).Colors.Border;
+        foreach (var divider in dividers) divider.BackColor = ((IThemed)toolbar).Colors.Border;
     }
 
     private protected override void Arrange()
     {
         if (footer is null) return;
-        toolbar.Height = S(61);
+        toolbar.Height = S(48);
         appearance.ShowLabel = ClientSize.Width >= S(900);
         toolbar.PerformLayout();
         footer.PerformLayout();
@@ -136,23 +139,21 @@ public sealed class EditorForm : PromptScaledForm
 
     protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); Arrange(); }
 
+    /// <summary>One tight group from the left, as in Lightshot: tools, color and line width, then undo and redo.</summary>
     private void ArrangeTools()
     {
         if (toolbar.Width <= 0 || redo is null) return;
-        int gap = S(4), high = S(44), y = S(8);
-        var side = S(16);
-        int swatch = S(112), width = S(92), after = S(6) * 2 + S(1) + swatch + gap + width + S(12) + high * 2 + gap;
-        if (tools.NarrowWidth + after > toolbar.Width - side * 2) side = S(8);
-        var room = toolbar.Width - side * 2 - after;
-        tools.Bounds = new(side, y, Math.Max(tools.NarrowWidth, Math.Min(tools.GetPreferredSize(Size.Empty).Width, room)), high);
-        var x = side + tools.UsedWidth + S(6);
-        divider.Bounds = new(x, y + S(4), S(1), high - S(8));
-        x += S(1) + S(6);
-        colorButton.Bounds = new(x, y, swatch, high);
-        x += swatch + gap;
-        widths.Bounds = new(x, y, width, high);
-        redo.Bounds = new(toolbar.Width - side - high, y, high, high);
-        undo.Bounds = new(redo.Left - gap - high, y, high, high);
+        int high = S(36), y = (toolbar.Height - high) / 2, x = S(12);
+        void Place(Control control, int width) { control.Bounds = new(x, y, width, high); x += width; }
+        void Divide(Label line) { x += S(8); line.Bounds = new(x, y + S(6), S(1), high - S(12)); x += S(1) + S(8); }
+        Place(tools, tools.NarrowWidth);
+        Divide(dividers[0]);
+        Place(colorButton, high);
+        x += S(4);
+        Place(widths, widths.NarrowWidth);
+        Divide(dividers[1]);
+        Place(undo, high);
+        Place(redo, high);
     }
 
     private void ChooseColor()
