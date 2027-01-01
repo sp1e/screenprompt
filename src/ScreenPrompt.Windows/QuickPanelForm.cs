@@ -32,7 +32,7 @@ public sealed class QuickPanelForm : UiFittedForm
         var captureButton = Wide(state.Recording ? "Ta bild" : "Ny skärmbild", state.Recording ? UiIcon.Camera : UiIcon.Region, capture,
             state.Recording ? ButtonRole.Secondary : ButtonRole.Primary, state.CaptureHotkey ? "F1" : null);
         var recordButton = Wide(state.Recording ? "Stoppa och granska" : "Spela in…", state.Recording ? UiIcon.Stop : UiIcon.Record, record,
-            state.Recording ? ButtonRole.Primary : ButtonRole.Secondary, state.RecordHotkey ? "Ctrl+Alt+Shift+R" : null);
+            state.Recording ? ButtonRole.Primary : ButtonRole.Secondary, state.RecordHotkey ? GlobalHotkey.RecordText : null);
         captureButton.Enabled = recordButton.Enabled = !state.Busy;
         var videoButton = Wide("Öppna video…", UiIcon.Film, openVideo, ButtonRole.Secondary);
         videoButton.Enabled = !state.Recording && !state.Busy;

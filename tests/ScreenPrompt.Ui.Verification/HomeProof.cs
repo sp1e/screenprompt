@@ -130,7 +130,7 @@ internal static class HomeProof
     {
         using var menu = new TrayMenu(blocked, () => { });
         menu.Add("Öppna ScreenPrompt", UiIcon.Window, () => { }); menu.Add("Ny skärmbild", UiIcon.Region, () => { }, "F1");
-        menu.Add("Spela in / stoppa", UiIcon.Record, () => { }, "Ctrl+Alt+Shift+R"); menu.Add("Öppna video…", UiIcon.Film, () => { });
+        menu.Add("Spela in / stoppa", UiIcon.Record, () => { }, "F2"); menu.Add("Öppna video…", UiIcon.Film, () => { });
         menu.Add("Öppna projekt…", UiIcon.File, () => { }); menu.Items.Add(menu.Startup); menu.Items.Add(new ToolStripSeparator()); menu.Add("Avsluta", UiIcon.Close, () => { });
         _ = menu.Handle;
         menu.Refresh(blocked is null, theme);

@@ -11,7 +11,7 @@ internal static partial class Program
     private static IEnumerable<Control> Inside(Control parent) => HomeProof.Descendants(parent);
     private static string VisibleText(Control parent) => string.Join("\n", Inside(parent).Where(c => c.Visible && c is Label or UiStatus && c.Visible).Select(c => c.Text));
     private static T Titled<T>(Control parent, string text) where T : Control => Inside(parent).OfType<T>().Single(c => c.Text == text);
-    private static bool NamesShortcut(string? description) => description is not null && (description.EndsWith(" F1", StringComparison.Ordinal) || description.EndsWith(" Ctrl+Alt+Shift+R", StringComparison.Ordinal));
+    private static bool NamesShortcut(string? description) => description is not null && (description.EndsWith(" F1", StringComparison.Ordinal) || description.EndsWith(" F2", StringComparison.Ordinal));
     private static void Settled() { for (var i = 0; i < 5; i++) { Application.DoEvents(); Thread.Sleep(5); } }
     private static bool OutOfVideo(nint window) => Native.GetWindowDisplayAffinity(window, out var affinity) && affinity == 0x11;
 
@@ -34,7 +34,7 @@ internal static partial class Program
             Record("The main window needs no horizontal scrolling", !Inside(home).OfType<UiScroll>().Single().HorizontalScroll.Visible);
             Record("Tab reaches everything in the main window from top to bottom", ReachableInOrder(home));
         }
-        foreach (var (capture, record, wanted) in new[] { (false, true, "F1 används"), (true, false, "Ctrl+Alt+Shift+R används"), (false, false, "Ctrl+Alt+Shift+R används") })
+        foreach (var (capture, record, wanted) in new[] { (false, true, "F1 används"), (true, false, "F2 används"), (false, false, "F2 används") })
             using (var home = Home(capture, record))
             {
                 var shown = Inside(home).OfType<UiCardButton>().Count(c => NamesShortcut(c.AccessibilityObject.Description));

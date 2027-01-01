@@ -47,7 +47,7 @@ quit.
 | Shortcut | What it does |
 |---|---|
 | `F1` | Takes a screenshot of an area. During a recording it grabs a frame from the video source |
-| `Ctrl+Alt+Shift+R` | Opens the recording dialog, or stops the recording |
+| `F2` | Opens the recording dialog, or stops the recording |
 | `Ctrl+C` | Copies the finished picture in the image editor, or the rendered video file in the video review |
 
 PrintScreen is left to other tools. If another program already uses a shortcut, the buttons still work.

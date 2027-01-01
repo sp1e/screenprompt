@@ -97,7 +97,7 @@ public sealed partial class TrayContext : ApplicationContext
         var built = new TrayMenu(StartupRegistration.BlockReason(Environment.ProcessPath!), ToggleStartup);
         built.Add("Öppna ScreenPrompt", UiIcon.Window, ShowHome);
         built.Add("Ny skärmbild", UiIcon.Region, CaptureRegion, hotkey.Registered ? "F1" : null);
-        built.Add("Spela in / stoppa", UiIcon.Record, ToggleRecording, recordHotkey.Registered ? "Ctrl+Alt+Shift+R" : null);
+        built.Add("Spela in / stoppa", UiIcon.Record, ToggleRecording, recordHotkey.Registered ? GlobalHotkey.RecordText : null);
         built.Add("Öppna video…", UiIcon.Film, OpenVideo);
         built.Add("Öppna projekt…", UiIcon.File, OpenProject);
         built.Items.Add(built.Startup);
@@ -209,7 +209,7 @@ public sealed partial class TrayContext : ApplicationContext
     internal Func<Bitmap?> PickRegion { get; set; } = () =>
     {
         using var overlay = new CaptureOverlay();
-        return overlay.ShowDialog() == DialogResult.OK ? overlay.Selection : null;
+        return overlay.Ask() == DialogResult.OK ? overlay.Selection : null;
     };
     internal async void CaptureRegion()
     {
@@ -218,19 +218,22 @@ public sealed partial class TrayContext : ApplicationContext
         if (Recording.IsActive) { await Recording.TakePictureAsync(); return; }
         if (capturing || Application.OpenForms.OfType<RecordingSetupForm>().Any(f => f.SelectingArea)) return;
         capturing = true;
+        var before = Native.GetForegroundWindow();
         ConcealedForms? concealed = null;
         try
         {
             concealed = new(Application.OpenForms.Cast<Form>());
-            await Task.Delay(180, lifetime.Token);
+            await ConcealedForms.SettleAsync();
+            if (exiting || disposed) return;
             var image = PickRegion();
+            if (image is null) { concealed.Dispose(); Native.SetForegroundWindow(before); return; }
+            // The picture is what the user asked for, so the main window makes room for it unless it waits for an answer.
+            if (!Application.OpenForms.Cast<Form>().Any(f => f.Modal)) home?.Hide();
             concealed.Dispose();
-            if (image is null) return;
             var editor = CreateEditor(new AnnotationDocument(image));
             editor.Show();
             Forward(editor); // The closed region picker gave the foreground to the program underneath.
         }
-        catch (OperationCanceledException) { }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or ArgumentException or System.Runtime.InteropServices.ExternalException or OutOfMemoryException)
         { concealed?.Dispose(); TrayMessages.CaptureFailed(); }
         finally

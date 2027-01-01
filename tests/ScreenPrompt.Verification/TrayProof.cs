@@ -27,6 +27,7 @@ internal static partial class Program
         try
         {
             VerifySetup();
+            VerifyCaptureFlow(root);
             VerifyTrayWindows(root);
             VerifyRecordingRun(root, video);
             VerifyRecordingFlows(root, video);
@@ -56,17 +57,17 @@ internal static partial class Program
         {
             using var setup = new RecordingSetupForm(FakeCatalog());
             var area = new Rectangle(Screen.PrimaryScreen!.Bounds.Location + new Size(20, 30), new(240, 160));
-            double during = -1;
-            setup.PickArea = () => { during = setup.Opacity; return area; };
+            bool? during = null;
+            setup.PickArea = () => { during = IsConcealed(setup); return area; };
             var answer = ShowModal(() => setup.ShowDialog());
             await Until(() => setup.Visible, "setup dialog");
             Named<ComboBox>(setup, "Bildkvalitet").SelectedIndex = 0;
             Labelled<Button>(setup, "Markera område…").PerformClick();
-            await Until(() => during >= 0, "area selection");
+            await Until(() => during is not null, "area selection");
             await Task.Delay(200);
             Require(!answer.IsCompleted && !setup.IsDisposed && setup.Visible, "Selecting an area ended the setup dialog");
-            Equal(0d, during, "Setup dialog covered the area selection");
-            Equal(1d, setup.Opacity, "Setup dialog stayed invisible");
+            Require(during == true, "Setup dialog covered the area selection");
+            Require(!IsConcealed(setup), "Setup dialog stayed invisible");
             Labelled<Button>(setup, "Starta inspelning").PerformClick();
             Equal(DialogResult.OK, await answer, "Setup result");
             Equal("area", setup.Request.Target.Kind, "Target kind");
@@ -77,34 +78,6 @@ internal static partial class Program
 
     private static void VerifyTrayWindows(string root)
     {
-        RunUi("capture.shortcut-keeps-an-open-text-dialog", async () =>
-        {
-            using var tray = new TrayContext(true, false, null);
-            var home = await Shown<HomeForm>();
-            var answer = ShowModal(() => TextDialog.Ask(home, "Syntetisk text", "Prov", "Kopiera"));
-            var dialog = await Shown<TextDialog>();
-            Named<TextBox>(dialog, "Text").Text = "En lång syntetisk text";
-            var captured = false;
-            double during = -1;
-            tray.PickRegion = () =>
-            {
-                during = dialog.Opacity; captured = true;
-                Require(!home.Visible, "The main window covered the capture");
-                tray.ToggleRecording(); // The recording shortcut must not open a dialog under the selection surface.
-                return Solid(Color.Red);
-            };
-            tray.CaptureRegion();
-            await Until(() => captured, "capture");
-            var editor = await Shown<EditorForm>();
-            await Task.Delay(200);
-            Require(!answer.IsCompleted && dialog.Visible, "Capturing ended the open text dialog");
-            Require(!Application.OpenForms.OfType<RecordingPreparationForm>().Any() && !Application.OpenForms.OfType<RecordingSetupForm>().Any(), "Recording started during a capture");
-            Equal(0d, during, "The text dialog was visible to the capture");
-            Require(dialog.Opacity == 1 && home.Visible, "Windows were not restored");
-            Labelled<Button>(dialog, "Kopiera").PerformClick();
-            Equal("En lång syntetisk text", await answer, "Typed text");
-            editor.Close();
-        });
         RunUi("tray.damaged-import-shows-the-swedish-reason", async () =>
         {
             using var tray = new TrayContext(false, false, null);
@@ -376,19 +349,6 @@ internal static partial class Program
             Require(BandOf(editor).IsStopEnabled(WayStop.Record), "The image editor has no way back to the recording");
             await LeadsToRecording(editor);
             Require(editor.Visible, "A new recording closed the image editor");
-            editor.Close();
-        });
-        RunUi("capture.editor-asks-for-the-foreground", async () =>
-        {
-            using var data = DataRoot(Path.Combine(root, "editor-foreground"));
-            using var tray = new TrayContext(false, false, null);
-            var forwarded = new List<Form>();
-            tray.Forward = forwarded.Add;
-            tray.PickRegion = () => Solid(Color.Red);
-            tray.CaptureRegion();
-            var editor = await Shown<EditorForm>();
-            // The region picker hands the foreground to another program when it closes.
-            Require(forwarded.Count == 1 && ReferenceEquals(forwarded[0], editor), "The image editor opens without asking for the foreground");
             editor.Close();
         });
         var damaged = Path.Combine(root, "damaged.mp4"); File.WriteAllBytes(damaged, new byte[4096]);
