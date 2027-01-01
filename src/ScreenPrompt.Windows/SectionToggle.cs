@@ -26,7 +26,7 @@ internal sealed class SectionToggle : Button, IThemed
 
     private int S(int value) => Ui.Scale(this, value);
     public override Size GetPreferredSize(Size proposedSize) =>
-        new(S(28) + Ui.Measure(Text, Ui.FontFor(this, TextStep.Section22)).Width + S(8) + Ui.Measure(summary, Ui.FontFor(this, TextStep.Small14)).Width + S(8), S(44));
+        new(S(28) + Ui.Measure(Text, Ui.FontFor(this, TextStep.Heading18)).Width + S(8) + Ui.Measure(summary, Ui.FontFor(this, TextStep.Small14)).Width + S(8), S(44));
     protected override void OnClick(EventArgs e) { Open = !Open; base.OnClick(e); }
     protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
     protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
@@ -40,10 +40,10 @@ internal sealed class SectionToggle : Button, IThemed
         if (Focused && ShowFocusCues) Ui.FillRounded(g, Ui.FocusRing(g, this, Colors, ClientRectangle), S(5), hover ? Colors.Sunken : BackColor);
         else if (hover) Ui.FillRounded(g, ClientRectangle, S(6), Colors.Sunken);
         UiIcons.Draw(g, open ? UiIcon.ChevronDown : UiIcon.ChevronRight, new(0, (Height - S(20)) / 2, S(20), S(20)), Colors.Foreground);
-        var title = Ui.FontFor(this, TextStep.Section22);
+        var title = Ui.FontFor(this, TextStep.Heading18);
         var width = Ui.Measure(Text, title).Width + 1;
         Ui.DrawText(g, Text, title, new(S(28), 0, width, Height), Colors.Foreground);
-        if (!open) Ui.DrawText(g, summary, Ui.FontFor(this, TextStep.Small14), new(S(36) + width, S(2), Math.Max(1, Width - S(36) - width), Height), Colors.Muted);
+        if (!open) Ui.DrawText(g, summary, Ui.FontFor(this, TextStep.Small14), new(S(36) + width, S(1), Math.Max(1, Width - S(36) - width), Height), Colors.Muted);
     }
 
     protected override AccessibleObject CreateAccessibilityInstance() => new ToggleAccessible(this);
@@ -91,7 +91,7 @@ internal sealed class ScreenSketch : Control, IThemed
             var size = new Size((int)Math.Round(screen.Width * scale), (int)Math.Round(screen.Height * scale));
             box = new((Width - size.Width) / 2, (Height - size.Height) / 2, size.Width, size.Height);
         }
-        Ui.DrawBox(g, box, Ui.Scale(this, 4), Colors.Sunken, Colors.Dark ? Colors.ControlBorder : Colors.Foreground, line);
+        Ui.DrawBox(g, box, Ui.Scale(this, 4), Colors.Sunken, Colors.ControlBorder, Math.Max(1, Ui.Scale(this, 1)));
         var place = Place(screen, area, Rectangle.Inflate(box, -line, -line));
         if (!place.IsEmpty) Ui.DrawBox(g, place, 0, Colors.Accent, Colors.AccentText, line);
     }

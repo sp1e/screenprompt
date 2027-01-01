@@ -187,5 +187,8 @@ internal static class PromptProof
         private static extern IntPtr SendMessage(IntPtr window, int message, nint wParam, string lParam);
         /// <summary>EM_REPLACESEL obeys the length limit like a paste.</summary>
         public static void Insert(TextBox box, string text) => SendMessage(box.Handle, 0x00C2, 1, text);
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "PostMessageW")]
+        private static extern bool PostMessage(IntPtr window, int message, nint wParam, nint lParam);
+        public static void PressEnter(Control control) => PostMessage(control.Handle, 0x0100, 0x0D, 0);
     }
 }

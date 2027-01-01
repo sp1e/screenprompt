@@ -42,6 +42,8 @@ public sealed partial class TimelineView
         for (var i = 0; i < marks.Count; i++) if (selection != new TimelineSelection(TimelinePart.Mark, i)) PaintFlag(g, p, i);
         if (selection.Part == TimelinePart.Mark) PaintFlag(g, p, selection.Index);
         if (ShowsFocus) PaintFocus(g, p);
+        // A contrast theme has its own color for what is disabled and no colors in between.
+        if (!Enabled && !p.Contrast) Ui.Fill(g, ClientRectangle, Color.FromArgb(120, BackColor));
     }
 
     private void PaintTrack(Graphics g, Palette p)
@@ -113,10 +115,12 @@ public sealed partial class TimelineView
     private void PaintFlag(Graphics g, Palette p, int index)
     {
         var mark = marks[index]; var box = Flag(mark.Time);
-        var chosen = selection == new TimelineSelection(TimelinePart.Mark, index);
+        var part = new TimelineSelection(TimelinePart.Mark, index);
+        bool chosen = selection == part, over = Enabled && !p.Contrast && HotItem >= 0 && PartAt(HotItem) == part;
+        var fill = chosen ? over ? p.AccentHover : p.Accent : mark.HasImage ? over ? Palette.Mix(p.Foreground, p.Surface, 0.2) : p.Foreground : over ? p.Sunken : p.Surface;
         var edge = chosen ? p.AccentText : p.Foreground;
         using (var stem = new SolidBrush(p.Foreground)) g.FillRectangle(stem, Math.Clamp(X(mark.Time), S(1), Width - S(1)) - S(1), box.Bottom, S(2), S(6));
-        Ui.DrawBox(g, box, S(4), chosen ? p.Accent : mark.HasImage ? p.Foreground : p.Surface, edge, S(2));
+        Ui.DrawBox(g, box, S(4), fill, edge, S(2));
         Ui.DrawText(g, (index + 1).ToString(), Ui.FontFor(this, TextStep.Bold14), box, chosen ? p.AccentText : mark.HasImage ? p.Surface : p.Foreground, HorizontalAlignment.Center);
     }
 

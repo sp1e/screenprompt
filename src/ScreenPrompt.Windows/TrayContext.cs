@@ -32,7 +32,8 @@ public sealed partial class TrayContext : ApplicationContext
         hotkey.Pressed += CaptureRegion;
         recordHotkey = new(GlobalHotkey.Record);
         recordHotkey.Pressed += ToggleRecording;
-        Recording = new(this, dispatcher, recordHotkey.Registered, lifetime.Token);
+        Recording = new(this, dispatcher, recordHotkey.Registered, lifetime.Token, hotkey.Registered);
+        Recording.BarShown += () => home?.SyncRecording();
         appIcon = AppIcon.Load(SystemInformation.SmallIconSize);
         menu = BuildMenu();
         tray = new NotifyIcon { Text = "ScreenPrompt · F1", Icon = appIcon, ContextMenuStrip = menu, Visible = true };
@@ -97,14 +98,14 @@ public sealed partial class TrayContext : ApplicationContext
         var built = new TrayMenu(StartupRegistration.BlockReason(Environment.ProcessPath!), ToggleStartup);
         built.Add("Öppna ScreenPrompt", UiIcon.Window, ShowHome);
         built.Add("Ny skärmbild", UiIcon.Region, CaptureRegion, hotkey.Registered ? "F1" : null);
-        built.Add("Spela in / stoppa", UiIcon.Record, ToggleRecording, recordHotkey.Registered ? GlobalHotkey.RecordText : null);
+        built.AddRecording(ToggleRecording, recordHotkey.Registered ? GlobalHotkey.RecordText : null);
         built.Add("Öppna video…", UiIcon.Film, OpenVideo);
         built.Add("Öppna projekt…", UiIcon.File, OpenProject);
         built.Items.Add(built.Startup);
         built.Items.Add(new ToolStripSeparator());
         built.Add("Avsluta", UiIcon.Close, ExitThread);
         // Drawn above whatever is recorded, so the menu follows the same rule as the quick panel.
-        built.Opening += (_, _) => { built.Refresh(StartupRegistration.IsEnabled(Environment.ProcessPath!), AppSettings.Load().Theme); RecordingWindows.SetExcluded(built.Handle, Recording.HidesWindows); };
+        built.Opening += (_, _) => { built.Refresh(StartupRegistration.IsEnabled(Environment.ProcessPath!), AppSettings.Load().Theme, Recording.IsActive); RecordingWindows.SetExcluded(built.Handle, Recording.HidesWindows); };
         return built;
     }
 

@@ -20,19 +20,21 @@ internal static class UiFonts
 
     private static readonly string[] Files = ["Overpass-Regular.ttf", "Overpass-SemiBold.ttf", "Overpass-Bold.ttf"];
     private static readonly Dictionary<(TextWeight, int), Font> cache = [];
-    private static readonly Dictionary<int, int> drops = [];
+    private static readonly Dictionary<Font, int> drops = [];
     private static readonly Dictionary<Font, char> widest = [];
     private static readonly FontSet current = Load(name => typeof(UiFonts).Assembly.GetManifestResourceStream("Fonts." + name));
 
     /// <summary>True when all text is drawn with the bundled typeface.</summary>
     public static bool Embedded => current.Embedded;
 
-    /// <summary>How far text moves inside a fixed height, so that the middle of its capitals meets the middle of the height. Ui.Drop multiplies it by the type size.</summary>
-    public static CapitalDrop Drop => default;
-
-    /// <summary>The move in whole pixels for one font, down when positive. It comes from the line and the capital H as GDI draws them, so it holds for any typeface.
-    /// Each size is rounded on its own, which a share of the type size cannot follow.</summary>
+    /// <summary>How far text moves inside a fixed height, so that the middle of its capitals meets the middle of the height. In whole pixels, down when positive.
+    /// It comes from the line and the capital H as GDI draws them, so it holds for any typeface, weight and size.</summary>
     internal static int DropOf(Font font)
+    {
+        if (!drops.TryGetValue(font, out var move)) drops[font] = move = MeasureDrop(font);
+        return move;
+    }
+    private static int MeasureDrop(Font font)
     {
         using var g = Graphics.FromHwnd(IntPtr.Zero);
         IntPtr dc = g.GetHdc(), handle = font.ToHfont(), before = SelectObject(dc, handle);
@@ -113,17 +115,6 @@ internal static class UiFonts
         var tables = font[12..Math.Min(font.Length, 12 + 16 * (font[4] << 8 | font[5]))];
         for (var at = 0; at + 16 <= tables.Length; at += 16)
             if (tables.Slice(at, 4).SequenceEqual("GDEF"u8)) tables[at + 3] = (byte)'Z';
-    }
-
-    /// <summary>Stands for the share of the type size that text moves. The product is the measured number of whole pixels at that size.</summary>
-    internal readonly struct CapitalDrop
-    {
-        public static float operator *(CapitalDrop drop, float size)
-        {
-            var pixels = Math.Max(1, (int)Math.Round(size));
-            if (!drops.TryGetValue(pixels, out var move)) drops[pixels] = move = DropOf(Pixels(TextWeight.Regular, pixels));
-            return move;
-        }
     }
 
     internal sealed record FontSet(PrivateFontCollection? Collection, FontFamily? Regular, FontFamily? SemiBold)

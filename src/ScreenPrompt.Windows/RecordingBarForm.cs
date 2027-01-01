@@ -42,6 +42,7 @@ public sealed class RecordingBarForm : UiFittedForm
         var limit = Ui.Text("Högst 48 ritändringar per inspelning", UiRole.Muted); limit.Font = Ui.Smallest;
         tools = Tools();
         body.Add(heading).Add(tools, above: -4).Add(limit, above: -2);
+        ink.Full += () => ShowNotice("48 ritändringar är gjorda. Det går inte att rita mer i den här inspelningen.", StatusKind.Info);
         AddMessages();
         PrepareBand();
         Fill(body, band);
@@ -101,7 +102,7 @@ public sealed class RecordingBarForm : UiFittedForm
 
     private void ShowTime(double seconds)
     {
-        if (!finalizing) band.SetStatus(WayStop.Record, $"Spelar in {TimeSpan.FromSeconds(seconds):mm\\:ss} / 05:00");
+        if (!finalizing) band.SetStatus(WayStop.Record, $"{TimeSpan.FromSeconds(seconds):mm\\:ss} av 05:00");
     }
 
     /// <summary>Moves the ink with the recorded window. Returns why the recording cannot go on, or null.</summary>

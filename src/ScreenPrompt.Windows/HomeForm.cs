@@ -92,7 +92,7 @@ public sealed class HomeForm : Form
     }
 
     // The bar is open for as long as the recorder works.
-    private void SyncRecording()
+    internal void SyncRecording()
     {
         var bar = Application.OpenForms.OfType<RecordingBarForm>().LastOrDefault(form => !form.IsDisposed);
         if (bar is not null) { bar.FormClosed -= RecordingEnded; bar.FormClosed += RecordingEnded; }

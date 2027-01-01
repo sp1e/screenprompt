@@ -7,34 +7,18 @@ public sealed partial class VideoReviewForm
     // Times whose frame has been opened as an image. A recording takes one image per marked time.
     private readonly HashSet<double> openedMarks = [];
     private readonly int capturedImages;
-    // The project counts the steps that can be undone. The window counts those that can be done again, for the button Gör om.
-    private int redoSteps;
 
     // ---- Changes with undo -------------------------------------------------------------------------------------
 
     private void ApplyEdit(Action<VideoProject> edit)
     {
         if (busy || syncing || closing) return;
-        // A new edit ends what could be done again. The change reaches the buttons before Edit returns, so the count goes first.
-        var steps = redoSteps;
-        redoSteps = 0;
         if (edited.Edit(edit)) return;
-        redoSteps = steps;
         SyncControls();
         ShowError("Ingen video blir kvar", "Redigeringen lämnar inget giltigt videoavsnitt. Behåll minst en del och kontrollera tiderna.");
     }
-    private void Undo()
-    {
-        if (busy || edited.UndoCount == 0) return;
-        redoSteps++;
-        edited.Undo();
-    }
-    private void Redo()
-    {
-        if (busy || redoSteps == 0) return;
-        redoSteps--;
-        edited.Redo();
-    }
+    private void Undo() { if (!busy) edited.Undo(); }
+    private void Redo() { if (!busy) edited.Redo(); }
     private void ShowChange(ProjectChange change)
     {
         SyncControls();

@@ -28,7 +28,7 @@ internal static class ChoicePainter
         // The mark sits beside the first line of a wrapped text.
         var mark = new Rectangle(ring, single ? (c.Height - height) / 2 : ring, width, height);
         if (single) Ui.DrawText(g, c.Text, font, new(left, 0, room, c.Height), ink);
-        else Ui.DrawParagraph(g, c.Text, font, new(left, mark.Top + (height - font.Height) / 2 + Ui.Drop(font), room, c.Height), ink);
+        else Ui.DrawParagraph(g, c.Text, font, new(left, mark.Top + (height - Ui.Measure("M", font).Height) / 2 + Ui.Drop(font), room, c.Height), ink);
         if (!focus) return mark;
         var outer = Rectangle.Inflate(mark, ring, ring);
         if (!round) { Ui.FocusRing(g, c, p, outer, radius); return mark; }
@@ -53,20 +53,23 @@ public sealed class UiCheckBox : CheckBox, IThemed
         AutoSize = true; UseMnemonic = false; Font = Ui.Body; Margin = new(0, 0, 8, 4);
     }
     public override Size GetPreferredSize(Size proposedSize) => ChoicePainter.Preferred(this, 22, 22, proposedSize);
+    private bool hover;
+    protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var p = Colors; var g = e.Graphics;
         var mark = ChoicePainter.Begin(g, this, p, 22, 22, Focused && ShowFocusCues || PreviewFocus, 6);
-        PaintMark(g, this, p, mark, Checked, Enabled);
+        PaintMark(g, this, p, mark, Checked, Enabled, over: hover);
     }
 
-    internal static void PaintMark(Graphics g, Control c, Palette p, Rectangle mark, bool on, bool enabled, bool onAccent = false)
+    internal static void PaintMark(Graphics g, Control c, Palette p, Rectangle mark, bool on, bool enabled, bool onAccent = false, bool over = false)
     {
         // On a yellow row the box turns dark, so that it still stands out.
         onAccent &= enabled;
-        var fill = !enabled ? p.Sunken : !on ? p.Surface : onAccent ? p.AccentText : p.Accent;
-        var border = !enabled ? p.Border : onAccent ? p.AccentText : !on ? p.ControlBorder : p.AccentEdge;
+        var fill = !enabled ? p.Sunken : !on ? over ? p.Sunken : p.Surface : onAccent ? p.AccentText : over ? p.AccentHover : p.Accent;
+        var border = !enabled ? p.Border : onAccent ? p.AccentText : !on ? over ? p.Foreground : p.ControlBorder : p.AccentEdge;
         Ui.DrawBox(g, mark, Ui.Scale(c, 4), fill, border, Ui.Scale(c, 2));
         if (!on) return;
         // Heavier than the ordinary check icon, to read at this size.
@@ -91,14 +94,17 @@ public sealed class UiRadioButton : RadioButton, IThemed
         AutoSize = true; UseMnemonic = false; Font = Ui.Body; Margin = new(0, 0, 8, 4);
     }
     public override Size GetPreferredSize(Size proposedSize) => ChoicePainter.Preferred(this, 22, 22, proposedSize);
+    private bool hover;
+    protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var p = Colors; var g = e.Graphics;
         var mark = ChoicePainter.Begin(g, this, p, 22, 22, Focused && ShowFocusCues, 11, round: true);
         var edge = Ui.Scale(this, 2);
-        Ui.FillCircle(g, mark, !Enabled ? p.Border : !Checked ? p.ControlBorder : p.AccentEdge);
-        Ui.FillCircle(g, Rectangle.Inflate(mark, -edge, -edge), !Enabled ? p.Sunken : Checked ? p.Accent : p.Surface);
+        Ui.FillCircle(g, mark, !Enabled ? p.Border : !Checked ? hover ? p.Foreground : p.ControlBorder : p.AccentEdge);
+        Ui.FillCircle(g, Rectangle.Inflate(mark, -edge, -edge), !Enabled ? p.Sunken : Checked ? hover ? p.AccentHover : p.Accent : hover ? p.Sunken : p.Surface);
         if (!Checked) return;
         var dot = (mark.Width - Ui.Scale(this, 8)) / 2;
         Ui.FillCircle(g, Rectangle.Inflate(mark, -dot, -dot), Enabled ? p.AccentText : p.Disabled);
@@ -118,15 +124,18 @@ public sealed class UiSwitch : CheckBox, IThemed
         AutoSize = true; UseMnemonic = false; Font = Ui.Body; Margin = new(0, 0, 8, 4);
     }
     public override Size GetPreferredSize(Size proposedSize) => ChoicePainter.Preferred(this, 52, 30, proposedSize);
+    private bool hover;
+    protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var p = Colors; var g = e.Graphics;
         var mark = ChoicePainter.Begin(g, this, p, 52, 30, Focused && ShowFocusCues, 17);
-        var fill = !Enabled || !Checked ? p.Sunken : p.Accent;
-        var border = !Enabled ? p.Border : !Checked ? p.ControlBorder : p.AccentEdge;
+        var fill = !Enabled || !Checked ? p.Sunken : hover ? p.AccentHover : p.Accent;
+        var border = !Enabled ? p.Border : !Checked ? hover ? p.Foreground : p.ControlBorder : p.AccentEdge;
         Ui.DrawBox(g, mark, mark.Height / 2, fill, border, Ui.Scale(this, 2));
         var knob = Ui.Scale(this, 20); var side = (mark.Height - knob) / 2;
-        Ui.FillCircle(g, new(Checked ? mark.Right - side - knob : mark.Left + side, mark.Top + side, knob, knob), !Enabled ? p.Disabled : Checked ? p.AccentText : p.Muted);
+        Ui.FillCircle(g, new(Checked ? mark.Right - side - knob : mark.Left + side, mark.Top + side, knob, knob), !Enabled ? p.Disabled : Checked ? p.AccentText : hover ? p.Foreground : p.Muted);
     }
 }

@@ -49,6 +49,7 @@ internal sealed class TrayMenu : ContextMenuStrip
     private bool tipShown;
     internal Palette Colors { get; private set; } = Palette.For(ThemeChoice.Light);
     public TrayMenuItem Startup { get; }
+    private TrayMenuItem? record;
 
     public TrayMenu(string? startupBlocked, Action startup)
     {
@@ -67,9 +68,19 @@ internal sealed class TrayMenu : ContextMenuStrip
         return item;
     }
 
-    /// <summary>Shows the current state. An existing registration can still be turned off when a new one is blocked.</summary>
-    public void Refresh(bool startupOn, ThemeChoice theme)
+    /// <summary>The row that starts a recording, or ends the one that runs.</summary>
+    public void AddRecording(Action action, string? hint) { record = Add("", UiIcon.Record, action, hint); ShowRecording(false); }
+    private void ShowRecording(bool running)
     {
+        if (record is null) return;
+        record.Text = running ? "Stoppa och granska" : "Spela in…";
+        record.Icon = running ? UiIcon.Stop : UiIcon.Record;
+    }
+
+    /// <summary>Shows the current state. An existing registration can still be turned off when a new one is blocked.</summary>
+    public void Refresh(bool startupOn, ThemeChoice theme, bool recording = false)
+    {
+        ShowRecording(recording);
         Startup.Checked = startupOn;
         Startup.Enabled = startupBlocked is null || startupOn;
         Startup.Text = Startup.Enabled ? StartupText : StartupText + " (spärrad i OneDrive)";

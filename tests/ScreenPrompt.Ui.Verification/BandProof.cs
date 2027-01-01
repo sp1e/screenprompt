@@ -42,7 +42,7 @@ internal static class BandProof
         yield return Draw(Band(WayStop.Review), 1200, band => { band.FocusedItem = 0; band.PreviewFocus = true; });
         yield return Draw(Band(WayStop.Review), 1200, band => { band.PreviewFocus = true; band.SetStopEnabled(WayStop.HandOver, false); });
         foreach (var width in new[] { 640, 412, 280 })
-            yield return Draw(Band(WayStop.Record, true), width, band => { band.SetStatus(WayStop.Record, width == 640 ? "Spelar in 00:27 / 05:00" : "00:27"); band.Recording = true; });
+            yield return Draw(Band(WayStop.Record, true), width, band => { band.SetStatus(WayStop.Record, width == 640 ? "00:27 av 05:00" : "00:27"); band.Recording = true; });
         yield return Draw(Band(WayStop.Review, true), 412, band => Program.HoverStop(band, WayStop.Record));
         yield return Draw(Band(WayStop.Review, true), 412, band => band.PreviewFocus = true);
     }
@@ -57,7 +57,7 @@ internal static class BandProof
             (WayStop.Review, 1200, false, band => { band.SetStatus(WayStop.HandOver, "Bilden är kopierad"); band.SetPassed(WayStop.HandOver, true); }),
             (WayStop.Record, 440, false, band => band.Current = WayStop.Review),
             (WayStop.Record, 412, true, band => band.Current = WayStop.HandOver),
-            (WayStop.Record, 640, true, band => { band.Recording = true; band.SetStatus(WayStop.Record, "Spelar in 00:28 / 05:00"); }),
+            (WayStop.Record, 640, true, band => { band.Recording = true; band.SetStatus(WayStop.Record, "00:28 av 05:00"); }),
         })
             foreach (var time in Times)
             {

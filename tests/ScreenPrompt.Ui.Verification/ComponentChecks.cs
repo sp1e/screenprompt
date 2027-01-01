@@ -411,6 +411,32 @@ internal static partial class Program
         Record("List rows read out title and detail", list.GetItemText(list.Items[0]) == "Bild 1, 4,20 s");
         var busy = 0; button.Click += (_, _) => busy++; button.Busy = true; button.PerformClick(); button.Busy = false; button.PerformClick();
         Record("A busy button ignores clicks", busy == 1);
+        CheckPointer();
+    }
+
+    /// <summary>What can be clicked answers the pointer, and goes back when the pointer leaves.</summary>
+    private static void CheckPointer()
+    {
+        const int leave = 0x02A3;
+        Control[] choices = [new UiCheckBox { Text = "Mikrofon" }, new UiCheckBox { Text = "Datorljud", Checked = true }, new UiRadioButton { Text = "Hela skärmen" }, new UiRadioButton { Text = "Område", Checked = true }, new UiSwitch { Text = "Ljud" }, new UiSwitch { Text = "Video", Checked = true }];
+        using var danger = new UiButton { Text = "Kasta inspelningen", Role = ButtonRole.Danger, Size = new(220, 44) };
+        using var stand = new Stand([.. choices, danger]);
+        var deaf = new List<string>();
+        foreach (var choice in choices)
+        {
+            choice.Size = choice.GetPreferredSize(Size.Empty);
+            using var rest = Picture(choice); // Windows tells a control that the pointer has left as soon as messages are handled, since the real pointer is elsewhere.
+            MouseMove(choice, Center(choice.ClientRectangle), false);
+            using var over = Picture(choice); Native.SendMessage(choice.Handle, leave, 0, 0);
+            using var left = Picture(choice);
+            if (Same(rest, over) || !Same(rest, left)) deaf.Add(choice.Text);
+        }
+        Record("Boxes, radio buttons and switches answer the pointer" + (deaf.Count > 0 ? ": " + string.Join(", ", deaf) : ""), deaf.Count == 0);
+        Color Ground() { using var picture = Picture(danger); return picture.GetPixel(danger.Width / 2, 6); }
+        var colors = Palette.For(ThemeChoice.Light); var middle = Center(danger.ClientRectangle);
+        var calm = Ground(); MouseMove(danger, middle, false); var hot = Ground(); MouseDown(danger, middle); var pressed = Ground();
+        Native.SendMessage(danger.Handle, leave, 0, 0); Native.ReleaseCapture();
+        Record("A red button darkens in two steps: under the pointer and pressed", calm.ToArgb() == colors.Danger.ToArgb() && hot.ToArgb() == colors.DangerHover.ToArgb() && pressed.ToArgb() == colors.DangerPressed.ToArgb());
     }
 
     private static void CheckDrawingHandles()

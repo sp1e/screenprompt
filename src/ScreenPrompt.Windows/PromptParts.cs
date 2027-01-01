@@ -166,13 +166,17 @@ public sealed class PromptStatus : Control, IThemed
 
     private Font TextFont => Ui.FontFor(this, Kind == StatusKind.Error ? TextStep.Strong14 : TextStep.Small14);
     private int TextLeft => Kind == StatusKind.Plain ? 0 : Ui.Scale(this, 28);
+    // The icon and the first row share a line, as tall as the taller of them.
+    private int IconSize => Ui.Scale(this, 20);
+    private int LineHeight => Ui.Measure("M", TextFont).Height;
+    private int Around => Math.Max(0, IconSize - LineHeight) + Ui.Scale(this, 4);
     /// <summary>Height of the line when its text takes this many rows.</summary>
-    internal int HeightFor(int rows) => Math.Max(Ui.Scale(this, 24), Ui.Measure(" ", TextFont).Height * rows + Ui.Scale(this, 4));
+    internal int HeightFor(int rows) => LineHeight * rows + Around;
     public override Size GetPreferredSize(Size proposedSize)
     {
         var limit = proposedSize.Width is > 1 and < short.MaxValue ? proposedSize.Width : 0;
         var text = Ui.Measure(Text.Length == 0 ? " " : Text, TextFont, limit > TextLeft ? limit - TextLeft : 0);
-        return new(TextLeft + text.Width + 1, Math.Max(Ui.Scale(this, 24), text.Height + Ui.Scale(this, 4)));
+        return new(TextLeft + text.Width + 1, text.Height + Around);
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -180,16 +184,17 @@ public sealed class PromptStatus : Control, IThemed
         var g = e.Graphics;
         Ui.Fill(g, ClientRectangle, BackColor);
         var ink = Kind == StatusKind.Error ? Colors.Danger : ForeColor;
-        int size = Ui.Scale(this, 20), top = Ui.Scale(this, 2);
-        if (Kind == StatusKind.Busy) Ui.DrawSpinner(g, new(1, top + 1, size - 2, size - 2), ink, angle, Ui.Scale(this, 3));
-        else if (Kind != StatusKind.Plain) UiIcons.Draw(g, Kind switch { StatusKind.Done => UiIcon.Check, StatusKind.Info => UiIcon.Info, _ => UiIcon.Warning }, new(0, top, size, size), ink);
-        Ui.DrawParagraph(g, Text, TextFont, new(TextLeft, top + Ui.Drop(TextFont), Math.Max(1, Width - TextLeft), Height), ink);
+        int size = IconSize, line = LineHeight, row = Math.Max(size, line), top = Ui.Scale(this, 2);
+        var mark = new RectangleF(0, top + (row - size) / 2f, size, size);
+        if (Kind == StatusKind.Busy) Ui.DrawSpinner(g, Rectangle.Round(RectangleF.Inflate(mark, -1, -1)), ink, angle, Ui.Scale(this, 3));
+        else if (Kind != StatusKind.Plain) UiIcons.Draw(g, Kind switch { StatusKind.Done => UiIcon.Check, StatusKind.Info => UiIcon.Info, _ => UiIcon.Warning }, mark, ink);
+        Ui.DrawParagraph(g, Text, TextFont, new(TextLeft, top + (row - line) / 2 + Ui.Drop(TextFont), Math.Max(1, Width - TextLeft), Height), ink);
     }
 }
 
 /// <summary>Field for a long text inside a UiField. The scroll bar shows only while the text is taller than the field, and then it stands
 /// beside the frame instead of inside the text's margin.</summary>
-public sealed class PromptTextArea : TextBox
+public class PromptTextArea : TextBox
 {
     private const int VerticalBar = 1, LineScroll = 0x00B6, LineCount = 0x00BA;
     private bool scrolls = true;

@@ -30,7 +30,7 @@ internal interface IRecordingHost
 
 /// <summary>One recording at a time, from the question of what to record until everything is released. It owns the recorder, the work folder,
 /// the bar and the drawing layer. Used from the user interface thread.</summary>
-internal sealed class RecordingRun(IRecordingHost host, Control dispatcher, bool shortcutWorks, CancellationToken lifetime)
+internal sealed class RecordingRun(IRecordingHost host, Control dispatcher, bool shortcutWorks, CancellationToken lifetime, bool captureShortcutWorks = true)
 {
     private const int MaxPictures = 100;
     private readonly List<double> bookmarks = [];
@@ -49,6 +49,8 @@ internal sealed class RecordingRun(IRecordingHost host, Control dispatcher, bool
     public bool HidesWindows => Phase != RecordingPhase.Idle;
     /// <summary>The recorder is at work, also while it finishes the file.</summary>
     public bool IsActive => Phase is RecordingPhase.Recording or RecordingPhase.Stopping;
+    /// <summary>The bar has opened, without taking the focus from the window the user is in.</summary>
+    public event Action? BarShown;
     public double ElapsedSeconds => client?.ElapsedSeconds ?? 0;
 
     /// <summary>Returns false when there is no bar to show.</summary>
@@ -124,12 +126,13 @@ internal sealed class RecordingRun(IRecordingHost host, Control dispatcher, bool
     }
     private void ShowBar(CaptureClient active, CaptureRequest request, RecordingInkOverlay layer)
     {
-        var opened = bar = new(active, request, layer);
+        var opened = bar = new(active, request, layer, shortcutWorks, captureShortcutWorks);
         opened.StopRequested += () => _ = StopAsync();
         opened.CancelRequested += () => { if (host.ConfirmDiscard(opened)) _ = StopAsync(discard: true); };
         opened.SnapshotRequested += () => _ = TakePictureAsync();
         opened.Show();
         if (!shortcutWorks) opened.ShowNotice("Inspelningens kortkommando är upptaget. Använd knappen Stoppa och granska.");
+        BarShown?.Invoke();
     }
     // The recorder reports from its own thread, and a report can arrive after its recording has been released.
     private void FollowClient(CaptureClient active)

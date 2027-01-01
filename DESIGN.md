@@ -23,6 +23,7 @@ colors:
   ring-y: "#1B1A17"
   fara: "#B3261E"
   fara-h: "#971D16"
+  fara-n: "#7D1B15"
   fara-yta: "#FBECEA"
   pa-fara: "#FFFFFF"
   spelar: "#FF5A4F"
@@ -50,6 +51,7 @@ colors:
   dark-ring-y: "#FFC61A"
   dark-fara: "#FF9C93"
   dark-fara-h: "#FFB5AE"
+  dark-fara-n: "#E68C84"
   dark-fara-yta: "#3A2422"
   dark-pa-fara: "#2A0F0C"
   dark-spelar: "#B3261E"
@@ -356,7 +358,7 @@ Paletten består av neutrala grå ytor, varmsvart text och en signalgul färg. F
 
 ### Fara och inspelning
 
-- **Fara** (`fara`, `fara-h`, `pa-fara`): fel, åtgärder som kastar arbete och pricken vid rubriken `Inspelning pågår`.
+- **Fara** (`fara`, `fara-h`, `fara-n`, `pa-fara`): fel, åtgärder som kastar arbete och pricken vid rubriken `Inspelning pågår`.
 - **Fara, yta** (`fara-yta`): hover och nedtryckt på farliga knappar utan fyllning i Windows. Webben definierar variabeln och använder den inte.
 - **Spelar in** (`spelar`): den röda noden i bandet medan inspelningen pågår.
 - **Ram** (`ram`): den färgade ramen i tidslinjen och webbens förvalda ritfärg. Den hör till bildens innehåll.
@@ -422,7 +424,7 @@ Webben laddar Regular, SemiBold och Bold från `web/fonts/` med `font-display: s
 
 Bandets text har egna steg, som står under Ledbandet. Texten i tidslinjens rutor är 12/600.
 
-Overpass står högt i raden. Kontroller med fast höjd sänker texten 0,09 em på webben (`top: .09em`) och lika mycket i Windows (`UiFonts.Drop`). Mittpunkten saknar bredd i Overpass. Webben hämtar det tecknet från reservtypsnittet och Windows rättar typsnittet i minnet.
+Overpass står högt i raden. Kontroller med fast höjd sänker texten 0,09 em på webben (`top: .09em`). Windows mäter versalernas höjd i typsnittet och ställer deras mitt i radens mitt (`UiFonts.DropOf`). Mittpunkten saknar bredd i Overpass. Webben hämtar det tecknet från reservtypsnittet och Windows rättar typsnittet i minnet.
 
 ### Named Rules
 
@@ -438,7 +440,7 @@ Nästa handling är gul och har en fast plats.
 
 - **Webben:** foten ligger fast i fönstrets nederkant med beskedet till vänster och primärknappen längst till höger, 56 px hög. Den heter `Starta inspelning` eller `Stoppa` på Spela in, `Vidare till prompten` på Granska, `Kopiera prompt` på Lämna över och `Behåll bilden` i bildeditorn.
 - **Windows, granskning:** foten har beskedet till vänster och primärknappen till höger: `Transkript och prompt…` i videogranskningen, `Kopiera prompt och bilder` i promptgranskningen och `Kopiera bild` i bildeditorn.
-- **Windows, hemmet och snabbpanelen:** primärknappen ligger överst, `Ny skärmbild`. Under inspelning är `Stoppa och granska` gul i snabbpanelen.
+- **Windows, hemmet och snabbpanelen:** primärknappen ligger överst, `Ny skärmbild`. Under inspelning är `Stoppa och granska` gul i båda.
 - **Windows, inspelningsraden:** `Stoppa och granska` ligger först i raden, under bandet.
 
 ### Webben
@@ -479,7 +481,7 @@ Arbetsytan är platt. Djup kommer av ytfärg, linjer och kanter. Skuggan hör ti
 - **Fråga, ljust** (`0 14px 34px rgba(27,26,23,.22)`): webbens frågeruta.
 - **Fråga, mörkt** (`0 14px 34px rgba(0,0,0,.5)`): samma ruta i mörkt tema.
 
-Bakom frågan ligger `rgba(10,11,12,.6)`. Områdesvalet i Windows använder samma toning över skärmen. Snabbpanelen i Windows har systemets egen skugga, och övriga fönster får `fonsterkant` som ram i Windows 11.
+Bakom frågan ligger `rgba(10,11,12,.6)`. Områdesvalet i Windows använder samma toning över skärmen och visar markeringens mått i en ruta bredvid den. Ritläget under en inspelning har en slöja på 22 % (`rgba(36,40,44,.22)`), så att skärmen går att läsa medan musen ritar. Snabbpanelen i Windows har systemets egen skugga, och övriga fönster får `fonsterkant` som ram i Windows 11.
 
 Rörelse används för pågående arbete: ringen snurrar ett varv på 1 s på webben och pricken vid `Inspelning pågår` pulserar på 1,6 s. Båda står still när användaren begär mindre rörelse. I Windows står ringen still när systemets effekter är avstängda. Pilen i en utfällbar rubrik vrids på 0,15 s. Webbens band byter läge utan övergång. I Windows visar bandet bytet på 300 ms, se Ledbandet.
 
@@ -506,7 +508,7 @@ Bandet är navigering och lägesrad. Varje stopp visar en nod, namnet och läget
 - **Här:** ett block i `plats` med fylld nod och fetare namn. Det går över bandets hela höjd.
 - **Passerat:** fylld nod med bock. Det kompakta bandet saknar bocken. Linjen fram till stoppet är heldragen.
 - **Kvar:** ihålig nod och streckad linje, 8 px streck och 8 px lucka. I Windows fördelas luckorna så att linjen börjar och slutar med ett helt streck.
-- **Spelar in:** noden vid Spela in är röd (`spelar`) och läget visar tiden.
+- **Spelar in:** noden vid Spela in är röd (`spelar`) och läget visar tiden, `00:27 av 05:00`. Siffrorna har samma bredd i Windows, så texten efter klockan står still.
 - **Hover:** namnet får en 2 px understrykning. I Windows får stoppet också en yta med 10 % av bandets textfärg, och 22 % när det är nedtryckt. Kontrasttema har bara understrykningen.
 - **Spärrat, Windows:** stoppets färg blandas med 35 % av bandets färg och går inte att välja. Webbens stopp går alltid att välja.
 
@@ -544,11 +546,11 @@ Alla knappar är 44 px höga med radien 6 px och 16 px sidmarginal. Den stora ä
 
 - **Primär:** en per fönster eller stopp.
 - **Lägets handling:** huvudsaken i den öppna fliken eller raden, till exempel `Ta bild` eller `Ta bort mittavsnitt`.
-- **Hover och nedtryckt:** neutrala knappar går till `sjunk` och `sjunk2`, och kanten blir `text`. Primärknappen går till `gul-h` och `gul-n`.
+- **Hover och nedtryckt:** neutrala knappar går till `sjunk` och `sjunk2`, och kanten blir `text`. Primärknappen går till `gul-h` och `gul-n`, Fara till `fara-h` och `fara-n`.
 - **Intryckt val:** gul yta, mörk text och kant i `text`.
 - **Spärrad:** `sjunk`, `linje` och `sparr`. En tyst knapp behåller sin genomskinliga yta.
 - **Upptagen, Windows:** en ring ersätter ikonen och klick ignoreras. Webben visar ringen i foten.
-- **Kortkommando:** står efter texten i en ruta med 1 px kant och radien 4 px.
+- **Kortkommando:** står efter texten i en ruta med 1 px kant och radien 4 px. Kanten är textens färg med 55 % täckning, så att knappens namn syns mest.
 
 ### Fokus
 
@@ -563,10 +565,10 @@ Segmentknappar på webben har en 3 px ring innanför kanten. Listrader i Windows
 - **Skrivskyddat:** `sjunk` med kant i `linje`. Texten behåller full färg.
 - **Spärrat:** samma yta och kant, med text i `sparr`.
 - **Fel:** 2 px kant i `fara`. En mening intill eller i foten säger vad som är fel.
-- **Kryssruta och radioknapp:** 22 px, 2 px kant. Vald är gul med mörkt tecken. Webben använder kryssrutor, växlar och segment.
+- **Kryssruta och radioknapp:** 22 px, 2 px kant. Vald är gul med mörkt tecken. Webben använder kryssrutor, växlar och segment. Under pekaren i Windows får en tom ruta `sjunk` och kant i `text`, och en vald går till `gul-h`. Växeln svarar på samma sätt.
 - **Växel:** 52 × 30 px med 20 px knopp. Används för mikrofon och datorljud.
 - **Reglage:** 6 px spår och 22 px gul knopp med 3 px mörk kant.
-- **Listruta:** 44 px hög, 40 px på bandet. I Windows är den valda raden gul med bock. Webben använder webbläsarens lista.
+- **Listruta:** 44 px hög, 40 px på bandet. I Windows är den valda raden gul med bock, och rutan får `sjunk` och kant i `text` under pekaren och medan listan är öppen. På bandet tonas ytan mot bandets textfärg. Webben använder webbläsarens lista.
 
 ### Flikar och segment
 
@@ -611,7 +613,7 @@ Förlopp med känd andel visas i en 12 px stapel i `text` på `sjunk2`. Varnings
 
 ### Frågor
 
-Rubriken är frågan och knapparna är svaren, till exempel `Fortsätt redigera` och `Stäng utan att spara`. Svaret som behåller arbetet står först och har fokus på webben. I Windows står det först i en rad och sist när knapparna ligger under varandra. Esc och stängknappen ger det svaret. Svar som kastar arbete har rollen Fara. Webbens ruta är högst 520 px bred.
+Rubriken är frågan och knapparna är svaren, till exempel `Fortsätt redigera` och `Stäng utan att spara`. Svaret som behåller arbetet står först och har fokus på webben. I Windows står det först i en rad och sist när knapparna ligger under varandra. Esc och stängknappen ger det svaret. Svar som kastar arbete har rollen Fara. I en fråga med tre svar, där ett sparar, har svaret som kastar arbete rollen Fara, text. Webbens ruta är högst 520 px bred.
 
 ### Navigation
 

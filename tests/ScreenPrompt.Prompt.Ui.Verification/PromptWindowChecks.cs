@@ -246,6 +246,8 @@ internal static class PromptWindowChecks
         PromptProof.NativeMethods.Insert(PromptProof.Input(dialog), new string('å', 50)); Application.DoEvents();
         record("Text over the limit is cut with a notice", before == 0 && PromptProof.Input(dialog).TextLength == 20 && notice.Visible && notice.Text.Contains("20", StringComparison.Ordinal));
         record("The notice stands clear of the field and the buttons", Apart(dialog));
+        PromptProof.NativeMethods.PressEnter(PromptProof.Input(dialog)); Application.DoEvents();
+        record("Enter in the text field uses the text", dialog.DialogResult == DialogResult.OK && !PromptProof.Input(dialog).Text.Contains('\n'));
     }
 
     private static void CheckExternalWindow()

@@ -21,6 +21,7 @@ public sealed class EditedProject(VideoProject project)
     /// <summary>True from the start: a new recording is unsaved work until SaveAsync or MarkSaved.</summary>
     public bool HasUnsavedWork => version != savedVersion;
     public int UndoCount => undo.Count;
+    public int RedoCount => redo.Count;
     public event Action<ProjectChange>? Changed;
 
     /// <summary>Changes the video with one undo step. Returns false, with the project as it was, when the change leaves no valid video.</summary>

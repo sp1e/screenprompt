@@ -134,6 +134,9 @@ internal static partial class Program
             Record("The menu shows whether autostart is on", off && menu.Startup is { Checked: true, Enabled: true, Icon: UiIcon.Check } && menu.Colors.Dark);
             foreach (ToolStripItem item in menu.Items) item.PerformClick();
             Record("Menu rows run their action", string.Join("|", ran) == "bild|autostart");
+            menu.AddRecording(() => ran.Add("inspelning"), "F2"); var record = (TrayMenuItem)menu.Items[^1]; var start = (record.Text, record.Icon);
+            menu.Refresh(true, ThemeChoice.Dark, recording: true); var stop = (record.Text, record.Icon); menu.Refresh(true, ThemeChoice.Dark);
+            Record("The menu says whether F2 starts or stops a recording", start == ("Spela in…", UiIcon.Record) && stop == ("Stoppa och granska", UiIcon.Stop) && (record.Text, record.Icon) == start);
             Record("A menu row reads its shortcut", ((ToolStripMenuItem)menu.Items[0]).ShortcutKeyDisplayString == "F1");
             _ = menu.Handle;
             RecordingWindows.SetExcluded(menu.Handle, true); var hidden = OutOfVideo(menu.Handle);

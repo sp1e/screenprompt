@@ -228,7 +228,7 @@ public sealed partial class VideoReviewForm : Form
     private void UpdateListActions()
     {
         EnableStep(undoButton, edited.UndoCount > 0);
-        EnableStep(redoButton, redoSteps > 0);
+        EnableStep(redoButton, edited.RedoCount > 0);
         restoreCut.Enabled = cuts.SelectedIndex >= 0;
         removeCover.Enabled = covers.SelectedIndex >= 0;
         openBookmark.Enabled = !busy && bookmarks.SelectedIndex >= 0;
@@ -298,12 +298,16 @@ public sealed partial class VideoReviewForm : Form
         syncing = true;
         try { themes.SelectedIndex = narrowThemes.SelectedIndex = (int)theme; }
         finally { syncing = false; }
-        Palette.Apply(this, theme);
+        Palette.Refresh(this, theme);
         preview.Invalidate();
     }
 
+    // The window is drawn before it is seen, so that it does not open as an empty surface.
+    protected override void OnLoad(EventArgs e) { Native.Cloak(this, true); base.OnLoad(e); }
     protected override void OnShown(EventArgs e)
     {
+        try { Native.DrawNow(this); }
+        finally { Native.Cloak(this, false); }
         base.OnShown(e);
         if (!DiagnosticMode) SetPosition(Project.TrimStart);
     }

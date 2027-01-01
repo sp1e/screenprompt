@@ -20,8 +20,6 @@ public sealed class EditorForm : PromptScaledForm
     /// <summary>The user chose Lämna över in the band. Without a listener the picture is copied.</summary>
     public event EventHandler? HandOverRequested;
     private int savedVersion;
-    // Markings that Redo can bring back. A new marking empties them.
-    private int undone;
     private string? delivered;
     private readonly bool ownerSaves;
     private readonly AnnotationDocument document;
@@ -54,7 +52,7 @@ public sealed class EditorForm : PromptScaledForm
         KeyPreview = true;
         canvas = Ui.Role(new AnnotationCanvas(document) { Dock = DockStyle.Fill, TabIndex = 2 }, UiRole.Stage);
         canvas.Initialize();
-        canvas.Changed += () => { undone = 0; MarkEdited(); };
+        canvas.Changed += MarkEdited;
         appearance = new(AppSettings.Load().Theme);
         band.Trailing = appearance;
         appearance.OnBand(true);
@@ -178,7 +176,7 @@ public sealed class EditorForm : PromptScaledForm
     }
     private void UpdateSteps()
     {
-        bool back = document.Count > 0, forward = undone > 0;
+        bool back = document.Count > 0, forward = document.RedoCount > 0;
         // A dimmed button loses the focus, and the keys belong to the picture.
         if (undo.Focused && !back || redo.Focused && !forward) canvas.Focus();
         undo.Enabled = back;
@@ -194,8 +192,8 @@ public sealed class EditorForm : PromptScaledForm
     private void MarkDelivered(string word, string text) { savedVersion = Version; delivered = word; message.Show(text, StatusKind.Done); UpdateBand(); }
 
     private void MarkEdited() { Version++; delivered = null; UpdateStatus(); Edited?.Invoke(); }
-    private void Undo() { if (document.Undo()) { undone++; MarkEdited(); } canvas.Invalidate(); }
-    private void Redo() { if (document.Redo()) { undone--; MarkEdited(); } canvas.Invalidate(); }
+    private void Undo() { if (document.Undo()) MarkEdited(); canvas.Invalidate(); }
+    private void Redo() { if (document.Redo()) MarkEdited(); canvas.Invalidate(); }
     private void ShowError(string heading, string? explanation = null)
     {
         if (DiagnosticMode) message.Show(explanation is null ? heading + "." : $"{heading}. {explanation}", StatusKind.Error);

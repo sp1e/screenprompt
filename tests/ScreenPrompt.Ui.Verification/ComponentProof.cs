@@ -60,7 +60,7 @@ internal static class ComponentProof
             ("stang-editorn", new(new("Stänga utan att kopiera eller spara bilden?", "Bilden med dina markeringar är inte kopierad eller sparad.") { Title = "Osparade markeringar" },
                 new("Fortsätt redigera", DialogResult.No), new MessageChoice("Stäng utan att spara", DialogResult.Yes, ButtonRole.Danger))),
             ("tre-svar", new(new("Vill du spara ett redigerbart projekt innan du stänger?", "Projektet innehåller originalvideo och källjud. En redan kopierad videofil påverkas inte.") { Title = "Osparade redigeringar", Stacked = true },
-                new("Fortsätt redigera", DialogResult.Cancel, ButtonRole.Quiet, Hint: "Esc"), new MessageChoice("Spara projektet", DialogResult.Yes, ButtonRole.Primary, UiIcon.Save), new MessageChoice("Stäng utan att spara", DialogResult.No))),
+                new("Fortsätt redigera", DialogResult.Cancel, ButtonRole.Quiet, Hint: "Esc"), new MessageChoice("Spara projektet", DialogResult.Yes, ButtonRole.Primary, UiIcon.Save), new MessageChoice("Stäng utan att spara", DialogResult.No, ButtonRole.DangerText))),
             ("sokvag", new(new("Vill du spara en kopia av inspelningen?", "Inspelningen är klar, men den kunde inte öppnas för granskning. Videon finns här:") { Path = @"C:\Users\demo\.screenprompt\work\session-3f9a1c7e5b2d4860a4c1d9e7f0b38a62\recording.mp4", PathNote = "Mappen rensas automatiskt." },
                 new("Spara inte", DialogResult.No), new MessageChoice("Spara en kopia…", DialogResult.Yes, ButtonRole.Primary, UiIcon.Save))),
             ("besked", new(new("Skärmbilden kunde inte tas", "Kontrollera skärmen och försök igen."), new("OK", DialogResult.OK, ButtonRole.Primary))),

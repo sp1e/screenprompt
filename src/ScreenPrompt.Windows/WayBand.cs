@@ -121,12 +121,17 @@ public sealed partial class WayBand : UiItemControl
     {
         var name = Ui.Measure(Names[index], NameFont(here)).Width;
         if (status[index] is not { Length: > 0 } text || !withStatus || compact && !here) return name + 1;
-        // The clock of a recording gets the room of its widest digits, so that the block and the line after it stand still while it counts.
-        if (recording && here) text = Digits().Replace(text, UiFonts.WidestDigit(StatusFont(here)).ToString());
-        var second = Ui.Measure(text, StatusFont(here)).Width;
+        var second = WordWidth(text, StatusFont(here), recording && here);
         return (compact ? name + S(8) + second : Math.Max(name, second)) + 1;
     }
-    [GeneratedRegex("[0-9]")] private static partial Regex Digits();
+    /// <summary>The clock of a recording gives each digit the room of the widest one, so that the text and the line after it stand still while it counts.</summary>
+    private static int WordWidth(string text, Font font, bool clock) => clock ? Pieces(text, font).Sum(piece => piece.Width) : Ui.Measure(text, font).Width;
+    private static IEnumerable<(string Text, int Width, bool Digit)> Pieces(string text, Font font)
+    {
+        var digit = Ui.Measure(UiFonts.WidestDigit(font).ToString(), font).Width;
+        foreach (Match piece in DigitOrText().Matches(text)) yield return char.IsAsciiDigit(piece.Value[0]) ? (piece.Value, digit, true) : (piece.Value, Ui.Measure(piece.Value, font).Width, false);
+    }
+    [GeneratedRegex("[0-9]|[^0-9]+")] private static partial Regex DigitOrText();
     private int ContentWidth(int index, int here, bool named, bool withStatus = true)
     {
         var width = Node + (named ? NodeGap + TextWidth(index, withStatus, index == here) : 0);

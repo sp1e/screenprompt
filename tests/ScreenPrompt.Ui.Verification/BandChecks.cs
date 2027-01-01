@@ -101,14 +101,24 @@ internal static partial class Program
     private static void CheckRecordingClock()
     {
         WayMotion.Forced = true;
-        using var band = new WayBand { Width = 640, Compact = true, Recording = true }; band.SetStatus(WayStop.Record, "Spelar in 00:27 / 05:00");
+        using var band = new WayBand { Width = 640, Compact = true, Recording = true }; band.SetStatus(WayStop.Record, "00:27 av 05:00");
         using var stand = new Stand(band); band.Refresh();
-        band.SetStatus(WayStop.Record, "Spelar in 00:28 / 05:00");
+        band.SetStatus(WayStop.Record, "00:28 av 05:00");
         Record("The clock of a recording changes at once and starts no timer", !band.Moving);
         var places = Enumerable.Range(0, 60).Select(second => { band.SetStatus(WayStop.Record, $"00:{second:00} av 05:00"); return (band.ItemBounds(0), band.ItemBounds(1), band.ItemBounds(2)); }).Distinct().Count();
         Record($"The stops stand still while the clock counts a minute ({places} placering)", places == 1);
+        // Everything to the right of the digit that changes: "av 05:00" and the line.
+        (byte[] All, byte[] After) Shown(string text) { band.SetStatus(WayStop.Record, text); return (InkFrom(band, 0), InkFrom(band, band.ItemBounds(0).Left + band.ItemBounds(0).Width * 3 / 4)); }
+        var narrow = Shown("01:11 av 05:00"); var wide = Shown("01:18 av 05:00");
+        Record("The text after the clock stands still when a wide digit follows a narrow one", narrow.After.SequenceEqual(wide.After) && !narrow.All.SequenceEqual(wide.All));
         band.Recording = false; var moving = band.Moving; PumpUntil(() => !band.Moving, TimeSpan.FromSeconds(3));
         Record("A stopped recording fades out the red once", moving && !band.Moving);
+    }
+
+    private static byte[] InkFrom(WayBand band, int left)
+    {
+        using var picture = Picture(band); using var part = picture.Clone(new Rectangle(left, 0, picture.Width - left, picture.Height), System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using var stream = new MemoryStream(); part.Save(stream, System.Drawing.Imaging.ImageFormat.Bmp); return stream.ToArray();
     }
 
     private static void CheckMotionOff()
@@ -166,7 +176,7 @@ internal static partial class Program
         Console.WriteLine($"Processor utan band: {Without(form, band, perMs):0.000} % av en kärna.");
         Console.WriteLine($"Processor i vila: {Processor(perMs, _ => { }):0.000} % av en kärna.");
         band.Compact = true; band.Recording = true; Rest(500);
-        Console.WriteLine($"Processor vid inspelning: {Processor(perMs, i => band.SetStatus(WayStop.Record, $"Spelar in 00:{i:00} / 05:00")):0.000} % av en kärna.");
+        Console.WriteLine($"Processor vid inspelning: {Processor(perMs, i => band.SetStatus(WayStop.Record, $"00:{i:00} av 05:00")):0.000} % av en kärna.");
     }
 
     private static double Without(Form form, WayBand band, double perMs)

@@ -105,7 +105,7 @@ public sealed class UiButton : Button, IThemed
         switch (Role)
         {
             case ButtonRole.Primary: return (down ? p.AccentPressed : over ? p.AccentHover : p.Accent, Color.Empty, p.AccentText, 0);
-            case ButtonRole.Danger: return (down || over ? p.DangerHover : p.Danger, Color.Empty, p.DangerText, 0);
+            case ButtonRole.Danger: return (down ? p.DangerPressed : over ? p.DangerHover : p.Danger, Color.Empty, p.DangerText, 0);
             case ButtonRole.Quiet: return (down ? p.SunkenDeep : over ? p.Sunken : BackColor, Color.Empty, p.Foreground, 0);
             case ButtonRole.QuietDanger: return (down || over ? p.DangerSurface : BackColor, Color.Empty, p.Danger, 0);
             case ButtonRole.DangerText: return (down || over ? p.DangerSurface : p.Surface, down || over ? p.Danger : p.ControlBorder, p.Danger, 1);

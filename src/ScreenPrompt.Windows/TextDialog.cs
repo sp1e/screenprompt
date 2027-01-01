@@ -5,7 +5,7 @@ namespace ScreenPrompt;
 /// <summary>Asks for a text of several lines, for a marking in a picture or a ready prompt.</summary>
 public sealed class TextDialog : PromptScaledForm
 {
-    private readonly LimitedTextBox input = new() { Multiline = true, ScrollBars = ScrollBars.Vertical, AccessibleName = "Text", TabIndex = 0 };
+    private readonly LimitedTextBox input = new() { AccessibleName = "Text", TabIndex = 0 };
     private readonly PromptLabel fullNotice = new("", TextStep.Strong14, UiRole.Danger) { Icon = UiIcon.Warning };
     private readonly PromptLabel description;
     private readonly UiField field;
@@ -75,8 +75,10 @@ public sealed class TextDialog : PromptScaledForm
     }
 
     // Windows cuts typed and pasted text at MaxLength without a word; EN_MAXTEXT is its only signal.
-    private sealed class LimitedTextBox : TextBox
+    private sealed class LimitedTextBox : PromptTextArea
     {
+        // Enter accepts the dialog, and Ctrl+Enter makes a new line.
+        public LimitedTextBox() => AcceptsReturn = false;
         private const int ReflectedCommand = 0x2111;
         private const int MaximumTextReached = 0x0501;
         public event Action? Full;

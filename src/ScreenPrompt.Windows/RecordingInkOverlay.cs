@@ -12,6 +12,8 @@ public sealed class RecordingInkOverlay : Form
     /// while the user draws the next one.</summary>
     private sealed record Layer(double Start, double End, Annotation[] Markings);
     private const double Open = 300;
+    /// <summary>Each state becomes a picture of its own in the finished video.</summary>
+    private const int MaxLayers = 48;
     // Tells the user that the mouse draws, and is thin enough to read through.
     private static readonly Color Veil = Color.FromArgb(56, 36, 40, 44);
 
@@ -33,6 +35,8 @@ public sealed class RecordingInkOverlay : Form
     public float StrokeWidth { get; set; } = 4;
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool CanExcludeFromCapture { get; private set; }
+    /// <summary>The user wants to draw, but the recording holds no more changes.</summary>
+    public event Action? Full;
     protected override bool ShowWithoutActivation => true;
     protected override CreateParams CreateParams { get { var created = base.CreateParams; created.ExStyle |= RecordingWindows.Layered; return created; } }
 
@@ -89,7 +93,8 @@ public sealed class RecordingInkOverlay : Form
     }
     protected override void OnMouseDown(MouseEventArgs e)
     {
-        if (!drawing || e.Button != MouseButtons.Left || layers.Count >= 48) return;
+        if (!drawing || e.Button != MouseButtons.Left) return;
+        if (layers.Count >= MaxLayers) { Full?.Invoke(); return; }
         if (Tool == AnnotationTool.Text)
         {
             using var excluded = RecordingWindows.ExcludeDialogs();

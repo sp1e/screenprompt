@@ -93,5 +93,8 @@ internal static partial class Program
         Record("Edge keys without a selection do nothing", changed.Count == 0);
         line.Enabled = false; line.Selection = cut; MouseMove(line, Track(50), false);
         Record("A disabled timeline offers no edge", line.Cursor != Cursors.SizeWE);
+        using var faded = Picture(line); line.Enabled = true; using var ready = Picture(line);
+        double Strength(Bitmap picture) => Enumerable.Range(0, picture.Width).Max(x => Enumerable.Range(0, picture.Height).Max(y => Contrast(picture.GetPixel(x, y), line.BackColor)));
+        Record($"A disabled timeline is paler than one in use ({Strength(ready):0.0} to {Strength(faded):0.0})", Strength(faded) < Strength(ready) * 0.7);
     }
 }

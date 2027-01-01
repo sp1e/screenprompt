@@ -289,7 +289,7 @@ public sealed partial class PromptReviewForm
         var shown = images.Items.Count > 0;
         previewField.Visible = shown;
         previewField.Bounds = new(x, y, width, height);
-        preview.Bounds = new(S(1), S(1), width - S(1) * 2, height - S(1) * 2);
+        preview.Bounds = new(S(4), S(4), width - S(8), height - S(8));
         return shown;
     }
 

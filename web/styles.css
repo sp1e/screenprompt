@@ -15,7 +15,7 @@ body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var
   --mark:#F3F4F4;--yta:#FFFFFF;--sjunk:#E9EBEC;--sjunk2:#DDE0E2;
   --text:#1B1A17;--damp:#555B61;--linje:#D3D7DA;--kant:#858C92;
   --gul:#FFC61A;--gul-h:#F4B900;--gul-n:#DFA700;--pa-gul:#1B1A17;
-  --fara:#B3261E;--fara-h:#971D16;--fara-yta:#FBECEA;--pa-fara:#FFFFFF;
+  --fara:#B3261E;--fara-h:#971D16;--fara-n:#7D1B15;--fara-yta:#FBECEA;--pa-fara:#FFFFFF;
   --band:#FFC61A;--band-text:#1B1A17;--plats:#1B1A17;--plats-text:#FFC61A;
   --scen:#26282A;--scen-text:#F2F2EF;--spar:#B9C0C5;--sparr:#666D73;
   --ring-i:#FFC61A;--ring-y:#1B1A17;
@@ -27,7 +27,7 @@ body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var
   --mark:#16181A;--yta:#1F2225;--sjunk:#2B2F33;--sjunk2:#393E43;
   --text:#F2F2EF;--damp:#B3B8BD;--linje:#363B40;--kant:#7B838A;
   --gul-h:#FFD24D;--gul-n:#E8B000;
-  --fara:#FF9C93;--fara-h:#FFB5AE;--fara-yta:#3A2422;--pa-fara:#2A0F0C;
+  --fara:#FF9C93;--fara-h:#FFB5AE;--fara-n:#E68C84;--fara-yta:#3A2422;--pa-fara:#2A0F0C;
   --band:#0A0B0C;--band-text:#FFC61A;--plats:#FFC61A;--plats-text:#1B1A17;
   --scen:#0A0B0C;--spar:#5A6269;--sparr:#8E959B;
   --ring-i:#16181A;--ring-y:#FFC61A;
@@ -92,6 +92,7 @@ button{cursor:pointer}
 .kn.fa1{color:var(--fara)}
 .kn.fa2{background:var(--fara);border-color:var(--fara);color:var(--pa-fara);font-weight:700}
 .kn.fa2:hover{background:var(--fara-h);border-color:var(--fara-h)}
+.kn.fa2:active{background:var(--fara-n);border-color:var(--fara-n)}
 .kn.stor{min-height:56px;padding:6px 26px;font-size:18px;gap:12px}
 .kn.lit{min-height:36px;padding:2px 12px;font-size:14px;gap:7px}
 .kn.ik{width:44px;padding:0}
@@ -100,7 +101,7 @@ button{cursor:pointer}
 .kn.q:disabled{background:transparent;border-color:transparent}
 .kn[aria-pressed="true"]{background:var(--gul);border-color:var(--text);color:var(--pa-gul)}
 .kn:focus-visible{box-shadow:0 0 0 2px var(--ring-i),0 0 0 5px var(--ring-y)}
-.tg{font-family:inherit;font-size:13px;font-weight:600;line-height:1;padding:4px 6px 3px;border:1px solid currentColor;border-radius:4px;white-space:nowrap}
+.tg{font-family:inherit;font-size:13px;font-weight:600;line-height:1;padding:4px 6px 3px;border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 55%,transparent);border-radius:4px;white-space:nowrap}
 .kn .tg{margin-left:2px}
 .snurr{width:18px;height:18px;border-radius:50%;border:3px solid currentColor;border-right-color:transparent;flex:none;animation:sp-snurr 1s linear infinite}
 @keyframes sp-snurr{to{transform:rotate(360deg)}}

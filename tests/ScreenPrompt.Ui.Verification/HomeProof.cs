@@ -49,8 +49,8 @@ internal static class HomeProof
         Microphones = [new("test-mic", "Mikrofon (USB-headset)", true)], SystemAudio = [new("test-system", "Högtalare (Realtek Audio)", true)],
     };
     internal static RecordingInkOverlay Ink() => new(new(0, 0, 64, 64), Path.GetTempPath(), () => 0);
-    internal static RecordingBarForm Bar(RecordingInkOverlay ink, double seconds = 27) =>
-        new(() => seconds, new() { Target = new("display", "Skärm 1"), Microphone = true, SystemAudio = true }, ink);
+    internal static RecordingBarForm Bar(RecordingInkOverlay ink, double seconds = 27, bool stopShortcut = true) =>
+        new(() => seconds, new() { Target = new("display", "Skärm 1"), Microphone = true, SystemAudio = true }, ink, stopShortcut);
 
     private static void Home(Action<Form, string> save)
     {
@@ -93,7 +93,7 @@ internal static class HomeProof
         full.ShowLiveText("Preliminär lokal livetext 20–40 s: Knappen Skicka hamnar långt ner, så på min skärm måste jag skrolla för att se den.");
         Descendants(full).OfType<UiButton>().Single(b => b.Text == "Ritläge").Toggled = true;
         save(full, "rad-livetext");
-        var warned = Bar(ink); warned.ShowNotice("Inspelningens kortkommando är upptaget. Använd knappen Stoppa och granska."); warned.ShowLiveText("Bearbetar lokal livetext… Ingen ljuduppladdning."); save(warned, "rad-varning");
+        var warned = Bar(ink, stopShortcut: false); warned.ShowNotice("Inspelningens kortkommando är upptaget. Använd knappen Stoppa och granska."); warned.ShowLiveText("Bearbetar lokal livetext… Ingen ljuduppladdning."); save(warned, "rad-varning");
         var last = Bar(ink); last.Finalizing(); save(last, "rad-fardigstaller");
         save(new RecordingPreparationForm(() => { }), "forbereder");
         var cancelled = new RecordingPreparationForm(() => { }); cancelled.RequestCancel(); save(cancelled, "avbryter");
@@ -135,7 +135,7 @@ internal static class HomeProof
     {
         using var menu = new TrayMenu(blocked, () => { });
         menu.Add("Öppna ScreenPrompt", UiIcon.Window, () => { }); menu.Add("Ny skärmbild", UiIcon.Region, () => { }, "F1");
-        menu.Add("Spela in / stoppa", UiIcon.Record, () => { }, "F2"); menu.Add("Öppna video…", UiIcon.Film, () => { });
+        menu.AddRecording(() => { }, "F2"); menu.Add("Öppna video…", UiIcon.Film, () => { });
         menu.Add("Öppna projekt…", UiIcon.File, () => { }); menu.Items.Add(menu.Startup); menu.Items.Add(new ToolStripSeparator()); menu.Add("Avsluta", UiIcon.Close, () => { });
         _ = menu.Handle;
         menu.Refresh(blocked is null, theme);

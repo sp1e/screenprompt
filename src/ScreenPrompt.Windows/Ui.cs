@@ -93,7 +93,7 @@ public static class Ui
     public static void DrawParagraph(Graphics g, string text, Font font, Rectangle bounds, Color color) =>
         TextRenderer.DrawText(g, MiddleDot.Spaced(text), font, bounds, color, Plain | TextFormatFlags.WordBreak | Kept);
 
-    internal static int Drop(Font font) => (int)Math.Round(UiFonts.Drop * (font.Unit == GraphicsUnit.Pixel ? font.Size : font.SizeInPoints * 96 / 72));
+    internal static int Drop(Font font) => UiFonts.DropOf(font);
 
     /// <summary>Two-part focus ring along the inside of the bounds. Returns what is left for the control itself.</summary>
     public static Rectangle FocusRing(Graphics g, Control control, Palette p, Rectangle bounds, int radius = 6)

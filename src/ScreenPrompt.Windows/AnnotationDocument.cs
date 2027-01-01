@@ -16,6 +16,7 @@ public sealed class AnnotationDocument(Bitmap source) : IDisposable
     private readonly List<Annotation> actions = [];
     private readonly Stack<Annotation> undone = [];
     public int Count => actions.Count;
+    public int RedoCount => undone.Count;
     internal IReadOnlyList<Annotation> Markings => actions;
 
     public void Add(Annotation annotation)

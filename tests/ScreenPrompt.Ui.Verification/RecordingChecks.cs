@@ -16,7 +16,7 @@ internal static partial class Program
         Record("The recording bar is out of the video before it is shown", bar.IsHandleCreated && OutOfVideo(bar.Handle));
         Offscreen(bar);
         var band = Inside(bar).OfType<WayBand>().Single();
-        Record("The band shows the time and leads to the review", band.StatusOf(WayStop.Record) == "Spelar in 00:27 / 05:00" && band.IsStopEnabled(WayStop.Review) && !band.IsStopEnabled(WayStop.HandOver));
+        Record("The band shows the time and leads to the review", band.StatusOf(WayStop.Record) == "00:27 av 05:00" && band.IsStopEnabled(WayStop.Review) && !band.IsStopEnabled(WayStop.HandOver));
         Titled<Button>(bar, "Ta bild").PerformClick(); Titled<Button>(bar, "Kasta inspelning").PerformClick(); Titled<Button>(bar, "Stoppa och granska").PerformClick();
         band.FocusedItem = (int)WayStop.Review; Press(band, Keys.Enter); bar.Close();
         Record("Buttons, band and close button ask for the right thing", string.Join("|", ran) == "bild|kasta|stopp|stopp|stopp" && !bar.IsDisposed);

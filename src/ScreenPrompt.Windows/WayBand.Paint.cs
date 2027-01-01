@@ -229,8 +229,14 @@ public sealed partial class WayBand
         var text = old ? before[index] : status[index];
         if (text is not { Length: > 0 }) return;
         var seen = share >= 1 ? 1 : old ? 1 - share / WordTurn : WayMotion.EaseOut((share - WordTurn) / (1 - WordTurn));
-        row.Width = Ui.Measure(text, font).Width + 2;
         row.Offset(0, (int)Math.Round(S(4) * (1 - seen)) * (old ? -1 : 1));
-        Ui.DrawText(g, text, font, row, Palette.Mix(ground, ink, seen));
+        var color = Palette.Mix(ground, ink, seen);
+        if (!recording || index != (int)current) { Ui.DrawText(g, text, font, row with { Width = Ui.Measure(text, font).Width + 2 }, color); return; }
+        foreach (var piece in Pieces(text, font))
+        {
+            var room = piece.Digit ? (piece.Width - Ui.Measure(piece.Text, font).Width) / 2 : 0;
+            Ui.DrawText(g, piece.Text, font, row with { X = row.X + room, Width = piece.Width + 2 }, color);
+            row.X += piece.Width;
+        }
     }
 }

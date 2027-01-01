@@ -319,6 +319,21 @@
           "oklch(95.00% 0.1586 28.83)"
         ]
       },
+      "fara-n": {
+        "role": "neutral",
+        "displayName": "Fara, nedtryckt",
+        "canonical": "#7D1B15",
+        "tonalRamp": [
+          "oklch(15.00% 0.1338 28.56)",
+          "oklch(26.43% 0.1338 28.56)",
+          "oklch(37.86% 0.1338 28.56)",
+          "oklch(49.29% 0.1338 28.56)",
+          "oklch(60.71% 0.1338 28.56)",
+          "oklch(72.14% 0.1338 28.56)",
+          "oklch(83.57% 0.1338 28.56)",
+          "oklch(95.00% 0.1338 28.56)"
+        ]
+      },
       "fara-yta": {
         "role": "neutral",
         "displayName": "Fara, yta",
@@ -724,6 +739,21 @@
           "oklch(95.00% 0.0874 25.13)"
         ]
       },
+      "dark-fara-n": {
+        "role": "neutral",
+        "displayName": "Fara, nedtryckt · mörkt",
+        "canonical": "#E68C84",
+        "tonalRamp": [
+          "oklch(15.00% 0.1112 25.58)",
+          "oklch(26.43% 0.1112 25.58)",
+          "oklch(37.86% 0.1112 25.58)",
+          "oklch(49.29% 0.1112 25.58)",
+          "oklch(60.71% 0.1112 25.58)",
+          "oklch(72.14% 0.1112 25.58)",
+          "oklch(83.57% 0.1112 25.58)",
+          "oklch(95.00% 0.1112 25.58)"
+        ]
+      },
       "dark-fara-yta": {
         "role": "neutral",
         "displayName": "Fara, yta · mörkt",
@@ -992,7 +1022,7 @@
       "refersTo": "button-danger",
       "description": "Svar som kastar arbete.",
       "html": "<button class=\"ds-fara\">Stäng utan att spara</button>",
-      "css": ".ds-fara{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:4px 16px;border:1px solid var(--kant,#858C92);border-radius:6px;font-family:Overpass,\"Segoe UI\",sans-serif;font-size:16px;line-height:1.2;font-weight:700;white-space:nowrap;cursor:pointer;background:var(--fara,#B3261E);border-color:var(--fara,#B3261E);color:var(--pa-fara,#FFFFFF)}.ds-fara svg{width:20px;height:20px;flex:none}.ds-fara:hover{background:var(--fara-h,#971D16);border-color:var(--fara-h,#971D16)}.ds-fara:active{background:var(--fara-h,#971D16);border-color:var(--fara-h,#971D16)}.ds-fara:focus-visible{outline:none;box-shadow:0 0 0 2px var(--ring-i,#FFC61A),0 0 0 5px var(--ring-y,#1B1A17)}.ds-fara:disabled{background:var(--sjunk,#E9EBEC);border-color:var(--linje,#D3D7DA);color:var(--sparr,#666D73);cursor:default}"
+      "css": ".ds-fara{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:4px 16px;border:1px solid var(--kant,#858C92);border-radius:6px;font-family:Overpass,\"Segoe UI\",sans-serif;font-size:16px;line-height:1.2;font-weight:700;white-space:nowrap;cursor:pointer;background:var(--fara,#B3261E);border-color:var(--fara,#B3261E);color:var(--pa-fara,#FFFFFF)}.ds-fara svg{width:20px;height:20px;flex:none}.ds-fara:hover{background:var(--fara-h,#971D16);border-color:var(--fara-h,#971D16)}.ds-fara:active{background:var(--fara-n,#7D1B15);border-color:var(--fara-n,#7D1B15)}.ds-fara:focus-visible{outline:none;box-shadow:0 0 0 2px var(--ring-i,#FFC61A),0 0 0 5px var(--ring-y,#1B1A17)}.ds-fara:disabled{background:var(--sjunk,#E9EBEC);border-color:var(--linje,#D3D7DA);color:var(--sparr,#666D73);cursor:default}"
     },
     {
       "name": "Tidsfält",

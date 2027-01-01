@@ -133,8 +133,20 @@ internal static partial class Program
             Record("Every state of the drawing gets its own time", sealedLayers.Select(l => (l.Start, l.End)).SequenceEqual([(1.0, 2.0), (2.0, 3.0), (4.0, 5.0)]));
             bool[] Drawn(int layer) { using var picture = new Bitmap(sealedLayers[layer].ImagePath); return [.. new[] { 25, 75, 125 }.Select(y => picture.GetPixel(100, y).A > 200)]; }
             Record("Every state holds the lines that were on the screen", Drawn(0).SequenceEqual([true, false, false]) && Drawn(1).SequenceEqual([true, true, false]) && Drawn(2).SequenceEqual([false, false, true]));
+            CheckFullInk(folder);
         }
         finally { Directory.Delete(folder, true); }
+    }
+
+    private static void CheckFullInk(string folder)
+    {
+        var now = 1.0; var full = 0;
+        using var ink = new RecordingInkOverlay(new(-31000, -31000, 640, 360), folder, () => now);
+        ink.Full += () => full++; ink.Show(); ink.SetDrawing(true); Application.DoEvents();
+        void Line(int y) { foreach (var (method, x) in new[] { ("OnMouseDown", 100), ("OnMouseMove", 200), ("OnMouseUp", 200) }) Call(ink, method, new MouseEventArgs(MouseButtons.Left, 1, x, y, 0)); }
+        for (var i = 0; i < 48; i++, now++) Line(10 + i * 7);
+        var quiet = full == 0; using var before = ink.CurrentInk(); Line(355); using var after = ink.CurrentInk();
+        Record("A recording that holds no more drawing says so instead of ignoring the mouse", quiet && full == 1 && Same(before, after));
     }
 
     private static Bitmap White(int width, int height)

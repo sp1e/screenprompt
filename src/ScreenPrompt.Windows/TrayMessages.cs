@@ -50,7 +50,7 @@ internal static class TrayMessages
         new("Spara inte", DialogResult.No), new MessageChoice("Spara en kopia…", DialogResult.Yes, ButtonRole.Primary, UiIcon.Save)) == DialogResult.Yes;
 
     public static void FilesRemain(string? notice, string? folder) => MessageForm.Tell(null,
-        new MessageText("Filer från den kastade inspelningen finns kvar", (notice ?? "Alla filer från den kastade inspelningen kunde inte tas bort.") + " Filerna finns här:")
+        new MessageText("Den kastade inspelningen har filer kvar", (notice ?? "Alla filer från den kastade inspelningen kunde inte tas bort.") + " Filerna finns här:")
         { Path = folder, PathNote = "Mappen rensas automatiskt senare." });
 
     public static void StartFailed(bool reportSaved)
