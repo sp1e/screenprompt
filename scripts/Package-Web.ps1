@@ -24,7 +24,7 @@ $allowed=@(
   'scripts/Start-Web.ps1','scripts/Stop-Web.ps1','scripts/Serve-Web.mjs','docs/WEBBVERSION.md'
 )
 $webFiles=@(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'web') -File -Recurse | Where-Object { $_.FullName -notmatch '[\\/]tests[\\/]' })
-if($webFiles.Count -ne 15){throw 'Unexpected web product file count'}
+if($webFiles.Count -ne @($allowed | Where-Object { $_ -like 'web/*' }).Count){throw 'Unexpected web product file count'}
 foreach($file in $webFiles){
   if($file.FullName.Substring($repoRoot.Length+1).Replace('\','/') -cnotin $allowed){throw 'Unexpected web product file'}
 }
