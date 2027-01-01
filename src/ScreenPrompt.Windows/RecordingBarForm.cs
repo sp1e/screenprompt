@@ -12,6 +12,7 @@ public sealed class RecordingBarForm : UiFittedForm
     private readonly UiStatus liveStatus = new() { Margin = Padding.Empty };
     private readonly Label liveText = Ui.Role(new Label { AutoSize = true, Font = Ui.Body, Margin = Padding.Empty, Padding = new(10, 8, 10, 8), UseMnemonic = false, AccessibleName = "Preliminär lokal livetext" }, UiRole.Sunken);
     private readonly UiButton stop, snapshot, cancel, draw;
+    private readonly UiStack tools;
     private readonly CaptureRequest request;
     private readonly RecordingInkOverlay ink;
     private bool finalizing;
@@ -20,28 +21,28 @@ public sealed class RecordingBarForm : UiFittedForm
     public event Action? SnapshotRequested;
     protected override bool ShowWithoutActivation => true;
 
-    public RecordingBarForm(CaptureClient capture, CaptureRequest request, RecordingInkOverlay ink) : this(() => capture.ElapsedSeconds, request, ink) { }
+    /// <summary>The keys are shown on their buttons, except one that another program holds.</summary>
+    public RecordingBarForm(CaptureClient capture, CaptureRequest request, RecordingInkOverlay ink, bool stopShortcut = true, bool captureShortcut = true)
+        : this(() => capture.ElapsedSeconds, request, ink, stopShortcut, captureShortcut) { }
 
-    internal RecordingBarForm(Func<double> elapsed, CaptureRequest request, RecordingInkOverlay ink) : base(640)
+    internal RecordingBarForm(Func<double> elapsed, CaptureRequest request, RecordingInkOverlay ink, bool stopShortcut = true, bool captureShortcut = true) : base(640)
     {
         this.request = request; this.ink = ink;
         Text = "ScreenPrompt · Inspelning";
         FormBorderStyle = FormBorderStyle.FixedToolWindow; TopMost = true; ShowInTaskbar = true;
         StartPosition = FormStartPosition.Manual; Location = new(Screen.PrimaryScreen!.WorkingArea.Left + 20, Screen.PrimaryScreen.WorkingArea.Top + 20);
-        stop = WithIcon(Ui.Button("Stoppa och granska", () => StopRequested?.Invoke(), ButtonRole.Primary), UiIcon.Stop);
-        snapshot = WithIcon(Ui.Button("Ta bild", () => SnapshotRequested?.Invoke()), UiIcon.Camera);
+        stop = WithIcon(Ui.Button("Stoppa och granska", () => StopRequested?.Invoke(), ButtonRole.Primary, stopShortcut ? GlobalHotkey.RecordText : null), UiIcon.Stop);
+        snapshot = WithIcon(Ui.Button("Ta bild", () => SnapshotRequested?.Invoke(), hint: captureShortcut ? GlobalHotkey.CaptureText : null), UiIcon.Camera);
         cancel = WithIcon(Ui.Button("Kasta inspelning", () => CancelRequested?.Invoke(), ButtonRole.QuietDanger), UiIcon.Trash);
         draw = WithIcon(Ui.Button("Ritläge", () => SetDrawing(draw!.Toggled != true)), UiIcon.Pen);
         draw.Toggled = false;
-        var sources = Ui.Text($"Mikrofon {(request.Microphone ? "på" : "av")} · Datorljud {(request.SystemAudio ? "på" : "av")}"); sources.Font = Ui.Small;
-        body.Add(UiStack.Row(8, new UiGlyph(UiIcon.Mic, 18), sources));
-        body.Add(notice).Add(liveStatus).Add(liveText);
-        foreach (Control row in new Control[] { notice, liveStatus, liveText }) body.Reveal(row, false);
         body.Add(new UiStack(StackFlow.Row, 8).Add(stop).Add(snapshot).Add(cancel, push: true));
         body.Add(UiStack.Line());
         var heading = Ui.Text("Rita i inspelningen"); heading.Font = Ui.SmallStrong;
-        var keys = Ui.Text($"{GlobalHotkey.RecordText} stoppar · {GlobalHotkey.CaptureText} tar bild · Högst 48 ritändringar per inspelning", UiRole.Muted); keys.Font = Ui.Smallest;
-        body.Add(heading).Add(Tools(), above: -4).Add(keys, above: -2);
+        var limit = Ui.Text("Högst 48 ritändringar per inspelning", UiRole.Muted); limit.Font = Ui.Smallest;
+        tools = Tools();
+        body.Add(heading).Add(tools, above: -4).Add(limit, above: -2);
+        AddMessages();
         PrepareBand();
         Fill(body, band);
         Palette.Apply(this, AppSettings.Load().Theme);
@@ -61,6 +62,15 @@ public sealed class RecordingBarForm : UiFittedForm
         // The way to the review goes through a finished recording.
         band.SetStopEnabled(WayStop.HandOver, false);
         band.StopSelected += (_, e) => { if (e.Stop == WayStop.Review) StopRequested?.Invoke(); };
+    }
+
+    // What comes and goes lies last. The window then grows downwards, and no button moves from under the pointer.
+    private void AddMessages()
+    {
+        var sources = Ui.Text($"Mikrofon {(request.Microphone ? "på" : "av")} · Datorljud {(request.SystemAudio ? "på" : "av")}"); sources.Font = Ui.Small;
+        body.Add(UiStack.Line()).Add(UiStack.Row(8, new UiGlyph(UiIcon.Mic, 18), sources));
+        body.Add(notice, above: -8).Add(liveStatus, above: -8).Add(liveText, above: -6);
+        foreach (Control row in new Control[] { notice, liveStatus, liveText }) body.Reveal(row, false);
     }
 
     private UiStack Tools()
@@ -112,7 +122,9 @@ public sealed class RecordingBarForm : UiFittedForm
     {
         if (finalizing) return;
         finalizing = true; timer.Stop(); SetDrawing(false);
-        stop.Enabled = snapshot.Enabled = cancel.Enabled = draw.Enabled = false;
+        // A control that is disabled with the focus hands it to the next one, which would then look ready to use.
+        ActiveControl = null;
+        stop.Enabled = snapshot.Enabled = cancel.Enabled = tools.Enabled = false;
         band.Recording = false; band.SetStatus(WayStop.Record, "Färdigställer…"); band.SetStopEnabled(WayStop.Review, false);
         body.Reveal(liveStatus, false);
         ShowNotice("Färdigställer inspelningen…", StatusKind.Busy);

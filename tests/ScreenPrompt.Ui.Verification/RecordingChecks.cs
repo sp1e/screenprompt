@@ -4,6 +4,9 @@ using ScreenPrompt.Capture;
 
 internal static partial class Program
 {
+    private static Rectangle InForm(Form form, Control control) => form.RectangleToClient(control.RectangleToScreen(control.ClientRectangle));
+    private static string Places(Form form) => string.Join(" ", Inside(form).Where(c => c is Button or ComboBox).Select(c => InForm(form, c)));
+
     private static void CheckRecordingBar()
     {
         using var ink = HomeProof.Ink();
@@ -30,17 +33,32 @@ internal static partial class Program
             list.DroppedDown = false;
         }
 
-        var height = bar.ClientSize.Height;
+        CheckBarShortcuts(ink, bar);
+        var height = bar.ClientSize.Height; var places = Places(bar);
         bar.ShowNotice("Bild 1 tagen.", StatusKind.Plain, UiIcon.Camera); bar.ShowLiveText("Lokal livetext väntar på ljuddata från de valda källorna…"); Settled();
         var waiting = VisibleText(bar);
         bar.ShowLiveText("Preliminär lokal livetext 20–40 s: Syntetisk text."); Settled();
         Record("Notices and live text have rows of their own", bar.ClientSize.Height > height && waiting.Contains("Bild 1 tagen.") && waiting.Contains("väntar") && VisibleText(bar) is var both && both.Contains("Bild 1 tagen.") && both.Contains("Syntetisk text.") && !both.Contains("väntar"));
         bar.ShowLiveText("Preliminär lokal livetext 0–300 s: " + string.Concat(Enumerable.Repeat("Ett långt syntetiskt stycke. ", 25))); Settled();
         Record("Long live text leaves the buttons on the screen", bar.Height < 700 * bar.DeviceDpi / 96);
+        bar.ActiveControl = Titled<Button>(bar, "Ta bild");
         bar.Finalizing(); bar.ShowLiveText("Preliminär lokal livetext: för sent"); Settled();
+        Record("Nothing in the bar moves when messages and live text come and go", Places(bar) == places);
+        Record("No tool takes over the focus or looks ready while the video is finished", bar.ActiveControl is null && !Inside(bar).Any(c => c.Focused) && !Inside(bar).Any(c => c is Button or ComboBox && c.Enabled));
         Record("While the video is finished nothing more can be asked of the bar", new[] { "Stoppa och granska", "Ta bild", "Kasta inspelning", "Ritläge" }.All(text => !Titled<Button>(bar, text).Enabled)
             && !band.IsStopEnabled(WayStop.Review) && band.StatusOf(WayStop.Record) == "Färdigställer…" && VisibleText(bar).Contains("Färdigställer inspelningen…") && !VisibleText(bar).Contains("för sent"));
         bar.Close(); Record("The bar closes when the recording is finished", bar.IsDisposed);
+    }
+
+    private static void CheckBarShortcuts(RecordingInkOverlay ink, Form bar)
+    {
+        using var without = new RecordingBarForm(() => 27, new() { Target = new("display", "Skärm 1") }, ink, stopShortcut: false, captureShortcut: false);
+        UiButton Stop(Form form) => Titled<UiButton>(form, "Stoppa och granska");
+        UiButton Picture(Form form) => Titled<UiButton>(form, "Ta bild");
+        Record("The bar shows a shortcut only when it works", Stop(bar).Hint == "F2" && Picture(bar).Hint == "F1" && Stop(without).Hint is null && Picture(without).Hint is null
+            && !Inside(without).OfType<Label>().Any(label => label.Text.Contains("F1") || label.Text.Contains("F2")));
+        Record("The buttons and their shortcuts fit beside each other", InForm(bar, Picture(bar)).Right < InForm(bar, Titled<Button>(bar, "Kasta inspelning")).Left);
+        without.Finalizing();
     }
 
     private static void CheckPreparation()
