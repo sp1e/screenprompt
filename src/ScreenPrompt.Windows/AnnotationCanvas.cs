@@ -11,11 +11,16 @@ public sealed class AnnotationCanvas(AnnotationDocument document) : Control
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public float StrokeWidth { get; set; } = 4;
     public event Action? Changed;
-    private readonly List<PointF> pending = [];
+    // Two pixels of the mouse are mostly rounding. Three or more give the line its direction.
+    internal const float Step = 2.5f;
+    private readonly AnnotationPlate plate = new(document);
+    private readonly PendingMarking pending = new();
+    private readonly PointerTrail trail = new();
 
     public void Initialize()
     {
         DoubleBuffered = true;
+        SetStyle(ControlStyles.Opaque, true); // The plate fills the whole surface.
         ResizeRedraw = true;
         TabStop = true;
         Cursor = Cursors.Cross;
@@ -27,7 +32,8 @@ public sealed class AnnotationCanvas(AnnotationDocument document) : Control
         var margin = Ui.Scale(this, 16) * 2f;
         var scale = Math.Min((ClientSize.Width - margin) / document.Source.Width, (ClientSize.Height - margin) / document.Source.Height);
         scale = Math.Max(0.01f, scale);
-        return (scale, new PointF((Width - document.Source.Width * scale) / 2, (Height - document.Source.Height * scale) / 2));
+        // Half a pixel would blur a picture that is shown at its real size.
+        return (scale, new PointF(MathF.Floor((Width - document.Source.Width * scale) / 2), MathF.Floor((Height - document.Source.Height * scale) / 2)));
     }
 
     private PointF ToImage(Point point)
@@ -38,12 +44,29 @@ public sealed class AnnotationCanvas(AnnotationDocument document) : Control
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        base.OnPaint(e);
         var (scale, offset) = Transform();
-        e.Graphics.TranslateTransform(offset.X, offset.Y);
-        e.Graphics.ScaleTransform(scale, scale);
-        e.Graphics.SetClip(new Rectangle(0, 0, document.Source.Width, document.Source.Height));
-        document.Draw(e.Graphics, pending.Count > 0 ? new Annotation(Tool, pending.ToArray(), StrokeColor, StrokeWidth) : null);
+        if (Width > 0 && Height > 0)
+        {
+            var copy = e.Graphics.CompositingMode;
+            e.Graphics.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
+            e.Graphics.DrawImage(plate.Get(ClientSize, scale, offset, BackColor), e.ClipRectangle, e.ClipRectangle, GraphicsUnit.Pixel);
+            e.Graphics.CompositingMode = copy;
+        }
+        if (pending.Current is { } marking)
+        {
+            AnnotationPlate.Enter(e.Graphics, scale, offset, document.Source.Size);
+            AnnotationDocument.DrawAnnotation(e.Graphics, marking);
+        }
+        base.OnPaint(e);
+    }
+
+    /// <summary>Draws only the part of the picture that changed.</summary>
+    private void Redraw(RectangleF changed)
+    {
+        if (changed.IsEmpty) return;
+        var (scale, offset) = Transform();
+        var area = Rectangle.Ceiling(new RectangleF(offset.X + changed.X * scale, offset.Y + changed.Y * scale, changed.Width * scale, changed.Height * scale));
+        Invalidate(Rectangle.Inflate(area, 2, 2));
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
@@ -59,40 +82,35 @@ public sealed class AnnotationCanvas(AnnotationDocument document) : Control
             if (!string.IsNullOrWhiteSpace(text)) { document.Add(new(Tool, [first], StrokeColor, StrokeWidth, text)); Changed?.Invoke(); Invalidate(); }
             return;
         }
-        pending.Clear();
-        pending.Add(first);
+        Redraw(pending.Begin(Tool, StrokeColor, StrokeWidth, first, Step / scale));
+        trail.Start();
         Capture = true;
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
-        if (!Capture || pending.Count == 0) return;
-        var point = ToImage(e.Location);
-        if (Tool == AnnotationTool.Pen) pending.Add(point);
-        else if (pending.Count == 1) pending.Add(point);
-        else pending[1] = point;
-        Invalidate();
+        if (!Capture || !pending.Active) return;
+        Redraw(pending.Move(trail.Follow(this, e.Location).Select(ToImage)));
     }
 
     protected override void OnMouseUp(MouseEventArgs e)
     {
-        if (!Capture || pending.Count == 0 || e.Button != MouseButtons.Left) return;
+        if (!Capture || !pending.Active || e.Button != MouseButtons.Left) return;
         OnMouseMove(e);
-        var completed = new Annotation(Tool, pending.ToArray(), StrokeColor, StrokeWidth);
-        pending.Clear();
+        var covered = pending.Area;
+        var completed = pending.End()!;
         Capture = false;
         document.Add(completed);
         Changed?.Invoke();
-        Invalidate();
+        Redraw(covered);
     }
 
     /// <summary>Drops a started marking. Returns false when nothing was being drawn.</summary>
     public bool CancelPending()
     {
-        if (pending.Count == 0) return false;
-        pending.Clear();
+        if (!pending.Active) return false;
+        Redraw(pending.Cancel());
         Capture = false;
-        Invalidate();
         return true;
     }
 
@@ -100,6 +118,12 @@ public sealed class AnnotationCanvas(AnnotationDocument document) : Control
     {
         base.OnMouseCaptureChanged(e);
         // Cancellation from outside must not leave a ghost preview behind.
-        if (!Capture && pending.Count > 0) { pending.Clear(); Invalidate(); }
+        if (!Capture && pending.Active) Redraw(pending.Cancel());
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) plate.Dispose();
+        base.Dispose(disposing);
     }
 }

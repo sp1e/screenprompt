@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using ScreenPrompt.Media;
 
@@ -6,11 +8,22 @@ namespace ScreenPrompt;
 
 public sealed class RecordingInkOverlay : Form
 {
+    /// <summary>A picture of the markings between two times. It is drawn when the recording is over, so a finished line costs nothing
+    /// while the user draws the next one.</summary>
+    private sealed record Layer(double Start, double End, Annotation[] Markings);
+    private const double Open = 300;
+    // Tells the user that the mouse draws, and is thin enough to read through.
+    private static readonly Color Veil = Color.FromArgb(56, 36, 40, 44);
+
     private readonly AnnotationDocument document;
+    private readonly AnnotationPlate plate;
+    private readonly Bitmap frame;
+    private readonly RectangleF everything;
+    private readonly PendingMarking pending = new();
+    private readonly PointerTrail trail = new();
     private readonly Func<double> time;
     private readonly string directory;
-    private readonly List<TimedOverlay> layers = [];
-    private readonly List<PointF> pending = [];
+    private readonly List<Layer> layers = [];
     private bool drawing;
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public AnnotationTool Tool { get; set; } = AnnotationTool.Pen;
@@ -21,42 +34,58 @@ public sealed class RecordingInkOverlay : Form
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool CanExcludeFromCapture { get; private set; }
     protected override bool ShowWithoutActivation => true;
+    protected override CreateParams CreateParams { get { var created = base.CreateParams; created.ExStyle |= RecordingWindows.Layered; return created; } }
 
     public RecordingInkOverlay(Rectangle bounds, string directory, Func<double> time)
     {
         this.directory = directory; this.time = time;
+        everything = new(PointF.Empty, bounds.Size);
         document = new(new Bitmap(bounds.Width, bounds.Height));
+        plate = new(document); frame = new(bounds.Width, bounds.Height, PixelFormat.Format32bppPArgb);
         AutoScaleMode = AutoScaleMode.None; Bounds = bounds;
         FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual;
-        ShowInTaskbar = false; TopMost = true; BackColor = Color.Magenta; TransparencyKey = Color.Magenta;
-        DoubleBuffered = true;
+        ShowInTaskbar = false; TopMost = true;
+        SetStyle(ControlStyles.Opaque | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint, true);
         AccessibleName = "Markeringar under inspelning";
     }
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        RecordingWindows.ShowOnlyPixels(Handle);
         CanExcludeFromCapture = RecordingWindows.ExcludeFromCapture(Handle);
         ApplyDrawingMode();
     }
     public void SetDrawing(bool enabled)
     {
-        drawing = enabled; pending.Clear(); Capture = false;
-        ApplyDrawingMode(); Invalidate();
+        drawing = enabled; pending.Cancel(); Capture = false;
+        ApplyDrawingMode();
     }
     private void ApplyDrawingMode()
     {
         if (!IsHandleCreated) return;
         RecordingWindows.SetClickThrough(Handle, !drawing);
-        // A light tint supplies hit targets in draw mode; transparent pixels otherwise pass clicks.
-        TransparencyKey = drawing ? Color.Empty : Color.Magenta;
-        BackColor = drawing ? Color.FromArgb(36, 40, 44) : Color.Magenta;
-        Opacity = drawing ? 0.45 : 1;
         Cursor = drawing ? Cursors.Cross : Cursors.Default;
+        Redraw(everything);
+    }
+    /// <summary>Draws one part of the frame again. The window cannot be drawn on directly, since it would lose its transparency.</summary>
+    private void Redraw(RectangleF changed)
+    {
+        if (changed.IsEmpty) return;
+        var part = Rectangle.Intersect(Rectangle.Inflate(Rectangle.Ceiling(changed), 2, 2), new(Point.Empty, frame.Size));
+        using (var graphics = Graphics.FromImage(frame))
+        {
+            graphics.SetClip(part);
+            graphics.CompositingMode = CompositingMode.SourceCopy;
+            graphics.DrawImage(plate.Get(frame.Size, 1, PointF.Empty, drawing ? Veil : Color.Transparent), part, part, GraphicsUnit.Pixel);
+            graphics.CompositingMode = CompositingMode.SourceOver;
+            if (pending.Current is { } marking) AnnotationDocument.DrawAnnotation(graphics, marking);
+        }
+        Invalidate(part);
     }
     protected override void OnPaint(PaintEventArgs e)
     {
-        base.OnPaint(e);
-        document.Draw(e.Graphics, pending.Count > 0 ? new Annotation(Tool, pending.ToArray(), StrokeColor, StrokeWidth) : null);
+        e.Graphics.CompositingMode = CompositingMode.SourceCopy;
+        e.Graphics.DrawImage(frame, e.ClipRectangle, e.ClipRectangle, GraphicsUnit.Pixel);
     }
     protected override void OnMouseDown(MouseEventArgs e)
     {
@@ -65,61 +94,63 @@ public sealed class RecordingInkOverlay : Form
         {
             using var excluded = RecordingWindows.ExcludeDialogs();
             var text = TextDialog.Ask(this, "Text i inspelningen", "Skriv texten som ska synas i inspelningen.", "Visa text", maximumLength: 24000);
-            if (!string.IsNullOrWhiteSpace(text)) { document.Add(new(Tool, [e.Location], StrokeColor, StrokeWidth, text)); SaveState(); }
+            if (!string.IsNullOrWhiteSpace(text)) { document.Add(new(Tool, [e.Location], StrokeColor, StrokeWidth, text)); SaveState(); Redraw(everything); }
             return;
         }
-        pending.Clear(); pending.Add(e.Location); Capture = true;
+        Redraw(pending.Begin(Tool, StrokeColor, StrokeWidth, e.Location, AnnotationCanvas.Step));
+        trail.Start(); Capture = true;
     }
     protected override void OnMouseMove(MouseEventArgs e)
     {
-        if (!Capture || pending.Count == 0) return;
-        var point = new PointF(Math.Clamp(e.X, 0, Width), Math.Clamp(e.Y, 0, Height));
-        if (Tool == AnnotationTool.Pen) pending.Add(point);
-        else if (pending.Count == 1) pending.Add(point);
-        else pending[1] = point;
-        Invalidate();
+        if (!Capture || !pending.Active) return;
+        Redraw(pending.Move(trail.Follow(this, e.Location).Select(point => new PointF(Math.Clamp(point.X, 0, Width), Math.Clamp(point.Y, 0, Height)))));
     }
     protected override void OnMouseUp(MouseEventArgs e)
     {
-        if (!Capture || pending.Count == 0 || e.Button != MouseButtons.Left) return;
-        OnMouseMove(e); var completed = new Annotation(Tool, pending.ToArray(), StrokeColor, StrokeWidth);
-        pending.Clear(); Capture = false; document.Add(completed); SaveState();
+        if (!Capture || !pending.Active || e.Button != MouseButtons.Left) return;
+        OnMouseMove(e); var covered = pending.Area; var completed = pending.End()!;
+        Capture = false; document.Add(completed); SaveState(); Redraw(covered);
     }
-    protected override void OnMouseCaptureChanged(EventArgs e) { base.OnMouseCaptureChanged(e); if (!Capture) { pending.Clear(); Invalidate(); } }
+    protected override void OnMouseCaptureChanged(EventArgs e) { base.OnMouseCaptureChanged(e); if (!Capture) Redraw(pending.Cancel()); }
     private void EndLayer(double now)
     {
-        if (layers.Count > 0 && layers[^1].End == 300) layers[^1] = layers[^1] with { End = Math.Max(layers[^1].Start + .001, now) };
+        if (layers.Count > 0 && layers[^1].End == Open) layers[^1] = layers[^1] with { End = Math.Max(layers[^1].Start + .001, now) };
     }
     private void SaveState()
     {
-        var now = Math.Clamp(time(), 0, 299.99); EndLayer(now);
-        var path = Path.Combine(directory, $"ink-{Guid.NewGuid():N}.png");
-        using var image = document.Render(); image.Save(path, System.Drawing.Imaging.ImageFormat.Png);
-        layers.Add(new(now, 300, path)); Invalidate();
+        var now = Math.Clamp(time(), 0, Open - .01); EndLayer(now);
+        layers.Add(new(now, Open, [.. document.Markings]));
     }
     public void ClearInk()
     {
         EndLayer(time());
         while (document.Count > 0) document.Undo();
-        Invalidate();
+        Redraw(everything);
     }
     public Bitmap CurrentInk() => document.Render();
-    public List<TimedOverlay> Seal(double duration, Size outputSize)
+    /// <summary>Writes one picture per state of the drawing. Many large pictures take seconds, so the window stays free meanwhile.</summary>
+    public Task<List<TimedOverlay>> SealAsync(double duration, Size outputSize)
     {
         EndLayer(duration);
-        var result = new List<TimedOverlay>();
-        foreach (var layer in layers.Where(l => l.Start < duration && l.End > l.Start))
-        {
-            var destination = Path.Combine(directory, $"layer-{Guid.NewGuid():N}.png");
-            using var source = Image.FromFile(layer.ImagePath);
-            using var output = new Bitmap(outputSize.Width, outputSize.Height);
-            using (var graphics = Graphics.FromImage(output)) graphics.DrawImage(source, new Rectangle(Point.Empty, outputSize));
-            output.Save(destination, System.Drawing.Imaging.ImageFormat.Png);
-            result.Add(layer with { End = Math.Min(layer.End, duration), ImagePath = destination });
-        }
-        return result;
+        var shown = layers.Where(l => l.Start < duration && l.End > l.Start).ToArray();
+        var drawn = frame.Size;
+        return Task.Run(() => shown.Select(l => new TimedOverlay(l.Start, Math.Min(l.End, duration), Write(l, drawn, outputSize))).ToList());
     }
-    protected override void Dispose(bool disposing) { if (disposing) document.Dispose(); base.Dispose(disposing); }
+    private string Write(Layer layer, Size drawn, Size outputSize)
+    {
+        var destination = Path.Combine(directory, $"layer-{Guid.NewGuid():N}.png");
+        using var source = new Bitmap(drawn.Width, drawn.Height);
+        using (var graphics = Graphics.FromImage(source)) foreach (var marking in layer.Markings) AnnotationDocument.DrawAnnotation(graphics, marking);
+        using var output = new Bitmap(outputSize.Width, outputSize.Height);
+        using (var graphics = Graphics.FromImage(output)) graphics.DrawImage(source, new Rectangle(Point.Empty, outputSize));
+        output.Save(destination, ImageFormat.Png);
+        return destination;
+    }
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) { plate.Dispose(); frame.Dispose(); document.Dispose(); }
+        base.Dispose(disposing);
+    }
 }
 
 internal static class RecordingWindows
@@ -195,6 +226,25 @@ internal static class RecordingWindows
             // The dialogs are gone. Any other window that opened meanwhile must be possible to capture again.
             foreach (var window in excluded) SetWindowDisplayAffinity(window, 0);
         }
+    }
+    public const int Layered = 0x80000; // WS_EX_LAYERED. Without it, clicks cannot pass through to other programs.
+    [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(IntPtr window, int key, byte strength, int flags);
+    [StructLayout(LayoutKind.Sequential)] private struct BLURBEHIND { public int Flags, Enable; public IntPtr Region; public int OnMaximized; }
+    [DllImport("dwmapi.dll", PreserveSig = false)] private static extern void DwmEnableBlurBehindWindow(IntPtr window, ref BLURBEHIND blur);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr item);
+    /// <summary>Lets every pixel of a layered window have its own transparency, so lines keep soft edges above any program.
+    /// UpdateLayeredWindow does the same, but Windows then refuses to keep the window out of a recording.</summary>
+    public static void ShowOnlyPixels(IntPtr window)
+    {
+        SetLayeredWindowAttributes(window, 0, 255, 2);
+        var nowhere = CreateRectRgn(0, 0, -1, -1); // Blur behind an empty area turns transparency on and blurs nothing.
+        try
+        {
+            var blur = new BLURBEHIND { Flags = 3, Enable = 1, Region = nowhere };
+            DwmEnableBlurBehindWindow(window, ref blur);
+        }
+        finally { DeleteObject(nowhere); }
     }
     public static void SetClickThrough(IntPtr window, bool enabled)
     {

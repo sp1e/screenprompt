@@ -182,16 +182,16 @@ public sealed class RecordingSetupForm : Form
     internal Func<Rectangle?> PickArea { get; set; } = () =>
     {
         using var overlay = new CaptureOverlay(regionOnly: true);
-        return overlay.ShowDialog() == DialogResult.OK ? overlay.SelectionBounds : null;
+        return overlay.Ask() == DialogResult.OK ? overlay.SelectionBounds : null;
     };
     private async Task SelectAreaAsync()
     {
         if (SelectingArea) return;
         SelectingArea = true;
-        using var concealed = new ConcealedForms([this]);
+        using var concealed = new ConcealedForms(Owner is { } owner ? [owner, this] : [this]);
         try
         {
-            await Task.Delay(180);
+            await ConcealedForms.SettleAsync();
             if (IsDisposed || DialogResult != DialogResult.None) return;
             if (PickArea() is not { } bounds) return;
             UseArea(bounds);

@@ -217,6 +217,7 @@ internal sealed class RecordingRun(IRecordingHost host, Control dispatcher, bool
     private async Task<VideoProject> ReadProjectAsync(CaptureResult result)
     {
         var info = await new MediaEngine().ProbeAsync(result.VideoPath);
+        var drawn = ink is null ? [] : await ink.SealAsync(info.DurationSeconds, new(info.Width, info.Height));
         return new()
         {
             SourcePath = result.VideoPath, DurationSeconds = info.DurationSeconds, Width = info.Width, Height = info.Height,
@@ -224,7 +225,7 @@ internal sealed class RecordingRun(IRecordingHost host, Control dispatcher, bool
             TranscribeMicrophone = result.TranscribeMicrophone, TranscribeSystemAudio = result.TranscribeSystemAudio,
             IncludeMicrophone = choice?.Request.Microphone ?? false, IncludeSystemAudio = choice?.Request.SystemAudio ?? false,
             Bookmarks = bookmarks.Where(t => t >= 0 && t < info.DurationSeconds).ToList(), SelectedImagePaths = pictures,
-            Overlays = ink?.Seal(info.DurationSeconds, new(info.Width, info.Height)) ?? [],
+            Overlays = drawn,
             Prompt = new() { AutoTranscribe = choice?.TranscribeAfterStop ?? true, Language = choice?.Language ?? "auto", LiveTranscription = choice?.LiveTranscription ?? false },
         };
     }

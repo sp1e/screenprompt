@@ -10,8 +10,14 @@ internal static class Native
     internal static extern bool UnregisterHotKey(IntPtr window, int id);
     [DllImport("dwmapi.dll")]
     internal static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+    [DllImport("dwmapi.dll")]
+    internal static extern int DwmFlush();
     [DllImport("user32.dll")]
     internal static extern uint GetClipboardSequenceNumber();
+    [DllImport("user32.dll")]
+    internal static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")]
+    internal static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")]
     private static extern bool RedrawWindow(IntPtr window, IntPtr area, IntPtr region, uint flags);
 
@@ -26,25 +32,25 @@ internal static class Native
     internal static void DrawNow(Form form) => RedrawWindow(form.Handle, IntPtr.Zero, IntPtr.Zero, 0x0001 | 0x0080 | 0x0100); // INVALIDATE, ALLCHILDREN, UPDATENOW
 }
 
-/// <summary>Keeps the app's own windows out of a capture. Hiding a modal window ends its ShowDialog and discards what the
-/// user has entered, so modal windows turn transparent instead.</summary>
+/// <summary>Keeps the app's own windows out of a capture. They stay open in their place among the other windows, so none of them
+/// comes to the front when it can be seen again, and a modal window keeps what the user has entered.</summary>
 internal sealed class ConcealedForms : IDisposable
 {
-    private readonly List<(Form Form, double? Opacity)> concealed = [];
+    private readonly Form[] concealed;
     public ConcealedForms(IEnumerable<Form> forms)
     {
-        foreach (var form in forms.Where(f => f.Visible).ToArray())
-        {
-            concealed.Add((form, form.Modal ? form.Opacity : null));
-            if (form.Modal) form.Opacity = 0; else form.Hide();
-        }
+        concealed = forms.Where(f => f.Visible).ToArray();
+        foreach (var form in concealed) Native.Cloak(form, true);
     }
+    /// <summary>Waits until the screen has been drawn without the windows that were just closed or concealed.</summary>
+    public static Task SettleAsync() => Task.Run(() =>
+    {
+        for (var frame = 0; frame < 2; frame++)
+            if (Native.DwmFlush() != 0) Thread.Sleep(20);
+    });
     public void Dispose()
     {
-        foreach (var (form, opacity) in concealed.Where(c => !c.Form.IsDisposed))
-            if (opacity is { } value) form.Opacity = value; else form.Show();
-        concealed.LastOrDefault(c => c.Opacity is not null && !c.Form.IsDisposed).Form?.Activate();
-        concealed.Clear();
+        foreach (var form in concealed.Where(f => !f.IsDisposed)) Native.Cloak(form, false);
     }
 }
 
@@ -56,7 +62,9 @@ public sealed class GlobalHotkey : NativeWindow, IDisposable
     public event Action? Pressed;
 
     public const Keys Capture = Keys.F1;
-    public const Keys Record = Keys.Control | Keys.Alt | Keys.Shift | Keys.R;
+    public const Keys Record = Keys.F2;
+    /// <summary>The shortcuts as the windows write them.</summary>
+    public const string CaptureText = "F1", RecordText = "F2";
 
     public GlobalHotkey(Keys keys = Capture)
     {

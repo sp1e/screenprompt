@@ -42,6 +42,13 @@ internal static partial class Program
             WriteVideoReview(Path.GetFullPath(pictures), Path.Combine(root, "video-review"));
             return 0;
         }
+        if (Argument(args, "--drawing") is { } drawing)
+        {
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2); Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
+            WriteDrawing(Path.GetFullPath(drawing)); CheckDrawing();
+            foreach (var check in checks) Console.WriteLine($"{(check.Passed ? "PASS" : "FAIL")} {check.Name}");
+            return checks.All(check => check.Passed) ? 0 : 1;
+        }
         if (Argument(args, "--home") is { } home)
         {
             Environment.SetEnvironmentVariable("SCREENPROMPT_DATA_ROOT", Path.Combine(root, "home"));
@@ -113,6 +120,7 @@ internal static partial class Program
             CheckComponents();
             CheckHome(); CheckTrayMenu(); CheckPanelBand(); CheckTrayMessages();
             CheckRecordingBar(); CheckPreparation(); CheckSetup(); CheckShade();
+            CheckDrawing();
         }
         catch (Exception error)
         {

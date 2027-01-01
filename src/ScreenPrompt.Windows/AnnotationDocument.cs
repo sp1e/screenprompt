@@ -4,7 +4,11 @@ namespace ScreenPrompt;
 
 public enum AnnotationTool { Pen, Ellipse, Rectangle, Arrow, Text, Cover }
 
-public sealed record Annotation(AnnotationTool Tool, PointF[] Points, Color Color, float Width = 4, string Text = "");
+public sealed record Annotation(AnnotationTool Tool, PointF[] Points, Color Color, float Width = 4, string Text = "")
+{
+    /// <summary>How far the marking can be drawn outside its points. An arrow head is the widest part.</summary>
+    internal float Reach => Width * (Tool == AnnotationTool.Arrow ? 5 : 1) + 2;
+}
 
 public sealed class AnnotationDocument(Bitmap source) : IDisposable
 {
@@ -12,6 +16,7 @@ public sealed class AnnotationDocument(Bitmap source) : IDisposable
     private readonly List<Annotation> actions = [];
     private readonly Stack<Annotation> undone = [];
     public int Count => actions.Count;
+    internal IReadOnlyList<Annotation> Markings => actions;
 
     public void Add(Annotation annotation)
     {
@@ -68,7 +73,11 @@ public sealed class AnnotationDocument(Bitmap source) : IDisposable
             switch (action.Tool)
             {
                 case AnnotationTool.Pen:
-                    if (points.Length > 1) g.DrawLines(pen, points);
+                    if (points.Length > 1)
+                    {
+                        using var curve = PenCurve.Path(points, RectangleF.Inflate(g.VisibleClipBounds, action.Reach, action.Reach));
+                        if (curve is not null) g.DrawPath(pen, curve);
+                    }
                     else g.FillEllipse(brush, points[0].X - action.Width / 2, points[0].Y - action.Width / 2, action.Width, action.Width);
                     break;
                 case AnnotationTool.Ellipse:
@@ -85,6 +94,7 @@ public sealed class AnnotationDocument(Bitmap source) : IDisposable
                     }
                     break;
                 case AnnotationTool.Text:
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias; // ClearType needs to know the color behind the letters.
                     using (var font = new Font("Segoe UI", Math.Max(16, action.Width * 5), FontStyle.Bold, GraphicsUnit.Pixel))
                         g.DrawString(action.Text, font, brush, points[0]);
                     break;
