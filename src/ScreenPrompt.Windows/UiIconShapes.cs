@@ -7,7 +7,7 @@ public enum UiIcon
     Cover, Frame, Undo, Redo, Close, Minimize, Maximize, ChevronDown, ChevronUp, ChevronRight, ChevronLeft, ArrowUp, ArrowDown,
     ArrowRight, Check, Copy, File, Folder, Save, Trash, Settings, Monitor, Window, Region, Crop, Mic, Speaker, SpeakerOff, Clock,
     Film, Scissors, Shield, Warning, Info, Question, Plus, Eye, Grip, Keyboard, Search, Key, Refresh, Language, TextLines, More,
-    Power, Pip, Theme, Brand, Line2, Line4, Line8, Line12,
+    Power, Pip, Theme, Brand, Line2, Line4, Line8, Line12, Eraser,
 }
 
 public static partial class UiIcons
@@ -27,6 +27,7 @@ public static partial class UiIcons
         [UiIcon.Image] = "s M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2Z|s M6.9 9.5A1.6 1.6 0 1 1 10.1 9.5A1.6 1.6 0 1 1 6.9 9.5Z|s m4 18 6-6 4 4 3-3 4 4",
         [UiIcon.Camera] = "s M4 7h3.5L9 4.5h6L16.5 7H20v12H4Z|s M8.5 13A3.5 3.5 0 1 1 15.5 13A3.5 3.5 0 1 1 8.5 13Z",
         [UiIcon.Pen] = "s m4 20 1-4.5L16.5 4 20 7.5 8.5 19Z|s m14 6.5 3.5 3.5",
+        [UiIcon.Eraser] = "s m8.5 19.5-4.6-4.6a1.6 1.6 0 0 1 0-2.3L12.4 4.1a1.6 1.6 0 0 1 2.3 0L19.9 9.3a1.6 1.6 0 0 1 0 2.3L12 19.5Z|s m8.2 8.3 7.6 7.5|s M8.5 19.5H20",
         [UiIcon.Ellipse] = "s M3.5 12A8.5 6 0 1 1 20.5 12A8.5 6 0 1 1 3.5 12Z",
         [UiIcon.Rect] = "s M4 6h16v12h-16Z",
         [UiIcon.Arrow] = "s M5 19 19 5m-8.5 0H19v8.5",

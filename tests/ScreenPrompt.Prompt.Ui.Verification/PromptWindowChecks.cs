@@ -23,6 +23,7 @@ internal static class PromptWindowChecks
         CheckThumbnails(run);
         CheckEditor();
         CheckEditorBand();
+        CheckEditorFooter();
         CheckTextDialog();
         CheckExternalWindow();
         CheckSizes(run);
@@ -196,25 +197,40 @@ internal static class PromptWindowChecks
         record("The editor opens with the line width that the picture draws with", widths.SelectedIndex == 1 && canvas.StrokeWidth == 4);
         widths.SelectedIndex = 3;
         record("Choosing a line width changes the width on the picture", canvas.StrokeWidth == 12 && widths.ItemName(3) == "Linjebredd 12 px");
-        record("The tools are one tight row of icons", !tools.ShowsNames && !widths.ShowsNames && tools.Width == Ui.Scale(editor, 36) * 6 && tools.Parent!.Height == Ui.Scale(editor, 48)
+        record("The tools are one tight row of icons", !tools.ShowsNames && !widths.ShowsNames && tools.Width == Ui.Scale(editor, 36) * 7 && tools.Parent!.Height == Ui.Scale(editor, 48)
             && All(editor).OfType<UiButton>().Single(button => button.AccessibleName == "Gör om (Ctrl+Y)").Right < Ui.Scale(editor, 640));
         for (var i = 0; i < 6; i++)
         {
             Key(editor, Keys.D1 + i);
             if (tools.SelectedIndex != i || (int)canvas.Tool != i) { record($"Key {i + 1} chooses its tool", false); return; }
         }
-        record("Keys 1 to 6 choose the tools", true);
+        record("Keys 1 to 6 choose the tools", !canvas.Erasing);
+        Key(editor, Keys.D7);
+        record("Key 7 chooses the eraser", tools.SelectedIndex == 6 && canvas.Erasing && tools.ItemName(6) == "Sudda, tangent 7");
         tools.SelectedIndex = 2;
-        record("Choosing in the row changes the tool on the picture", canvas.Tool == AnnotationTool.Rectangle);
+        record("Choosing in the row changes the tool on the picture", canvas.Tool == AnnotationTool.Rectangle && !canvas.Erasing);
         record("Tools name their key for screen readers", tools.ItemName(0) == "Penna, tangent 1");
         Key(editor, Keys.Control | Keys.Z);
         record("Undo changes the number in the band", Band(editor).StatusOf(WayStop.Review) == "2 markeringar");
         Key(editor, Keys.Control | Keys.Shift | Keys.Z);
         record("Redo brings the marking back", Band(editor).StatusOf(WayStop.Review) == "3 markeringar");
+        CheckErasedEditor(editor);
         editor.ClientSize = new(Ui.Scale(editor, 640), Ui.Scale(editor, 500)); Application.DoEvents();
         var buttons = All(editor).OfType<UiButton>().Where(button => button.Visible).ToArray();
         record("The smallest editor keeps every button inside the window", buttons.Length == 6 && !tools.ShowsNames
             && buttons.All(button => button.Parent!.ClientRectangle.Contains(button.Bounds) && editor.ClientRectangle.Contains(editor.RectangleToClient(button.RectangleToScreen(button.ClientRectangle)))));
+    }
+
+    private static void CheckErasedEditor(EditorForm editor)
+    {
+        var document = (AnnotationDocument)typeof(EditorForm).GetField("document", Hidden)!.GetValue(editor)!;
+        var undo = All(editor).OfType<UiButton>().Single(button => button.AccessibleName == "Ångra (Ctrl+Z)");
+        foreach (var marking in document.Markings.ToArray()) document.Erase(marking, sameStep: true);
+        typeof(EditorForm).GetMethod("MarkEdited", Hidden)!.Invoke(editor, null);
+        var empty = Band(editor).StatusOf(WayStop.Review);
+        record("Undo is there when the last marking is erased", undo.Enabled && empty == "Inga markeringar");
+        Key(editor, Keys.Control | Keys.Z);
+        record("Undo brings the erased markings back", Band(editor).StatusOf(WayStop.Review) == "3 markeringar");
     }
 
     private static void CheckEditorBand()
@@ -236,6 +252,33 @@ internal static class PromptWindowChecks
         record("Saving passes the last stop", File.Exists(path) && Band(owned).StatusOf(WayStop.HandOver) == "Sparad" && Band(owned).StateOf(WayStop.HandOver) == WayState.Passed);
         typeof(EditorForm).GetMethod("MarkEdited", Hidden)!.Invoke(owned, null);
         record("A new marking makes the picture undelivered again", Band(owned).StateOf(WayStop.HandOver) == WayState.Remaining);
+    }
+
+    /// <summary>The footer names the size of the picture, the eraser and the outcome. None of them may move the picture.</summary>
+    private static void CheckEditorFooter()
+    {
+        using var editor = PromptProof.Show(PromptProof.Editor());
+        var footer = All(editor).OfType<PromptFooter>().Single(); var canvas = All(editor).OfType<AnnotationCanvas>().Single();
+        record("The footer names the size of the picture only", footer.Status.Text == "1280 × 720 px");
+        var moved = new List<string>();
+        foreach (var size in new Size[] { new(1190, 760), new(640, 500) })
+        {
+            editor.ClientSize = new(Ui.Scale(editor, size.Width), Ui.Scale(editor, size.Height));
+            Key(editor, Keys.D1); Application.DoEvents(); var place = canvas.Bounds;
+            if (footer.Height != Ui.Scale(editor, 60)) moved.Add($"foten är {footer.Height} vid {size.Width}");
+            Key(editor, Keys.D7); Application.DoEvents();
+            if (canvas.Bounds != place || !footer.Status.Text.StartsWith("Klicka på", StringComparison.Ordinal)) moved.Add($"suddgummit vid {size.Width}");
+            foreach (var words in new[] { "Kopierad. Klistra in med Ctrl+V.", "Fil kopierad. Klistra in med Ctrl+V.", "Bilden är sparad." })
+            {
+                typeof(EditorForm).GetMethod("MarkDelivered", Hidden)!.Invoke(editor, ["Kopierad", words]); Application.DoEvents();
+                if (canvas.Bounds != place) moved.Add($"{words} vid {size.Width}");
+            }
+        }
+        record("No text in the footer moves the picture " + string.Join(", ", moved), moved.Count == 0);
+        Key(editor, Keys.D1); typeof(EditorForm).GetMethod("MarkDelivered", Hidden)!.Invoke(editor, ["Kopierad", "Bilden är kopierad."]);
+        Key(editor, Keys.D4);
+        record("The outcome stays when another drawing tool is chosen", footer.Status.Text == "Bilden är kopierad.");
+        record("The short names have their whole name for screen readers", All(footer).OfType<UiButton>().Select(button => button.AccessibleName).SequenceEqual(["Spara PNG…", "Kopiera som PNG-fil", "Kopiera bild"]));
     }
 
     private static void CheckTextDialog()

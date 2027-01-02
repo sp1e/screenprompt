@@ -64,7 +64,7 @@ internal static partial class Program
     {
         try
         {
-            CheckShortDashes(); CheckLowBandLine(); CheckTransitionEnd(); CheckInterruptedMove(); CheckArrival(); CheckRecordingClock(); CheckMotionOff();
+            CheckShortDashes(); CheckLowBandLine(); CheckTransitionEnd(); CheckInterruptedMove(); CheckArrival(); CheckQuietBand(); CheckRecordingClock(); CheckMotionOff();
         }
         finally { WayMotion.Clock = null; WayMotion.Forced = null; }
     }
@@ -127,6 +127,24 @@ internal static partial class Program
         Record("The opened window ends at its own stop with the timer stopped", BandPixels(band).SequenceEqual(goal));
         band.Visible = false; band.Visible = true; band.Refresh();
         Record("The way is shown once for each window", !band.Moving);
+    }
+
+    /// <summary>The image editor's band: low and without a surface of its own, but with the same arrival as the high one. The quick panel's low band stays still.</summary>
+    private static void CheckQuietBand()
+    {
+        static WayBand Quiet() { var band = new WayBand { Width = 900, Current = WayStop.Review, Quiet = true }; band.SetStatus(WayStop.Review, "3 markeringar"); return band; }
+        WayMotion.Forced = false; byte[] goal;
+        using (var still = Quiet()) using (new Stand(still))
+        {
+            goal = BandPixels(still); var p = still.Colors;
+            Record("The quiet band is low and has the color of the window", still.Height == Ui.Scale(still, 44) && p.Band == p.Background && p == Palette.For(ThemeChoice.Light).Quiet);
+        }
+        WayMotion.Forced = true;
+        using (var low = StatusBand(WayStop.Review, true)) using (new Stand(low)) { low.Refresh(); Record("The low band of the quick panel shows no way when it opens", !low.Moving); }
+        using var band = Quiet(); using var stand = new Stand(band); band.Refresh();
+        Record("The quiet band shows the way when its window opens", band.Moving && !BandPixels(band).SequenceEqual(goal));
+        PumpUntil(() => !band.Moving, TimeSpan.FromSeconds(3));
+        Record("The quiet band comes to rest at its own stop", BandPixels(band).SequenceEqual(goal));
     }
 
     private static void CheckRecordingClock()

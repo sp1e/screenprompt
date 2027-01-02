@@ -49,7 +49,7 @@ public sealed partial class WayBand
     private void Arrive()
     {
         drawn = true;
-        if (compact || current == WayStop.Record || !CanMove) return;
+        if (compact && !quiet || current == WayStop.Record || !CanMove) return;
         from = Target((int)current - 1);
         Motion.Start(WayMotion.Move, WayMotion.MoveLength, WayMotion.ArrivalPause);
     }
@@ -124,7 +124,8 @@ public sealed partial class WayBand
         PaintWay(g, p, scene, here, inside: false);
         g.Restore(state); state = g.Save();
         g.SetClip(here, CombineMode.Intersect);
-        Ui.Fill(g, here, p.Here);
+        // In the quiet band the block is as tall and as round as a chosen tool in the row below.
+        if (quiet) Ui.FillRounded(g, Rectangle.Inflate(here, 0, -S(4)), S(6), p.Here); else Ui.Fill(g, here, p.Here);
         if ((int)current == FocusedItem && ShowsFocus) Ui.FillRounded(g, Ui.FocusRing(g, this, p, Rectangle.Intersect(here, ClientRectangle), 4), S(2), p.Here);
         PaintWay(g, p, scene, here, inside: true);
         g.Restore(state);
@@ -146,7 +147,7 @@ public sealed partial class WayBand
         for (var i = 0; i < 3; i++)
         {
             var look = scene.Stops[i];
-            if (i > 0) PaintLine(g, inside ? p.HereText : p.BandText, scene.Stops[i - 1], look);
+            if (i > 0) PaintLine(g, LineInk(p, inside), scene.Stops[i - 1], look);
             var covered = here.Contains((int)(look.Node + Node / 2f), Height / 2);
             var ground = inside ? p.Here : Ground(p, i);
             var ink = inside ? p.HereText : ItemEnabled(i) || i == (int)current ? p.BandText : Palette.Mix(p.BandText, p.Band, 0.35);
@@ -155,11 +156,18 @@ public sealed partial class WayBand
         }
     }
 
+    // The nodes say which stops are passed, so the line of the quiet band may stand back.
+    private Color LineInk(Palette p, bool inside)
+    {
+        var ink = inside ? p.HereText : p.BandText;
+        return quiet && !p.Contrast ? Palette.Mix(inside ? p.Here : p.Band, ink, 0.4) : ink;
+    }
+
     /// <summary>Dashes of equal length with a whole one at each end. The part of the way that has been passed is drawn through.</summary>
     private void PaintLine(Graphics g, Color ink, Look last, Look next)
     {
         int left = (int)Math.Round(last.Block.Right + last.Inset) + LineMargin, right = (int)Math.Round(next.Block.Left - next.Inset) - LineMargin;
-        int height = S(compact ? 3 : 4), top = (Height - height) / 2, length = right - left;
+        int height = S(quiet ? 2 : compact ? 3 : 4), top = (Height - height) / 2, length = right - left;
         if (length <= 0) return;
         using var brush = new SolidBrush(ink);
         var solid = (int)Math.Round(length * next.Solid);

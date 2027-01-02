@@ -16,6 +16,9 @@ public sealed class UiComboBox : ComboBox, IThemed
     internal bool PreviewFocus { get; set; }
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal bool PreviewHover { get; set; }
+    /// <summary>On the band: the choice beside the arrow, and no outline until the pointer, the keyboard or the open list asks for it.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal bool Bare { get; set; }
     private bool hover, open;
 
     public UiComboBox()
@@ -109,6 +112,7 @@ public sealed class UiComboBox : ComboBox, IThemed
         if (!OnBand) return lit ? (p.Sunken, p.Foreground) : (p.Surface, p.ControlBorder);
         // At rest the outline stays behind the stops.
         if (p.Contrast) return (p.Band, p.BandText);
+        if (Bare && !lit) return (p.Band, p.Band);
         return lit ? (Palette.Mix(p.Band, p.BandText, 0.1), p.BandText) : (p.Band, Palette.Mix(p.BandText, p.Band, 0.4));
     }
 
@@ -127,6 +131,6 @@ public sealed class UiComboBox : ComboBox, IThemed
         int pad = Ui.Scale(this, 12), size = Ui.Scale(this, 18);
         UiIcons.Draw(g, UiIcon.ChevronDown, new(Width - pad - size, (Height - size) / 2f, size, size), !Enabled ? p.Disabled : OnBand ? p.BandText : p.Muted);
         var text = SelectedIndex < 0 ? "" : GetItemText(SelectedItem) ?? "";
-        Ui.DrawText(g, text, Ui.FontFor(this, OnBand ? TextStep.Small14 : TextStep.Body16), new(pad, 0, Math.Max(1, Width - pad * 2 - size - Ui.Scale(this, 4)), Height), ink);
+        Ui.DrawText(g, text, Ui.FontFor(this, OnBand ? TextStep.Small14 : TextStep.Body16), new(pad, 0, Math.Max(1, Width - pad * 2 - size - Ui.Scale(this, 4)), Height), ink, Bare ? HorizontalAlignment.Right : HorizontalAlignment.Left);
     }
 }

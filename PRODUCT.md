@@ -23,7 +23,7 @@ Webbversionen körs fristående i webbläsaren via en lokal statisk server. Simo
 - Lokal hantering som standard. Ingen extern tjänst anropas i webbversionen.
 - Inspelning, mikrofon och begärt datorljud; faktiskt ljudstöd beror på webbläsare och vald källa.
 - Import, uppspelning, trimning, borttagna mittavsnitt och tidsstyrda svarta övertäckningar.
-- Stillbilder med penna, ellips, rektangel, pil, text och svart övertäckning; ångra och gör om.
+- Stillbilder med penna, ellips, rektangel, pil, text och svart övertäckning; sudda, ångra och gör om.
 - Separat originalunderlag och redigerbart promptutkast. Webbversionen transkriberar inte ljud.
 - Promptpaket med aktuellt utkast och valda utplattade PNG-bilder; video exporteras separat.
 - Låg CPU- och RAM-användning styr implementationen: inga ständiga renderingsloopar i vila, inga tunga ramverk, inga modeller eller fjärrresurser i webbversionen.

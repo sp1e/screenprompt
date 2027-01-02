@@ -5,7 +5,7 @@ namespace ScreenPrompt;
 /// <summary>Owner-drawn button: 44 pixels high, 36 when compact and 56 when large. Role, icon, key symbol, toggle and busy state.</summary>
 public sealed class UiButton : Button, IThemed
 {
-    private bool hover, pressed, compact, large, busy;
+    private bool hover, pressed, compact, large, sign, busy;
     private bool? toggled;
     private string? hint;
     private UiIcon icon;
@@ -21,6 +21,9 @@ public sealed class UiButton : Button, IThemed
     /// <summary>Shorter button for dense side panels and toolbars.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool Compact { get => compact; set { compact = value; Padding = value ? new(12, 3, 12, 3) : new(16, 4, 16, 4); Font = value ? Ui.SmallStrong : Ui.Strong; } }
+    /// <summary>The text in the sign typeface, as the names of the stops, for the few actions that end a window.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool Sign { get => sign; set { sign = value; Resized(); } }
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool Large { get => large; set { large = value; Padding = value ? new(26, 4, 26, 4) : new(16, 4, 16, 4); Resized(); } }
     /// <summary>A button with an icon and no text is square and needs an AccessibleName.</summary>
@@ -57,7 +60,7 @@ public sealed class UiButton : Button, IThemed
         Margin = new(0, 0, 8, 8);
     }
 
-    private Font TextFont => Ui.FontFor(this, large ? (Heavy ? TextStep.Bold18 : TextStep.Strong18)
+    private Font TextFont => Ui.FontFor(this, sign ? (Heavy ? TextStep.Heading18 : TextStep.Stop16) : large ? (Heavy ? TextStep.Bold18 : TextStep.Strong18)
         : compact ? (Heavy ? TextStep.Bold14 : TextStep.Strong14) : Heavy ? TextStep.Bold16 : TextStep.Strong16);
     private bool Heavy => Role is ButtonRole.Primary or ButtonRole.Strong or ButtonRole.Danger;
     private int Gap => Ui.Scale(this, compact ? 7 : 9);

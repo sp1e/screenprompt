@@ -17,7 +17,7 @@ public sealed partial class WayBand : UiItemControl
     private readonly bool[] enabled = [true, true, true];
     private readonly bool?[] passed = new bool?[3];
     private WayStop current;
-    private bool compact, recording;
+    private bool compact, quiet, recording;
     private Control? trailing;
     private ToolTip? tip;
     private int down = -1;
@@ -35,6 +35,9 @@ public sealed partial class WayBand : UiItemControl
     /// <summary>The low band for the quick panel, the recording bar and the preparation window.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool Compact { get => compact; set { compact = value; SetHeight(); Invalidate(); } }
+    /// <summary>The low band in a window where the picture matters most: Palette.Quiet, and the same arrival as the high band.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool Quiet { get => quiet; init { quiet = value; Compact = value; } }
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public WayStop Current
     {

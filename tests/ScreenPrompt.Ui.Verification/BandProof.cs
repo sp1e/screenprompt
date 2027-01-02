@@ -45,6 +45,12 @@ internal static class BandProof
             yield return Draw(Band(WayStop.Record, true), width, band => { band.SetStatus(WayStop.Record, width == 640 ? "00:27 av 05:00" : "00:27"); band.Recording = true; });
         yield return Draw(Band(WayStop.Review, true), 412, band => Program.HoverStop(band, WayStop.Record));
         yield return Draw(Band(WayStop.Review, true), 412, band => band.PreviewFocus = true);
+        foreach (var (width, theme) in new[] { (1182, ThemeChoice.Light), (1182, ThemeChoice.Dark), (640, ThemeChoice.Light), (640, ThemeChoice.Dark) })
+        {
+            var quiet = new WayBand { Dock = DockStyle.None, Current = WayStop.Review, Quiet = true }; quiet.SetStatus(WayStop.Review, "3 markeringar");
+            var look = new PromptAppearance(theme) { ShowLabel = false }; look.List.Bare = true;
+            yield return Draw(quiet, width, band => { band.Trailing = look; look.OnBand(true); Palette.Apply(band, theme); if (width == 640) Program.HoverStop(band, WayStop.HandOver); else band.PreviewFocus = theme == ThemeChoice.Dark; });
+        }
     }
 
     private static IEnumerable<Bitmap> Transitions()

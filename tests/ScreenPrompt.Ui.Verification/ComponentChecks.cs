@@ -167,7 +167,8 @@ internal static partial class Program
             {
                 ("text", p.Foreground, p.Background), ("text on surface", p.Foreground, p.Surface), ("text on sunken", p.Foreground, p.Sunken), ("muted", p.Muted, p.Background), ("muted on surface", p.Muted, p.Surface),
                 ("yellow", p.AccentText, p.Accent), ("yellow hover", p.AccentText, p.AccentHover), ("yellow pressed", p.AccentText, p.AccentPressed), ("danger button", p.DangerText, p.Danger), ("danger hover", p.DangerText, p.DangerHover), ("danger pressed", p.DangerText, p.DangerPressed), ("danger text", p.Danger, p.Surface),
-                ("danger text on background", p.Danger, p.Background), ("band", p.BandText, p.Band), ("here", p.HereText, p.Here), ("stage", p.StageText, p.Stage),
+                ("danger text on background", p.Danger, p.Background), ("band", p.BandText, p.Band), ("here", p.HereText, p.Here),
+                ("quiet band", p.Quiet.BandText, p.Quiet.Band), ("quiet band hover", p.Quiet.BandText, Palette.Mix(p.Quiet.Band, p.Quiet.BandText, 0.1)), ("quiet here", p.Quiet.HereText, p.Quiet.Here), ("stage", p.StageText, p.Stage),
             };
             var low = pairs.Where(pair => Contrast(pair.Ink, pair.Ground) < 4.5).Select(pair => $"{pair.Name} {Contrast(pair.Ink, pair.Ground):0.00}").ToArray();
             Record($"Text has at least 4.5:1 contrast in {choice}{(low.Length > 0 ? ": " + string.Join(", ", low) : "")}", low.Length == 0);

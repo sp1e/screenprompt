@@ -61,6 +61,35 @@ internal static partial class Program
             Require(!d.Redo() && d.Count == 1, "New branch retained redo");
             using var b2 = d.Render(); Equal(Color.White.ToArgb(), b2.GetPixel(10, 10).ToArgb(), "Undone pixels survived");
         });
+        Run("history.erase-and-undo", () =>
+        {
+            using var d = new AnnotationDocument(Solid(Color.White));
+            for (var i = 0; i < 4; i++) d.Add(new(AnnotationTool.Pen, [new(i * 10, 5)], Color.Black));
+            var all = d.Markings.ToArray();
+            Require(d.Erase(all[1]) && !d.Erase(all[1]) && d.Markings.SequenceEqual([all[0], all[2], all[3]]), "Erasing took the wrong marking");
+            Require(d.Erase(all[3], sameStep: true) && d.Erase(all[0], sameStep: true) && d.Count == 1, "A drag did not erase everything");
+            Require(d.Undo() && d.Markings.SequenceEqual(all), "One undo did not bring the whole drag back in its order");
+            Require(d.Redo() && d.Markings.SequenceEqual([all[2]]) && d.Erase(all[2]) && d.Count == 0 && d.CanUndo && !d.Redo(), "An empty picture could not be undone");
+            Require(d.Undo() && d.Undo() && d.Markings.SequenceEqual(all) && d.Undo() && d.Count == 3, "Undo stopped at the erased markings");
+            Require(d.Erase(d.Markings[0], sameStep: true) && d.Undo() && d.Count == 3, "An erased marking joined the marking that was drawn before it");
+        });
+        Run("erase.hits-what-you-see", () =>
+        {
+            Annotation Mark(AnnotationTool tool, params (float X, float Y)[] points) => new(tool, [.. points.Select(p => new PointF(p.X, p.Y))], Color.Black, 4, "Text");
+            bool Hit(Annotation marking, float x, float y) => AnnotationHit.At([marking], new(x, y), 6).Any();
+            var ring = Mark(AnnotationTool.Ellipse, (100, 100), (300, 200)); var box = Mark(AnnotationTool.Rectangle, (300, 200), (100, 100));
+            Require(Hit(ring, 200, 100) && Hit(ring, 300, 150) && !Hit(ring, 200, 150) && !Hit(ring, 102, 102), "An ellipse is hit on its line only");
+            Require(Hit(box, 102, 102) && Hit(box, 200, 205) && !Hit(box, 200, 150) && !Hit(box, 200, 212), "A rectangle is hit on its line only");
+            var line = Mark(AnnotationTool.Pen, (10, 10), (60, 60), (110, 10)); var dot = Mark(AnnotationTool.Pen, (10, 10));
+            Require(Hit(line, 35, 38) && Hit(line, 110, 10) && !Hit(line, 60, 40) && Hit(dot, 14, 12) && !Hit(dot, 30, 10), "A pen line is hit along the hand");
+            var arrow = Mark(AnnotationTool.Arrow, (100, 100), (200, 100));
+            Require(Hit(arrow, 150, 105) && Hit(arrow, 182, 112) && !Hit(arrow, 120, 112), "An arrow is hit on its line and its head");
+            Require(Hit(Mark(AnnotationTool.Text, (100, 100)), 115, 112) && !Hit(Mark(AnnotationTool.Text, (100, 100)), 400, 112), "A text is hit on its letters");
+            var cover = Mark(AnnotationTool.Cover, (90, 90), (310, 210));
+            Require(AnnotationHit.At([box, cover], new(102, 102), 6).SequenceEqual([cover]), "A marking under a cover cannot be seen and was hit");
+            Require(AnnotationHit.At([cover, box], new(102, 102), 6).SequenceEqual([box, cover]), "The top marking comes first");
+            Require(!Hit(Mark(AnnotationTool.Cover, (50, 50)), 50, 50) && !Hit(Mark(AnnotationTool.Rectangle, (50, 50)), 50, 50), "A marking without size was hit");
+        });
         Run("geometry.negative-origin-and-crop", () =>
         {
             var virtualScreen = new Rectangle(-1920, -200, 64, 64);

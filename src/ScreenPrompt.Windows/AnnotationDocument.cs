@@ -13,9 +13,13 @@ public sealed record Annotation(AnnotationTool Tool, PointF[] Points, Color Colo
 public sealed class AnnotationDocument(Bitmap source) : IDisposable
 {
     public Bitmap Source { get; } = source;
+    /// <summary>One step back: a marking that was drawn, or those that were erased together, each with the place it had just then.</summary>
+    private sealed record Step(bool Drawn, List<(int Index, Annotation Marking)> Markings);
     private readonly List<Annotation> actions = [];
-    private readonly Stack<Annotation> undone = [];
+    private readonly Stack<Step> done = [], undone = [];
     public int Count => actions.Count;
+    /// <summary>True also for a picture where the last marking was erased.</summary>
+    public bool CanUndo => done.Count > 0;
     public int RedoCount => undone.Count;
     internal IReadOnlyList<Annotation> Markings => actions;
 
@@ -23,23 +27,44 @@ public sealed class AnnotationDocument(Bitmap source) : IDisposable
     {
         if (annotation.Points.Length == 0 || annotation.Width <= 0 || !float.IsFinite(annotation.Width))
             throw new ArgumentException("Ogiltig markering.");
-        actions.Add(annotation with { Points = (PointF[])annotation.Points.Clone() });
+        var marking = annotation with { Points = (PointF[])annotation.Points.Clone() };
+        done.Push(new(true, [(actions.Count, marking)]));
+        actions.Add(marking);
         undone.Clear();
+    }
+
+    /// <summary>Takes one marking away.</summary>
+    /// <param name="sameStep">The marking goes together with the ones erased just before, as in one drag, and they come back together.</param>
+    public bool Erase(Annotation marking, bool sameStep = false)
+    {
+        var index = actions.FindIndex(action => ReferenceEquals(action, marking));
+        if (index < 0) return false;
+        if (!sameStep || !done.TryPeek(out var step) || step.Drawn) done.Push(step = new(false, []));
+        step.Markings.Add((index, actions[index]));
+        actions.RemoveAt(index);
+        undone.Clear();
+        return true;
     }
 
     public bool Undo()
     {
-        if (actions.Count == 0) return false;
-        undone.Push(actions[^1]);
-        actions.RemoveAt(actions.Count - 1);
+        if (!done.TryPop(out var step)) return false;
+        foreach (var (index, marking) in Enumerable.Reverse(step.Markings)) Put(index, marking, !step.Drawn);
+        undone.Push(step);
         return true;
     }
 
     public bool Redo()
     {
-        if (!undone.TryPop(out var action)) return false;
-        actions.Add(action);
+        if (!undone.TryPop(out var step)) return false;
+        foreach (var (index, marking) in step.Markings) Put(index, marking, step.Drawn);
+        done.Push(step);
         return true;
+    }
+
+    private void Put(int index, Annotation marking, bool back)
+    {
+        if (back) actions.Insert(index, marking); else actions.RemoveAt(index);
     }
 
     public void Draw(Graphics graphics, Annotation? preview = null)
@@ -59,6 +84,8 @@ public sealed class AnnotationDocument(Bitmap source) : IDisposable
 
     public static RectangleF Bounds(PointF first, PointF last) => RectangleF.FromLTRB(
         Math.Min(first.X, last.X), Math.Min(first.Y, last.Y), Math.Max(first.X, last.X), Math.Max(first.Y, last.Y));
+
+    internal static Font TextFont(float width) => new("Segoe UI", Math.Max(16, width * 5), FontStyle.Bold, GraphicsUnit.Pixel);
 
     public static void DrawAnnotation(Graphics g, Annotation action)
     {
@@ -96,7 +123,7 @@ public sealed class AnnotationDocument(Bitmap source) : IDisposable
                     break;
                 case AnnotationTool.Text:
                     g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias; // ClearType needs to know the color behind the letters.
-                    using (var font = new Font("Segoe UI", Math.Max(16, action.Width * 5), FontStyle.Bold, GraphicsUnit.Pixel))
+                    using (var font = TextFont(action.Width))
                         g.DrawString(action.Text, font, brush, points[0]);
                     break;
                 case AnnotationTool.Cover:

@@ -53,7 +53,7 @@ internal static partial class Program
         if (Argument(args, "--drawing") is { } drawing)
         {
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2); Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
-            WriteDrawing(Path.GetFullPath(drawing)); CheckDrawing();
+            WriteDrawing(Path.GetFullPath(drawing)); CheckDrawing(Path.GetFullPath(drawing));
             foreach (var check in checks) Console.WriteLine($"{(check.Passed ? "PASS" : "FAIL")} {check.Name}");
             return checks.All(check => check.Passed) ? 0 : 1;
         }

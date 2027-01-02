@@ -430,7 +430,7 @@ Versalernas mitt ligger i radens mitt. Webben flyttar raden med `ascent-override
 
 ### Named Rules
 
-**The Two Family Rule.** Använd Big Shoulders i rubriker och stoppens namn. Använd Barlow i löptext, fält, knappar och alla siffror som ändras.
+**The Two Family Rule.** Använd Big Shoulders i rubriker och stoppens namn. Använd Barlow i löptext, fält, knappar och alla siffror som ändras. Undantag: knapparna i bildeditorns fot i Windows har Big Shoulders.
 
 **The Fixed Step Rule.** Välj ett steg ur skalan. I Windows finns stegen i `TextStep`, och ny egenritad text hämtar sitt typsnitt med `Ui.FontFor`.
 
@@ -441,7 +441,7 @@ Versalernas mitt ligger i radens mitt. Webben flyttar raden med `ascent-override
 Nästa handling är gul och har en fast plats.
 
 - **Webben:** foten ligger fast i fönstrets nederkant med beskedet till vänster och primärknappen längst till höger, 56 px hög. Den heter `Starta inspelning` eller `Stoppa` på Spela in, `Vidare till prompten` på Granska, `Kopiera prompt` på Lämna över och `Behåll bilden` i bildeditorn.
-- **Windows, granskning:** foten har beskedet till vänster och primärknappen till höger: `Transkript och prompt…` i videogranskningen, `Kopiera prompt och bilder` i promptgranskningen och `Kopiera bild` i bildeditorn.
+- **Windows, granskning:** foten har beskedet till vänster och primärknappen till höger: `Transkript och prompt…` i videogranskningen, `Kopiera prompt och bilder` i promptgranskningen och `Kopiera bild` i bildeditorn. Bildeditorns fot är 60 px hög, med `Spara…` och `Kopiera som fil` utan kant. Den visar bildens mått i dämpad färg och kortkommandona i verktygstipsen.
 - **Windows, hemmet och snabbpanelen:** primärknappen ligger överst, `Ny skärmbild`. Under inspelning är `Stoppa och granska` gul i båda.
 - **Windows, inspelningsraden:** `Stoppa och granska` ligger först i raden, under bandet.
 
@@ -525,9 +525,11 @@ Bandet är navigering och lägesrad. Varje stopp visar en nod, namnet och läget
 
 På webben räknas ett tidigare stopp som passerat när det har innehåll: en video, respektive minst en vald bild. Linjen fram till nuvarande stopp är streckad när stoppet före saknar innehåll. Windows följer ordningen mellan stoppen, och fönstret kan sätta ett eget läge.
 
-Webbens band finns på alla sidor. Kontrollfönstret under inspelning visar ett band på 44 px med ett stopp. I Windows finns det höga bandet i bildeditorn, videogranskningen och promptgranskningen. Snabbpanelen och inspelningsraden har det kompakta. Hemmet, inspelningsinställningarna, förberedelserutan och frågerutor saknar band.
+Webbens band finns på alla sidor. Kontrollfönstret under inspelning visar ett band på 44 px med ett stopp. I Windows finns det höga bandet i videogranskningen och promptgranskningen. Bildeditorn har det lugna. Snabbpanelen och inspelningsraden har det kompakta. Hemmet, inspelningsinställningarna, förberedelserutan och frågerutor saknar band.
 
-Rörelse i Windows: blocket glider till det nya stoppet på 300 ms och bromsar in utan studs. Linjen fylls i på vägen, den ihåliga noden sluts och sedan ritas bocken. Ett nytt lägesord tonar in på 200 ms. Ett fönster med det höga bandet visar en gång, när det öppnas, vägen från stoppet före. Läget, skärmläsarens text och klickytorna är nya direkt. Under inspelning byts siffrorna utan rörelse, eftersom en puls varje sekund kostade över 3 % av en processorkärna. Timern finns bara medan övergången pågår. När animeringar är avstängda i Windows byter bandet läge direkt.
+Rörelse i Windows: blocket glider till det nya stoppet på 300 ms och bromsar in utan studs. Linjen fylls i på vägen, den ihåliga noden sluts och sedan ritas bocken. Ett nytt lägesord tonar in på 200 ms. Ett fönster med det höga eller det lugna bandet visar en gång, när det öppnas, vägen från stoppet före. Läget, skärmläsarens text och klickytorna är nya direkt. Under inspelning byts siffrorna utan rörelse, eftersom en puls varje sekund kostade över 3 % av en processorkärna. Timern finns bara medan övergången pågår. När animeringar är avstängda i Windows byter bandet läge direkt.
+
+**Lugnt band, bildeditorn i Windows:** det kompakta bandets mått på fönstrets egen bakgrund (`mark`), med dämpad text. Stoppet här är en tonad ruta, 36 px hög med radien 6 px. Linjen är 2 px med 40 % styrka. Temalistan saknar etikett och har ingen ram i vila. Kontrasttema behåller systemets färger.
 
 Etiketten Utseende på bandet har 14/400, så att den skiljs från stoppens namn.
 
@@ -574,7 +576,7 @@ Segmentknappar på webben har en 3 px ring innanför kanten. Listrader i Windows
 
 ### Flikar och segment
 
-Flikar byter panel. Den valda har `yta`, full textfärg, 700 och en 4 px gul linje under. Antalet står i en liten rundad ruta. Fliken är 50 px hög på webben och 46 px i Windows. Segment väljer ett av få alternativ i en gemensam ram, och valt segment är gult med mörk text. Bildeditorns verktyg ligger i en rad med ett valt verktyg i gult. I Windows är raden 48 px hög och samlad från vänster, med ikonknappar på 36 px: sex verktyg, färgrutan, fyra linjebredder, ångra och gör om. Namnet och siffertangenten står i verktygstipset och läses upp av skärmläsare.
+Flikar byter panel. Den valda har `yta`, full textfärg, 700 och en 4 px gul linje under. Antalet står i en liten rundad ruta. Fliken är 50 px hög på webben och 46 px i Windows. Segment väljer ett av få alternativ i en gemensam ram, och valt segment är gult med mörk text. Bildeditorns verktyg ligger i en rad med ett valt verktyg i gult. I Windows är raden 48 px hög och samlad från vänster, med ikonknappar på 36 px: sju verktyg, färgrutan, fyra linjebredder, ångra och gör om. Det sjunde verktyget är Sudda: ett klick tar den översta markeringen, och ett drag tar alla linjer på vägen men aldrig en övertäckning. Markeringen under pekaren får en gul ram med mörk kant. Namnet och siffertangenten står i verktygstipset och läses upp av skärmläsare.
 
 ### Tidslinjen
 

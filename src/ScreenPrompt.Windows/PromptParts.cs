@@ -116,6 +116,9 @@ public sealed class PromptStatus : Control, IThemed
     internal Palette Colors { get; set; } = Palette.For(ThemeChoice.Light);
     Palette IThemed.Colors { get => Colors; set => Colors = value; }
     public StatusKind Kind { get; private set; }
+    /// <summary>A plain text stands back, so that an outcome stands out when it comes.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal bool Soft { get; init; }
     /// <summary>True while the ring turns.</summary>
     internal bool Turning => spinner is not null;
 
@@ -164,7 +167,7 @@ public sealed class PromptStatus : Control, IThemed
     {
         var g = e.Graphics;
         Ui.Fill(g, ClientRectangle, BackColor);
-        var ink = Kind == StatusKind.Error ? Colors.Danger : ForeColor;
+        var ink = Kind == StatusKind.Error ? Colors.Danger : Soft && Kind == StatusKind.Plain ? Colors.Muted : ForeColor;
         int size = IconSize, line = LineHeight, row = Math.Max(size, line), top = Ui.Scale(this, 2);
         var mark = new RectangleF(0, top + (row - size) / 2f, size, size);
         if (Kind == StatusKind.Busy) Ui.DrawSpinner(g, Rectangle.Round(RectangleF.Inflate(mark, -1, -1)), ink, angle, Ui.Scale(this, 3));
@@ -266,43 +269,53 @@ public sealed class PromptFooter : PromptBar
 {
     private readonly UiButton[] buttons;
     private readonly string?[] hints;
+    private readonly bool slim;
     private bool arranging;
 
-    public PromptStatus Status { get; } = new();
+    public PromptStatus Status { get; }
     /// <summary>Second line under the status in a wide window.</summary>
     public PromptLabel Note { get; } = new("", TextStep.Small14, UiRole.Muted) { Visible = false };
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool ShowNote { get; set { if (field == value) return; field = value; Note.Visible = value; PerformLayout(); } }
 
-    public PromptFooter(params UiButton[] buttons)
+    public PromptFooter(params UiButton[] buttons) : this(false, buttons) { }
+
+    /// <param name="slim">60 pixels high in place of 76, for a window where the picture needs the room.</param>
+    public PromptFooter(bool slim, params UiButton[] buttons)
     {
+        this.slim = slim;
         this.buttons = buttons;
+        Status = new() { Soft = slim };
         hints = [.. buttons.Select(button => button.Hint)];
         Dock = DockStyle.Bottom; AutoSize = true;
         for (var i = 0; i < buttons.Length; i++) { buttons[i].AutoSize = false; buttons[i].TabIndex = i; }
         Controls.Add(Status); Controls.Add(Note); Controls.AddRange(buttons);
     }
 
+    private int Between => Ui.Scale(this, slim ? 4 : 12);
+    private int Edge => Ui.Scale(this, slim ? 8 : 12);
+    private int Side => Ui.Scale(this, slim ? 12 : 20);
+
     private int ButtonsWidth(bool withHints)
     {
         for (var i = 0; i < buttons.Length; i++) if (buttons[i].Hint != (withHints ? hints[i] : null)) buttons[i].Hint = withHints ? hints[i] : null;
-        return buttons.Sum(button => button.GetPreferredSize(Size.Empty).Width) + Ui.Scale(this, 12) * (buttons.Length - 1);
+        return buttons.Sum(button => button.GetPreferredSize(Size.Empty).Width) + Between * (buttons.Length - 1);
     }
 
     private readonly record struct Shape(bool Beside, int Row, int Room, int Status, int Note, int Height);
 
     private Shape Measure(int width)
     {
-        int gap = Ui.Scale(this, 16), inner = width - Ui.Scale(this, 40), space = Ui.Scale(this, 12), high = Ui.Scale(this, 44);
+        int gap = Ui.Scale(this, 16), inner = width - Side * 2, space = Edge, high = Ui.Scale(this, 44);
         var row = ButtonsWidth(true);
-        var words = Status.Text.Length == 0 ? 0 : Ui.Scale(this, 230) + gap;
+        var words = Status.Text.Length == 0 ? 0 : Ui.Scale(this, slim ? 150 : 230) + gap;
         if (row + words > inner) row = ButtonsWidth(false);
         var beside = row + words <= inner;
         var room = Math.Max(1, beside ? inner - row - gap : inner);
         var status = Status.Text.Length == 0 ? 0 : Status.GetPreferredSize(new(room, 0)).Height;
         var note = ShowNote ? Note.SizeFor(room).Height : 0;
         // The status over the note has room for two rows from the start, so that a longer one does not move the buttons.
-        var least = ShowNote ? Status.HeightFor(2) + note + space * 2 : Ui.Scale(this, 76);
+        var least = ShowNote ? Status.HeightFor(2) + note + space * 2 : Ui.Scale(this, slim ? 60 : 76);
         var height = beside ? Math.Max(least, Math.Max(status + note, high) + space * 2) : status + note + Ui.Scale(this, 8) + high + space * 2;
         return new(beside, row, room, status, note, height);
     }
@@ -328,7 +341,7 @@ public sealed class PromptFooter : PromptBar
 
     private void Arrange(Shape shape)
     {
-        int side = Ui.Scale(this, 20), space = Ui.Scale(this, 12), high = Ui.Scale(this, 44);
+        int side = Side, space = Edge, high = Ui.Scale(this, 44);
         var top = shape.Beside ? (shape.Height - shape.Status - shape.Note) / 2 : space;
         Status.Bounds = new(side, top, shape.Room, shape.Status);
         Note.Bounds = new(side, top + shape.Status, shape.Room, shape.Note);
@@ -337,7 +350,7 @@ public sealed class PromptFooter : PromptBar
         {
             var size = button.GetPreferredSize(Size.Empty);
             button.Bounds = new(x, y, size.Width, high);
-            x += size.Width + space;
+            x += size.Width + Between;
         }
     }
 }

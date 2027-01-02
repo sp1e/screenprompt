@@ -57,6 +57,9 @@ public readonly record struct Palette
     public Color FocusInner { get; private init; }
     public Color FocusOuter { get; private init; }
 
+    /// <summary>The colors for a band that steps back for the picture below it: no surface of its own, and the accent only as a tint.</summary>
+    public Palette Quiet => Contrast ? this : this with { Band = Background, BandText = Muted, Here = Mix(Background, Accent, Dark ? 0.16 : 0.3), HereText = Dark ? Accent : Foreground };
+
     private static readonly Palette LightPalette = new()
     {
         Background = Hex(0xf3f4f4), Surface = Hex(0xffffff), Sunken = Hex(0xe9ebec), SunkenDeep = Hex(0xdde0e2),
@@ -159,6 +162,7 @@ public readonly record struct Palette
 
     private static void ApplyControl(Control control, Palette p, Color background, Color inherited)
     {
+        if (control is WayBand { Quiet: true }) p = p.Quiet; // Also for the list that stands on the band.
         var role = Ui.RoleOf(control);
         control.ForeColor = role switch
         {

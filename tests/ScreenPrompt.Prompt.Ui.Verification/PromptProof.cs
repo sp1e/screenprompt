@@ -98,6 +98,10 @@ internal static class PromptProof
             Show(editor); Save(editor, Path.Combine(directory, $"editor-{name}{suffix}.png"));
             editor.ClientSize = new(Ui.Scale(editor, 640), Ui.Scale(editor, 500)); Application.DoEvents();
             Save(editor, Path.Combine(directory, $"editor-smal-{name}{suffix}.png"));
+            PromptWindowChecks.Key(editor, Keys.D7); Application.DoEvents();
+            Save(editor, Path.Combine(directory, $"editor-sudda-{name}{suffix}.png"));
+            typeof(EditorForm).GetMethod("MarkDelivered", Hidden)!.Invoke(editor, ["Kopierad", "Kopierad. Klistra in med Ctrl+V."]); Application.DoEvents();
+            Save(editor, Path.Combine(directory, $"editor-kopierad-{name}{suffix}.png"));
         }
         using (var text = TextWindow(300))
         {

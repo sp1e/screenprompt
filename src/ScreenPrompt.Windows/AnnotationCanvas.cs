@@ -2,7 +2,7 @@ using System.ComponentModel;
 
 namespace ScreenPrompt;
 
-public sealed class AnnotationCanvas(AnnotationDocument document) : Control
+public sealed partial class AnnotationCanvas(AnnotationDocument document) : Control
 {
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public AnnotationTool Tool { get; set; }
@@ -36,10 +36,15 @@ public sealed class AnnotationCanvas(AnnotationDocument document) : Control
         return (scale, new PointF(MathF.Floor((Width - document.Source.Width * scale) / 2), MathF.Floor((Height - document.Source.Height * scale) / 2)));
     }
 
-    private PointF ToImage(Point point)
+    private PointF ToPicture(Point point)
     {
         var (scale, offset) = Transform();
-        return new(Math.Clamp((point.X - offset.X) / scale, 0, document.Source.Width), Math.Clamp((point.Y - offset.Y) / scale, 0, document.Source.Height));
+        return new((point.X - offset.X) / scale, (point.Y - offset.Y) / scale);
+    }
+    private PointF ToImage(Point point)
+    {
+        var at = ToPicture(point);
+        return new(Math.Clamp(at.X, 0, document.Source.Width), Math.Clamp(at.Y, 0, document.Source.Height));
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -57,6 +62,7 @@ public sealed class AnnotationCanvas(AnnotationDocument document) : Control
             AnnotationPlate.Enter(e.Graphics, scale, offset, document.Source.Size);
             AnnotationDocument.DrawAnnotation(e.Graphics, marking);
         }
+        else DrawPointed(e.Graphics);
         base.OnPaint(e);
     }
 
@@ -73,6 +79,7 @@ public sealed class AnnotationCanvas(AnnotationDocument document) : Control
     {
         if (e.Button != MouseButtons.Left) return;
         Focus();
+        if (Erasing) { BeginErasing(e.Location); return; }
         var (scale, offset) = Transform();
         if (!new RectangleF(offset, new SizeF(document.Source.Width * scale, document.Source.Height * scale)).Contains(e.Location)) return;
         var first = ToImage(e.Location);
@@ -89,12 +96,14 @@ public sealed class AnnotationCanvas(AnnotationDocument document) : Control
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
+        if (Erasing || pressed is not null) { Erase(e.Location); return; }
         if (!Capture || !pending.Active) return;
         Redraw(pending.Move(trail.Follow(this, e.Location).Select(ToImage)));
     }
 
     protected override void OnMouseUp(MouseEventArgs e)
     {
+        if (pressed is not null && e.Button == MouseButtons.Left) { EndErasing(e.Location); return; }
         if (!Capture || !pending.Active || e.Button != MouseButtons.Left) return;
         OnMouseMove(e);
         var covered = pending.Area;
@@ -105,9 +114,10 @@ public sealed class AnnotationCanvas(AnnotationDocument document) : Control
         Redraw(covered);
     }
 
-    /// <summary>Drops a started marking. Returns false when nothing was being drawn.</summary>
+    /// <summary>Drops a started marking, or brings back what a started drag has erased. Returns false when neither was going on.</summary>
     public bool CancelPending()
     {
+        if (pressed is not null) { CancelErasing(); return true; }
         if (!pending.Active) return false;
         Redraw(pending.Cancel());
         Capture = false;
@@ -119,6 +129,7 @@ public sealed class AnnotationCanvas(AnnotationDocument document) : Control
         base.OnMouseCaptureChanged(e);
         // Cancellation from outside must not leave a ghost preview behind.
         if (!Capture && pending.Active) Redraw(pending.Cancel());
+        if (!Capture) pressed = null;
     }
 
     protected override void Dispose(bool disposing)

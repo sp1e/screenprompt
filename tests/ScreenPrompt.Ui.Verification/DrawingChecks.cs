@@ -14,9 +14,9 @@ internal static partial class Program
     ];
     private static PointF Pixel(double x, double y) => new((float)Math.Round(x), (float)Math.Round(y));
 
-    private static void CheckDrawing()
+    private static void CheckDrawing(string? folder = null)
     {
-        CheckPenCurve(); CheckPendingMarking(); CheckPointerTrail(); CheckCanvas(); CheckSelection(); CheckInkLayers();
+        CheckPenCurve(); CheckPendingMarking(); CheckPointerTrail(); CheckCanvas(); CheckEraser(folder); CheckSelection(); CheckInkLayers();
     }
 
     private static void CheckPenCurve()
@@ -92,6 +92,47 @@ internal static partial class Program
         Record("A line looks the same before and after the button is released", Same(before, after));
         using var exported = document.Render(); using var seen = after.Clone(new Rectangle(edge, edge, 600, 300), PixelFormat.Format32bppArgb);
         Record("The editor shows the picture that is exported", Same(seen, exported) && !OnlyWhite(exported));
+    }
+
+    // Three lines beside each other, a cover to the right of them and a line that the cover hides.
+    private static void CheckEraser(string? folder)
+    {
+        using var document = new AnnotationDocument(White(600, 300));
+        void Add(AnnotationTool tool, params PointF[] points) => document.Add(new(tool, points, Color.Crimson, 4));
+        foreach (var x in new[] { 60, 120, 180 }) Add(AnnotationTool.Pen, new(x, 40), new(x, 260));
+        Add(AnnotationTool.Pen, new(300, 150), new(400, 150)); Add(AnnotationTool.Cover, new(260, 100), new(460, 200));
+        var all = document.Markings.ToArray();
+        using var form = Offscreen(new Form { ClientSize = new(700, 400), FormBorderStyle = FormBorderStyle.None });
+        var canvas = new AnnotationCanvas(document) { Bounds = new(0, 0, 600 + 2 * Ui.Scale(form, 16), 300 + 2 * Ui.Scale(form, 16)) };
+        canvas.Initialize(); form.Controls.Add(canvas); Application.DoEvents();
+        int edge = Ui.Scale(canvas, 16), changes = 0; canvas.Changed += () => changes++;
+        void Mouse(string method, int x, int y, MouseButtons button = MouseButtons.Left) => Call(canvas, method, new MouseEventArgs(button, 1, edge + x, edge + y, 0));
+        void Drag(int from, int to, int y) { Mouse("OnMouseDown", from, y); for (var x = from; x <= to; x += 20) Mouse("OnMouseMove", x, y); }
+        canvas.Erasing = true;
+
+        using (var calm = Shot(canvas))
+        {
+            Mouse("OnMouseMove", 61, 150, MouseButtons.None); using var hot = Shot(canvas);
+            Mouse("OnMouseMove", 90, 20, MouseButtons.None); using var left = Shot(canvas);
+            Record("The eraser frames the marking under the pointer", !Same(calm, hot) && Same(calm, left));
+            if (folder is not null) hot.Save(Path.Combine(folder, "sudda-under-pekaren.png"), ImageFormat.Png);
+        }
+        Mouse("OnMouseDown", 90, 150); Mouse("OnMouseUp", 90, 150);
+        Record("A click beside the markings erases nothing", document.Count == 5 && changes == 0);
+        Mouse("OnMouseDown", 120, 150); Mouse("OnMouseMove", 121, 151); Mouse("OnMouseUp", 121, 151);
+        Record("A click erases one marking", document.Markings.SequenceEqual([all[0], all[2], all[3], all[4]]) && changes == 1);
+        document.Undo();
+        Drag(40, 420, 150); Mouse("OnMouseUp", 420, 150);
+        Record("A drag erases every line it crosses but never a cover or what it hides", document.Markings.SequenceEqual([all[3], all[4]]));
+        Record("One undo brings back a whole drag", document.Undo() && document.Markings.SequenceEqual(all));
+        Mouse("OnMouseDown", 40, 150); Mouse("OnMouseMove", 220, 150); Mouse("OnMouseUp", 220, 150);
+        Record("A quick drag does not jump over a line", document.Markings.SequenceEqual([all[3], all[4]]) && document.Undo());
+        Drag(40, 140, 150); var cancelled = canvas.CancelPending(); Mouse("OnMouseUp", 140, 150);
+        Record("Esc during a drag brings the markings back", cancelled && document.Markings.SequenceEqual(all) && !canvas.CancelPending());
+        Mouse("OnMouseDown", 350, 120); Mouse("OnMouseUp", 350, 120);
+        Record("A click takes a cover away", document.Markings.SequenceEqual(all[..4]));
+        canvas.Erasing = false; Drag(40, 220, 20); Mouse("OnMouseUp", 220, 20);
+        Record("Another tool draws again after the eraser", document.Count == 5 && document.Markings[^1].Tool == AnnotationTool.Pen);
     }
     private static Bitmap Shot(Control control)
     {

@@ -24,7 +24,7 @@ public sealed class EditorForm : PromptScaledForm
     private readonly bool ownerSaves;
     private readonly AnnotationDocument document;
     private readonly AnnotationCanvas canvas;
-    private readonly WayBand band = new() { Current = WayStop.Review, TabIndex = 0 };
+    private readonly WayBand band = new() { Quiet = true, Current = WayStop.Review, TabIndex = 0 };
     private readonly PromptAppearance appearance;
     private UiComboBox themes => appearance.List;
     private readonly PromptBar toolbar = new() { Dock = DockStyle.Top, TabIndex = 1 };
@@ -33,6 +33,8 @@ public sealed class EditorForm : PromptScaledForm
     private readonly UiButton colorButton;
     private readonly UiStrip widths;
     private static readonly int[] Widths = [2, 4, 8, 12];
+    // The eraser stands after the drawing tools, which have the order of AnnotationTool.
+    private const int Eraser = (int)AnnotationTool.Cover + 1;
     private readonly UiButton undo;
     private readonly UiButton redo;
     private readonly PromptToolTip tips = new();
@@ -56,9 +58,13 @@ public sealed class EditorForm : PromptScaledForm
         appearance = new(AppSettings.Load().Theme);
         band.Trailing = appearance;
         appearance.OnBand(true);
+        appearance.ShowLabel = false;
+        themes.Bare = true;
+        tips.SetToolTip(themes, "Utseende");
 
         tools = new(StripStyle.Tools, new StripItem("Penna", UiIcon.Pen) { Hint = "1" }, new StripItem("Ringa in", UiIcon.Ellipse) { Hint = "2" }, new StripItem("Ruta", UiIcon.Rect) { Hint = "3" },
-            new StripItem("Pil", UiIcon.Arrow) { Hint = "4" }, new StripItem("Text", UiIcon.Text) { Hint = "5" }, new StripItem("Täck över", UiIcon.Cover) { Hint = "6" }) { Compact = true, AccessibleName = "Ritverktyg", TabIndex = 0 };
+            new StripItem("Pil", UiIcon.Arrow) { Hint = "4" }, new StripItem("Text", UiIcon.Text) { Hint = "5" }, new StripItem("Täck över", UiIcon.Cover) { Hint = "6" },
+            new StripItem("Sudda", UiIcon.Eraser) { Hint = "7" }) { Compact = true, AccessibleName = "Ritverktyg", TabIndex = 0 };
         colorButton = Tool("", "Välj ritfärg", ChooseColor, 1);
         colorButton.Swatch = canvas.StrokeColor;
         widths = new(StripStyle.Tools, new StripItem("Linjebredd 2 px", UiIcon.Line2), new StripItem("Linjebredd 4 px", UiIcon.Line4), new StripItem("Linjebredd 8 px", UiIcon.Line8), new StripItem("Linjebredd 12 px", UiIcon.Line12))
@@ -68,16 +74,19 @@ public sealed class EditorForm : PromptScaledForm
         redo = Tool("", "Gör om (Ctrl+Y)", Redo, 4, UiIcon.Redo);
         toolbar.Controls.AddRange([tools, dividers[0], colorButton, widths, dividers[1], undo, redo]);
 
-        var save = new UiButton { Text = "Spara PNG…", AccessibleName = "Spara PNG…", AccessibleDescription = "Spara en bildfil, Ctrl+S", Role = ButtonRole.Quiet, Icon = UiIcon.Save, Hint = "Ctrl+S" };
+        var save = new UiButton { Text = "Spara…", AccessibleName = "Spara PNG…", AccessibleDescription = "Spara en bildfil, Ctrl+S", Role = ButtonRole.Quiet, Icon = UiIcon.Save, Sign = true };
         save.Click += (_, _) => SaveImage();
-        var copyFile = new UiButton { Text = "Kopiera som PNG-fil", AccessibleName = "Kopiera som PNG-fil", AccessibleDescription = "För mottagare som tar emot filer i stället för bilder", Icon = UiIcon.File };
+        var copyFile = new UiButton { Text = "Kopiera som fil", AccessibleName = "Kopiera som PNG-fil", AccessibleDescription = "För mottagare som tar emot filer i stället för bilder", Role = ButtonRole.Quiet, Icon = UiIcon.File, Sign = true };
         copyFile.Click += (_, _) => CopyFile();
-        var copy = new UiButton { Text = "Kopiera bild", AccessibleName = "Kopiera bild", AccessibleDescription = "Kortkommando Ctrl+C", Role = ButtonRole.Primary, Icon = UiIcon.Copy, Hint = "Ctrl+C" };
+        var copy = new UiButton { Text = "Kopiera bild", AccessibleName = "Kopiera bild", AccessibleDescription = "Kortkommando Ctrl+C", Role = ButtonRole.Primary, Icon = UiIcon.Copy, Sign = true };
         copy.Click += (_, _) => CopyImage();
-        footer = new(save, copyFile, copy) { TabIndex = 3 };
+        tips.SetToolTip(save, "Spara PNG (Ctrl+S)");
+        tips.SetToolTip(copyFile, "Kopiera som PNG-fil");
+        tips.SetToolTip(copy, "Kopiera bild (Ctrl+C)");
+        footer = new(slim: true, save, copyFile, copy) { TabIndex = 3 };
         Controls.AddRange([canvas, footer, toolbar, band]);
         ConnectParts();
-        SelectTool(AnnotationTool.Pen);
+        SelectTool((int)AnnotationTool.Pen);
         UpdateStatus();
         SetSizes(new(1190, 760), new(640, 500));
         ApplyTheme(AppSettings.Load().Theme);
@@ -95,7 +104,14 @@ public sealed class EditorForm : PromptScaledForm
 
     private void ConnectParts()
     {
-        tools.SelectedIndexChanged += (_, _) => canvas.Tool = (AnnotationTool)tools.SelectedIndex;
+        tools.SelectedIndexChanged += (_, _) =>
+        {
+            var erasing = tools.SelectedIndex == Eraser;
+            if (!erasing) canvas.Tool = (AnnotationTool)tools.SelectedIndex;
+            if (canvas.Erasing == erasing) return; // An outcome stays in the footer when the tool changes.
+            canvas.Erasing = erasing;
+            UpdateStatus();
+        };
         // After a click the keys belong to the picture. Arrow keys keep moving in the row.
         tools.MouseUp += (_, _) => canvas.Focus();
         widths.SelectedIndexChanged += (_, _) => canvas.StrokeWidth = Widths[widths.SelectedIndex];
@@ -131,7 +147,6 @@ public sealed class EditorForm : PromptScaledForm
     {
         if (footer is null) return;
         toolbar.Height = S(48);
-        appearance.ShowLabel = ClientSize.Width >= S(900);
         toolbar.PerformLayout();
         footer.PerformLayout();
         canvas.Invalidate();
@@ -161,22 +176,21 @@ public sealed class EditorForm : PromptScaledForm
         using var dialog = new ColorDialog { Color = canvas.StrokeColor, FullOpen = true };
         if (dialog.ShowOutsideVideo(this) == DialogResult.OK) { canvas.StrokeColor = dialog.Color; colorButton.Swatch = dialog.Color; }
     }
-    private void SelectTool(AnnotationTool tool)
+    private void SelectTool(int index)
     {
-        canvas.Tool = tool;
-        tools.SelectedIndex = (int)tool;
+        tools.SelectedIndex = index;
         canvas.Focus();
     }
 
     private void UpdateStatus()
     {
-        message.Show($"{document.Source.Width} × {document.Source.Height} px · {document.Count} {(document.Count == 1 ? "markering" : "markeringar")} · Esc stänger");
+        message.Show(canvas.Erasing ? "Klicka på eller dra över det som ska bort." : $"{document.Source.Width} × {document.Source.Height} px");
         UpdateSteps();
         UpdateBand();
     }
     private void UpdateSteps()
     {
-        bool back = document.Count > 0, forward = document.RedoCount > 0;
+        bool back = document.CanUndo, forward = document.RedoCount > 0;
         // A dimmed button loses the focus, and the keys belong to the picture.
         if (undo.Focused && !back || redo.Focused && !forward) canvas.Focus();
         undo.Enabled = back;
@@ -202,12 +216,12 @@ public sealed class EditorForm : PromptScaledForm
 
     public void CopyImage()
     {
-        try { using var rendered = document.Render(); ClipboardService.CopyImage(rendered); MarkDelivered("Kopierad", "Bilden är kopierad med dina markeringar. Klistra in med Ctrl+V."); acceptedImage?.Invoke(rendered); }
+        try { using var rendered = document.Render(); ClipboardService.CopyImage(rendered); MarkDelivered("Kopierad", "Kopierad. Klistra in med Ctrl+V."); acceptedImage?.Invoke(rendered); }
         catch (Exception e) when (e is ExternalException or IOException or UnauthorizedAccessException) { ShowError("Bilden kunde inte kopieras", "Försök igen."); }
     }
     private void CopyFile()
     {
-        try { using var rendered = document.Render(); ClipboardService.CopyImageFile(rendered); MarkDelivered("Kopierad som fil", "PNG-filen är redo att klistras in. Du behöver inte spara projektet."); acceptedImage?.Invoke(rendered); }
+        try { using var rendered = document.Render(); ClipboardService.CopyImageFile(rendered); MarkDelivered("Kopierad som fil", "Fil kopierad. Klistra in med Ctrl+V."); acceptedImage?.Invoke(rendered); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ExternalException) { ShowError("Bilden kunde inte kopieras som fil", "Kontrollera utrymme och försök igen."); }
     }
     private void SaveImage()
@@ -229,7 +243,7 @@ public sealed class EditorForm : PromptScaledForm
         if (keyData == (Keys.Control | Keys.Z)) { Undo(); return true; }
         if (keyData == (Keys.Control | Keys.Y) || keyData == (Keys.Control | Keys.Shift | Keys.Z)) { Redo(); return true; }
         if (keyData == Keys.Escape) { if (!canvas.CancelPending()) Close(); return true; }
-        if (keyData >= Keys.D1 && keyData <= Keys.D6) { SelectTool((AnnotationTool)(keyData - Keys.D1)); return true; }
+        if (keyData >= Keys.D1 && keyData <= Keys.D1 + Eraser) { SelectTool(keyData - Keys.D1); return true; }
         return base.ProcessCmdKey(ref msg, keyData);
     }
     protected override void OnFormClosing(FormClosingEventArgs e)
