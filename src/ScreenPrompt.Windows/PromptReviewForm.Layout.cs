@@ -12,7 +12,6 @@ public sealed partial class PromptReviewForm
     private readonly Panel body = new() { Dock = DockStyle.Fill, AutoScroll = true, TabIndex = 1 };
     private PromptFooter footer = null!;
     private readonly ToolTip tips = new();
-    private ComboBox theme => appearance.List;
 
     private readonly PromptLabel promptHeading = new("Prompt", TextStep.Title28);
     private readonly PromptLabel promptNote = new("Granska och ändra texten före kopiering.", TextStep.Small14, UiRole.Muted);
@@ -41,8 +40,8 @@ public sealed partial class PromptReviewForm
     private readonly PromptLabel imagesHeading = new("Bilder", TextStep.Section22);
     private readonly PromptLabel imagesNote = new("Ikryssade följer med i denna ordning.", TextStep.Small14, UiRole.Muted);
     private readonly PromptCard imagesCard = new() { Visible = false };
-    private readonly PromptStatus coverWarning = new() { Name = "missingCovers", Visible = false };
     private readonly UiCheckList images = new() { Name = "promptImages", Thumbnails = true, AccessibleName = "Bilder till prompten, i kopieringsordning" };
+    private readonly PromptStatus coverWarning = new() { Name = "missingCovers", Visible = false };
     private UiField imagesField = null!;
     private UiButton up = null!;
     private UiButton down = null!;
@@ -103,7 +102,7 @@ public sealed partial class PromptReviewForm
             CopyButton("copyImages", "Kopiera bilder", false, true, ButtonRole.Quiet),
             CopyButton("copyCombined", "Kopiera prompt och bilder", true, true, ButtonRole.Primary, UiIcon.Copy)) { TabIndex = 2 };
         footer.Status.Name = "jobStatus";
-        tips.SetToolTip(theme, "Utseende");
+        tips.SetToolTip(appearance.List, "Utseende");
 
         body.Controls.AddRange([promptHeading, promptNote, draftField, regenerate, originalHeading, originalNote, staleWarning, originalField,
             languageLabel, language, providerLabel, provider, transcribeButton, installModel, configureExternal, cancel, modelStatus, consentCard, sources,
@@ -149,7 +148,7 @@ public sealed partial class PromptReviewForm
             : [draftField, regenerate, originalField, language, provider, installModel, transcribeButton, configureExternal, cancel, consentCard, imagesField, up, down];
         for (var i = 0; i < order.Length; i++) order[i].TabIndex = i;
         images.TabIndex = 0;
-        if (theme.SelectedIndex >= 0) Palette.Apply(this, (ThemeChoice)theme.SelectedIndex);
+        WindowTheme.Repaint(this);
         if (focused is { Visible: true, Enabled: true } && focused != ActiveControl) ActiveControl = focused;
     }
 
@@ -291,13 +290,13 @@ public sealed partial class PromptReviewForm
         previewNote.Bounds = new(x, y, width, explanation);
         return y + explanation;
     }
+
     private int PlaceCoverWarning(int x, int y, int width)
     {
         if (!HasCoverWarning) return y;
         coverWarning.Bounds = new(x, y, width, coverWarning.GetPreferredSize(new(width, 0)).Height);
         return coverWarning.Bottom + S(8);
     }
-
 
     private int PreviewHeight(int width) => preview.Image is { } picture ? Math.Clamp((int)Math.Round((double)width * picture.Height / picture.Width), S(120), S(240)) : width * 9 / 16;
 

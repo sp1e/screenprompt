@@ -30,7 +30,7 @@ public sealed class TextDialog : PromptScaledForm
         AcceptButton = ok;
         CancelButton = cancel;
         SetSizes(new(620, 330), new(440, 260));
-        Palette.Apply(this, AppSettings.Load().Theme);
+        WindowTheme.Join(this);
         Arrange();
     }
 

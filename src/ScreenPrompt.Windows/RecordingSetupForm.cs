@@ -72,7 +72,7 @@ public sealed class RecordingSetupForm : Form
         Summarize(); RefreshTargets();
         ClientSize = new(Ui.Scale(this, 640), Ui.Scale(this, 640)); MinimumSize = new(Ui.Scale(this, 600), Ui.Scale(this, 480));
         FitHeight();
-        Palette.Apply(this, AppSettings.Load().Theme);
+        WindowTheme.Join(this);
     }
 
     private void Section(string title, Control content, bool first = false) =>

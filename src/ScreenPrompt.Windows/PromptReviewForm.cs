@@ -39,7 +39,7 @@ public sealed partial class PromptReviewForm : PromptScaledForm
         injectedTranscriber = transcribe is not null;
         this.saveOpenImages = saveOpenImages;
         thumbnails = new(() => { if (!disposed) images.Invalidate(); });
-        appearance = new(AppSettings.Load().Theme);
+        appearance = new(text => SetStatus(text, StatusKind.Error));
         Text = "ScreenPrompt · Granska prompt och bilder";
         StartPosition = FormStartPosition.CenterParent;
         BuildParts();
@@ -55,7 +55,7 @@ public sealed partial class PromptReviewForm : PromptScaledForm
         RefreshImages();
         UpdateControls();
         SetSizes(new(1180, 788), new(640, 480));
-        Palette.Apply(this, (ThemeChoice)theme.SelectedIndex);
+        WindowTheme.Join(this);
         Arrange();
         ActiveControl = draft;
         // Windows selects all text in a field that gets the focus first; one key would then replace the prompt.
@@ -78,19 +78,12 @@ public sealed partial class PromptReviewForm : PromptScaledForm
             UpdateControls();
             if (!syncing && provider.SelectedIndex >= 0) edited.EditPrompt(prompt => prompt.Provider = provider.SelectedIndex == 1 ? "external" : "local");
         };
-        theme.SelectedIndexChanged += (_, _) =>
-        {
-            if (syncing || theme.SelectedIndex < 0) return;
-            Palette.Apply(this, (ThemeChoice)theme.SelectedIndex);
-            try { new AppSettings { Theme = (ThemeChoice)theme.SelectedIndex }.Save(); }
-            UpdateCovers();
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus("Temat visas, men valet kunde inte sparas.", StatusKind.Error); }
-        };
         images.ItemCheck += (_, e) =>
         {
             if (syncing || closing) return;
             var chosen = Rows.Where((_, i) => i == e.Index ? e.NewValue == CheckState.Checked : images.GetItemChecked(i)).Select(PathOf).ToList();
             edited.EditPrompt(prompt => prompt.SelectedImagePaths = chosen);
+            UpdateCovers();
             UpdateBand();
         };
         images.SelectedIndexChanged += (_, _) => { if (!syncing) { ShowSelectedImage(); UpdateMoves(); } };
@@ -236,13 +229,6 @@ public sealed partial class PromptReviewForm : PromptScaledForm
 
 /// <summary>The short words that the band shows under the stops.</summary>
 internal static class PromptWords
-    public static string MissingCovers(IReadOnlyList<int> missing, IReadOnlyList<int> unknown)
-    {
-        var first = missing.Count == 0 ? "" : $"Bild {Numbers(missing)} saknar en övertäckning. Ta om {(missing.Count == 1 ? "bilden" : "bilderna")}.";
-        var second = unknown.Count == 0 ? "" : $"Det är okänt om bild {Numbers(unknown)} saknar en övertäckning. Kontrollera {(unknown.Count == 1 ? "bilden" : "bilderna")}.";
-        return first.Length > 0 && second.Length > 0 ? $"{first} {second}" : first + second;
-    }
-    private static string Numbers(IReadOnlyList<int> rows) => rows.Count == 1 ? $"{rows[0]}" : $"{string.Join(", ", rows.SkipLast(1))} och {rows[^1]}";
 {
     public static string Recorded(double seconds)
     {
@@ -250,5 +236,12 @@ internal static class PromptWords
         return whole < 60 ? $"{whole} s inspelat" : $"{whole / 60} min {whole % 60} s inspelat";
     }
     public static string Chosen(int pictures) => pictures switch { 0 => "Inga bilder valda", 1 => "1 bild vald", _ => $"{pictures} bilder valda" };
+    public static string MissingCovers(IReadOnlyList<int> missing, IReadOnlyList<int> unknown)
+    {
+        var first = missing.Count == 0 ? "" : $"Bild {Numbers(missing)} saknar en övertäckning. Ta om {(missing.Count == 1 ? "bilden" : "bilderna")}.";
+        var second = unknown.Count == 0 ? "" : $"Det är okänt om bild {Numbers(unknown)} saknar en övertäckning. Kontrollera {(unknown.Count == 1 ? "bilden" : "bilderna")}.";
+        return first.Length > 0 && second.Length > 0 ? $"{first} {second}" : first + second;
+    }
+    private static string Numbers(IReadOnlyList<int> rows) => rows.Count == 1 ? $"{rows[0]}" : $"{string.Join(", ", rows.SkipLast(1))} och {rows[^1]}";
     public static string Marks(int count) => count switch { 0 => "Inga markeringar", 1 => "1 markering", _ => $"{count} markeringar" };
 }

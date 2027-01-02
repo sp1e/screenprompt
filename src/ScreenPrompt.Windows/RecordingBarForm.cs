@@ -46,7 +46,7 @@ public sealed class RecordingBarForm : UiFittedForm
         AddMessages();
         PrepareBand();
         Fill(body, band);
-        Palette.Apply(this, AppSettings.Load().Theme);
+        WindowTheme.Join(this);
         timer.Tick += (_, _) => { ShowTime(elapsed()); StayAboveInk(); if (FollowTarget() is not null) StopRequested?.Invoke(); };
         ShowTime(elapsed());
         timer.Start();

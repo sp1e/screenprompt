@@ -105,7 +105,7 @@ public sealed partial class TrayContext : ApplicationContext
         built.Items.Add(new ToolStripSeparator());
         built.Add("Avsluta", UiIcon.Close, ExitThread);
         // Drawn above whatever is recorded, so the menu follows the same rule as the quick panel.
-        built.Opening += (_, _) => { built.Refresh(StartupRegistration.IsEnabled(Environment.ProcessPath!), AppSettings.Load().Theme, Recording.IsActive); RecordingWindows.SetExcluded(built.Handle, Recording.HidesWindows); };
+        built.Opening += (_, _) => { built.Refresh(StartupRegistration.IsEnabled(Environment.ProcessPath!), WindowTheme.Choice, Recording.IsActive); RecordingWindows.SetExcluded(built.Handle, Recording.HidesWindows); };
         return built;
     }
 

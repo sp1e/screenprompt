@@ -153,7 +153,7 @@ public sealed partial class VideoReviewForm
         if (inBand) ApplyColors(band);
     }
     /// <summary>Gives parts that have moved or changed surface the colors of the window, which Palette.Refresh sees no reason to do.</summary>
-    private void ApplyColors(Control moved) { if (IsHandleCreated) Palette.Apply(moved, AppSettings.Load().Theme); }
+    private void ApplyColors(Control moved) { if (IsHandleCreated) WindowTheme.Repaint(moved); }
 
     private int ArrangeFooter(int width)
     {

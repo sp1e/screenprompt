@@ -85,7 +85,7 @@ public sealed class MessageForm : Form
         safeButton.DialogResult = safe.Result;
         for (var i = 0; i < buttons.Count; i++) buttons[i].TabIndex = i;
         if (path is not null) path.TabIndex = buttons.Count;
-        Palette.Apply(this, AppSettings.Load().Theme);
+        WindowTheme.Join(this);
         ActiveControl = FirstChoice;
         Arrange();
     }

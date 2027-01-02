@@ -125,6 +125,7 @@ internal static partial class Program
             Record("No review windows remain in the verification process", !Application.OpenForms.OfType<VideoReviewForm>().Any());
             CheckReviewSafety(source, testRoot);
             CheckVideoReview(source, testRoot);
+            CheckWindowTheme(source, testRoot);
             CheckComponents();
             CheckHome(); CheckTrayMenu(); CheckPanelBand(); CheckTrayMessages();
             CheckRecordingBar(); CheckInkLetsClicksThrough(); CheckPreparation(); CheckSetup(); CheckShade();

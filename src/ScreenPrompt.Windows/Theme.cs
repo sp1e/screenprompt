@@ -91,8 +91,10 @@ public readonly record struct Palette
 
     /// <summary>A contrast theme in Windows goes before the choice in the app.</summary>
     public static Palette For(ThemeChoice choice) => Forced ?? (SystemInformation.HighContrast
-        ? FromContrast(SystemColors.Window, SystemColors.WindowText, SystemColors.Highlight, SystemColors.HighlightText, SystemColors.GrayText)
+        ? FromContrast(Now(SystemColors.Window), Now(SystemColors.WindowText), Now(SystemColors.Highlight), Now(SystemColors.HighlightText), Now(SystemColors.GrayText))
         : IsDark(choice) ? DarkPalette : LightPalette);
+    // A system color keeps its name when Windows changes its value, so two contrast themes would count as the same palette.
+    private static Color Now(Color system) => Color.FromArgb(system.ToArgb());
     /// <summary>Lets the proofs draw a contrast theme without changing Windows.</summary>
     internal static Palette? Forced { get; set; }
 

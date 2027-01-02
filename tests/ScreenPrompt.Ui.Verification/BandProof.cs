@@ -34,7 +34,7 @@ internal static class BandProof
         foreach (var width in new[] { 1200, 640 })
             foreach (var current in Enum.GetValues<WayStop>())
             {
-                var look = new PromptAppearance(ThemeChoice.System); look.OnBand(true);
+                var look = new PromptAppearance(_ => { }); look.OnBand(true);
                 yield return Draw(Band(current), width, band => { band.Trailing = look; look.OnBand(true); Palette.Apply(band, ThemeChoice.Light); });
             }
         yield return Draw(Band(WayStop.Review), 1200, band => Program.HoverStop(band, WayStop.Record));
@@ -48,7 +48,8 @@ internal static class BandProof
         foreach (var (width, theme) in new[] { (1182, ThemeChoice.Light), (1182, ThemeChoice.Dark), (640, ThemeChoice.Light), (640, ThemeChoice.Dark) })
         {
             var quiet = new WayBand { Dock = DockStyle.None, Current = WayStop.Review, Quiet = true }; quiet.SetStatus(WayStop.Review, "3 markeringar");
-            var look = new PromptAppearance(theme) { ShowLabel = false }; look.List.Bare = true;
+            using var shown = WindowTheme.Show(theme);
+            var look = new PromptAppearance(_ => { }) { ShowLabel = false }; look.List.Bare = true;
             yield return Draw(quiet, width, band => { band.Trailing = look; look.OnBand(true); Palette.Apply(band, theme); if (width == 640) Program.HoverStop(band, WayStop.HandOver); else band.PreviewFocus = theme == ThemeChoice.Dark; });
         }
     }

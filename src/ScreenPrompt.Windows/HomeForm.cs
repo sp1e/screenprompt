@@ -10,7 +10,6 @@ public sealed class HomeForm : Form
     private const int WindowWidth = 640;
     private const string Resting = "Stänger du fönstret fortsätter ScreenPrompt i bakgrunden. Avsluta via ikonen vid klockan.";
     private readonly ComboBox theme = new UiComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 180, AccessibleName = "Utseende: följ systemet, ljust eller mörkt" };
-    private bool syncingTheme;
     private readonly UiCheckBox startup = new() { Text = "Starta med Windows i bakgrunden", AccessibleName = "Starta med Windows", Margin = Padding.Empty };
     private readonly string? startupBlocked;
     private bool syncingStartup;
@@ -44,11 +43,12 @@ public sealed class HomeForm : Form
         statusRow.Add(feedback); feedback.Show(Resting);
         scroll = new UiScroll(body);
         Controls.Add(scroll); Controls.Add(statusRow);
-        PrepareTheme(); PrepareStartup();
+        WindowTheme.Follow(theme, text => Tell(text, StatusKind.Error));
+        PrepareStartup();
         ClientSize = new(Ui.Scale(this, WindowWidth), 0);
         FitHeight();
         MinimumSize = new(Ui.Scale(this, 560), Ui.Scale(this, 480));
-        Palette.Apply(this, AppSettings.Load().Theme);
+        WindowTheme.Join(this);
     }
 
     private void AddActions(Action capture, Action record, bool captureHotkey, bool recordHotkey)
@@ -135,18 +135,6 @@ public sealed class HomeForm : Form
         var row = new UiStack(StackFlow.Equal, 8);
         foreach (var button in buttons) { button.Padding = new(8, 4, 8, 4); row.Add(button); }
         return row;
-    }
-
-    private void PrepareTheme()
-    {
-        theme.Items.AddRange(["Följ systemet", "Ljust", "Mörkt"]);
-        theme.SelectedIndex = (int)AppSettings.Load().Theme;
-        theme.SelectedIndexChanged += (_, _) =>
-        {
-            if (syncingTheme) return;
-            try { new AppSettings { Theme = (ThemeChoice)theme.SelectedIndex }.Save(); Palette.Apply(this, (ThemeChoice)theme.SelectedIndex); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Tell("Temavalet kunde inte sparas.", StatusKind.Error); }
-        };
     }
 
     private void PrepareStartup()
@@ -238,10 +226,5 @@ public sealed class HomeForm : Form
         base.OnActivated(e);
         SyncRecording();
         SyncStartup();
-        var choice = AppSettings.Load().Theme;
-        syncingTheme = true;
-        try { theme.SelectedIndex = (int)choice; }
-        finally { syncingTheme = false; }
-        Palette.Refresh(this, choice);
     }
 }

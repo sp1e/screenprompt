@@ -14,15 +14,12 @@ public sealed class QuickPanelForm : UiFittedForm
     internal bool DiagnosticMode { get; set; }
     protected override bool ShowWithoutActivation => DiagnosticMode;
     private readonly Point anchor;
-    private readonly Palette colors;
     private readonly bool hideFromCapture;
     private bool closing;
 
     public QuickPanelForm(QuickPanelState state, Point anchor, Action capture, Action record, Action openVideo, Action openHome, Action<WayStop>? goTo = null) : base(412)
     {
         this.anchor = anchor;
-        var theme = AppSettings.Load().Theme;
-        colors = Palette.For(theme);
         hideFromCapture = state.Recording || state.Busy;
         Text = "ScreenPrompt"; AccessibleName = "ScreenPrompt snabbpanel";
         FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; KeyPreview = true;
@@ -40,7 +37,7 @@ public sealed class QuickPanelForm : UiFittedForm
         foreach (var button in new[] { captureButton, recordButton, videoButton, Wide("Öppna ScreenPrompt", UiIcon.Window, openHome, ButtonRole.Quiet) })
             body.Add(button, fill: true);
         Fill(body, Band(state, goTo));
-        Palette.Apply(this, theme);
+        WindowTheme.Join(this);
         // Windows 11 rounds the corners; older builds ignore the attribute.
         int round = 2;
         Native.DwmSetWindowAttribute(Handle, 33, ref round, sizeof(int));
@@ -140,7 +137,7 @@ public sealed class QuickPanelForm : UiFittedForm
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        using var pen = new Pen(colors.WindowBorder);
+        using var pen = new Pen(Palette.For(WindowTheme.Choice).WindowBorder);
         e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
     }
 }

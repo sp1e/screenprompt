@@ -29,7 +29,7 @@ public sealed class EditorForm : PromptScaledForm
     private UiComboBox themes => appearance.List;
     private readonly PromptBar toolbar = new() { Dock = DockStyle.Top, TabIndex = 1 };
     private readonly UiStrip tools;
-    private readonly Label[] dividers = [new() { AutoSize = false }, new() { AutoSize = false }];
+    private readonly Label[] dividers = [Ui.Role(new Label { AutoSize = false }, UiRole.Frame), Ui.Role(new Label { AutoSize = false }, UiRole.Frame)];
     private readonly UiButton colorButton;
     private readonly UiStrip widths;
     private static readonly int[] Widths = [2, 4, 8, 12];
@@ -40,7 +40,6 @@ public sealed class EditorForm : PromptScaledForm
     private readonly PromptToolTip tips = new();
     private readonly PromptFooter footer;
     private PromptStatus message => footer.Status;
-    private bool syncingTheme;
     private readonly Action<Bitmap>? acceptedImage;
 
     /// <param name="ownerSaves">The owner saves the markings when the editor closes, so the editor does not ask.</param>
@@ -55,7 +54,7 @@ public sealed class EditorForm : PromptScaledForm
         canvas = Ui.Role(new AnnotationCanvas(document) { Dock = DockStyle.Fill, TabIndex = 2 }, UiRole.Stage);
         canvas.Initialize();
         canvas.Changed += MarkEdited;
-        appearance = new(AppSettings.Load().Theme);
+        appearance = new(text => ShowError("Temavalet är inte sparat", text));
         band.Trailing = appearance;
         appearance.OnBand(true);
         tips.SetToolTip(themes, "Utseende");
@@ -87,7 +86,7 @@ public sealed class EditorForm : PromptScaledForm
         SelectTool((int)AnnotationTool.Pen);
         UpdateStatus();
         SetSizes(new(1190, 760), new(640, 500));
-        ApplyTheme(AppSettings.Load().Theme);
+        WindowTheme.Join(this);
         Arrange();
         ActiveControl = canvas;
     }
@@ -114,12 +113,6 @@ public sealed class EditorForm : PromptScaledForm
         tools.MouseUp += (_, _) => canvas.Focus();
         widths.SelectedIndexChanged += (_, _) => canvas.StrokeWidth = Widths[widths.SelectedIndex];
         widths.MouseUp += (_, _) => canvas.Focus();
-        themes.SelectedIndexChanged += (_, _) =>
-        {
-            if (syncingTheme) return;
-            try { new AppSettings { Theme = (ThemeChoice)themes.SelectedIndex }.Save(); ApplyTheme((ThemeChoice)themes.SelectedIndex); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { ShowError("Temavalet kunde inte sparas"); }
-        };
         band.StopSelected += (_, e) =>
         {
             if (e.Stop == WayStop.Record) RecordRequested?.Invoke(this, EventArgs.Empty);
@@ -133,12 +126,6 @@ public sealed class EditorForm : PromptScaledForm
     {
         base.OnLoad(e);
         band.SetStopEnabled(WayStop.Record, RecordRequested is not null);
-    }
-
-    private void ApplyTheme(ThemeChoice theme)
-    {
-        Palette.Apply(this, theme);
-        foreach (var divider in dividers) divider.BackColor = ((IThemed)toolbar).Colors.Border;
     }
 
     private protected override void Arrange()
@@ -258,16 +245,6 @@ public sealed class EditorForm : PromptScaledForm
             if (answer != DialogResult.Yes) e.Cancel = true;
         }
         base.OnFormClosing(e);
-    }
-    protected override void OnActivated(EventArgs e)
-    {
-        base.OnActivated(e);
-        var theme = AppSettings.Load().Theme;
-        syncingTheme = true;
-        try { themes.SelectedIndex = (int)theme; }
-        finally { syncingTheme = false; }
-        // Every control is drawn again with a theme, so only a change is applied.
-        if (((IThemed)toolbar).Colors != Palette.For(theme)) ApplyTheme(theme);
     }
     protected override void Dispose(bool disposing)
     {

@@ -50,25 +50,20 @@ public static class Diagnostics
     public static void WriteUiProof(string directory)
     {
         Directory.CreateDirectory(directory);
-        var original = AppSettings.Load();
-        try
+        foreach (var choice in new[] { ThemeChoice.Light, ThemeChoice.Dark })
         {
-            foreach (var choice in new[] { ThemeChoice.Light, ThemeChoice.Dark })
-            {
-                new AppSettings { Theme = choice }.Save();
-                using var home = new HomeForm(() => { }, true, true) { DiagnosticMode = true };
-                using var editor = new EditorForm(CreateSampleDocument()) { DiagnosticMode = true };
-                RenderForm(home, Path.Combine(directory, $"home-{choice.ToString().ToLowerInvariant()}.png"));
-                RenderForm(editor, Path.Combine(directory, $"editor-{choice.ToString().ToLowerInvariant()}.png"));
-                using var settings = new TranscriptionServices.ExternalSettingsForm { DiagnosticMode = true };
-                RenderForm(settings, Path.Combine(directory, $"external-settings-{choice.ToString().ToLowerInvariant()}.png"));
-                using var panel = new QuickPanelForm(new(false, false, true, true), Point.Empty, () => { }, () => { }, () => { }, () => { }) { DiagnosticMode = true };
-                RenderForm(panel, Path.Combine(directory, $"quick-panel-{choice.ToString().ToLowerInvariant()}.png"));
-                using var recordingPanel = new QuickPanelForm(new(true, false, true, true), Point.Empty, () => { }, () => { }, () => { }, () => { }) { DiagnosticMode = true };
-                RenderForm(recordingPanel, Path.Combine(directory, $"quick-panel-recording-{choice.ToString().ToLowerInvariant()}.png"));
-            }
+            using var shown = WindowTheme.Show(choice);
+            using var home = new HomeForm(() => { }, true, true) { DiagnosticMode = true };
+            using var editor = new EditorForm(CreateSampleDocument()) { DiagnosticMode = true };
+            RenderForm(home, Path.Combine(directory, $"home-{choice.ToString().ToLowerInvariant()}.png"));
+            RenderForm(editor, Path.Combine(directory, $"editor-{choice.ToString().ToLowerInvariant()}.png"));
+            using var settings = new TranscriptionServices.ExternalSettingsForm { DiagnosticMode = true };
+            RenderForm(settings, Path.Combine(directory, $"external-settings-{choice.ToString().ToLowerInvariant()}.png"));
+            using var panel = new QuickPanelForm(new(false, false, true, true), Point.Empty, () => { }, () => { }, () => { }, () => { }) { DiagnosticMode = true };
+            RenderForm(panel, Path.Combine(directory, $"quick-panel-{choice.ToString().ToLowerInvariant()}.png"));
+            using var recordingPanel = new QuickPanelForm(new(true, false, true, true), Point.Empty, () => { }, () => { }, () => { }, () => { }) { DiagnosticMode = true };
+            RenderForm(recordingPanel, Path.Combine(directory, $"quick-panel-recording-{choice.ToString().ToLowerInvariant()}.png"));
         }
-        finally { original.Save(); }
     }
 
     private static void RenderForm(Form form, string path)
@@ -89,27 +84,22 @@ public static class Diagnostics
     public static void WriteVideoUiProof(string source, string directory)
     {
         Directory.CreateDirectory(directory);
-        var original = AppSettings.Load();
-        try
+        foreach (var choice in new[] { ThemeChoice.Light, ThemeChoice.Dark })
         {
-            foreach (var choice in new[] { ThemeChoice.Light, ThemeChoice.Dark })
-            {
-                new AppSettings { Theme = choice }.Save();
-                var engine = new MediaEngine();
-                var info = Pump(engine.ProbeAsync(source));
-                using var session = new WorkSession(Path.Combine(directory, "sessions"));
-                var project = new VideoProject { SourcePath = source, DurationSeconds = info.DurationSeconds, Width = info.Width, Height = info.Height, TrimEnd = info.DurationSeconds };
-                using var review = new VideoReviewForm(project, session) { DiagnosticMode = true, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new(-30000, -30000), Opacity = 0 };
-                review.Show();
-                Pump(review.WaitForPreviewAsync());
-                RenderForm(review, Path.Combine(directory, $"review-{choice.ToString().ToLowerInvariant()}.png"));
-                review.Close();
-                var catalog = new CatalogResult { Displays = [new("display", "Syntetisk skärm", X: 0, Y: 0, Width: 1920, Height: 1080)], Microphones = [new("test-mic", "Exempelmikrofon", true)], SystemAudio = [new("test-system", "Exempelhögtalare", true)] };
-                using var setup = new RecordingSetupForm(catalog) { DiagnosticMode = true };
-                RenderForm(setup, Path.Combine(directory, $"recording-setup-{choice.ToString().ToLowerInvariant()}.png"));
-            }
+            using var shown = WindowTheme.Show(choice);
+            var engine = new MediaEngine();
+            var info = Pump(engine.ProbeAsync(source));
+            using var session = new WorkSession(Path.Combine(directory, "sessions"));
+            var project = new VideoProject { SourcePath = source, DurationSeconds = info.DurationSeconds, Width = info.Width, Height = info.Height, TrimEnd = info.DurationSeconds };
+            using var review = new VideoReviewForm(project, session) { DiagnosticMode = true, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new(-30000, -30000), Opacity = 0 };
+            review.Show();
+            Pump(review.WaitForPreviewAsync());
+            RenderForm(review, Path.Combine(directory, $"review-{choice.ToString().ToLowerInvariant()}.png"));
+            review.Close();
+            var catalog = new CatalogResult { Displays = [new("display", "Syntetisk skärm", X: 0, Y: 0, Width: 1920, Height: 1080)], Microphones = [new("test-mic", "Exempelmikrofon", true)], SystemAudio = [new("test-system", "Exempelhögtalare", true)] };
+            using var setup = new RecordingSetupForm(catalog) { DiagnosticMode = true };
+            RenderForm(setup, Path.Combine(directory, $"recording-setup-{choice.ToString().ToLowerInvariant()}.png"));
         }
-        finally { original.Save(); }
     }
 
     private static T Pump<T>(Task<T> task)

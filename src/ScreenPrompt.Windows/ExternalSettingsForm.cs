@@ -50,7 +50,7 @@ public static partial class TranscriptionServices
             Controls.Add(body); Controls.Add(footer);
             AcceptButton = save; CancelButton = cancel;
             SetSizes(new(640, 640), new(480, 400));
-            Palette.Apply(this, AppSettings.Load().Theme);
+            WindowTheme.Join(this);
             FitHeight();
             body.SizeChanged += (_, _) => Arrange();
         }

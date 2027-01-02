@@ -98,18 +98,13 @@ public sealed partial class VideoReviewForm : Form
         SyncControls();
         SetMessage(StartText);
         SetWindowSize();
-        ApplyTheme();
+        WindowTheme.Join(this);
     }
 
     private static NumericUpDown TimeControl(string name) => new SwedishNumericUpDown { DecimalPlaces = 3, Increment = 0.1m, Maximum = 86400, AccessibleName = name };
     private static NumericUpDown CoordinateControl(string name) => new() { Maximum = 32768, AccessibleName = name };
     private static ReviewLabel Empty(string text) => new(text, TextStep.Small14, UiRole.Muted) { Boxed = true };
-    private static UiComboBox ThemeList(bool bare = false)
-    {
-        var list = new UiComboBox { AccessibleName = "Utseende: följ systemet, ljust eller mörkt", Margin = Padding.Empty, Bare = bare };
-        list.Items.AddRange(["Följ systemet", "Ljust", "Mörkt"]);
-        return list;
-    }
+    private static UiComboBox ThemeList(bool bare = false) => new() { AccessibleName = "Utseende: följ systemet, ljust eller mörkt", Margin = Padding.Empty, Bare = bare };
     private UiButton ActionButton(string text, Func<Task> action, ButtonRole role = ButtonRole.Secondary, UiIcon icon = UiIcon.None, string? description = null)
     {
         var button = new UiButton { Text = text, AccessibleName = text, Role = role, Icon = icon, AutoSize = false };
@@ -142,7 +137,7 @@ public sealed partial class VideoReviewForm : Form
         transcribeSystem.CheckedChanged += (_, _) => { if (!syncing) ApplyEdit(video => video.TranscribeSystemAudio = transcribeSystem.Checked); };
         cancelOperation.Click += (_, _) => operationCancellation?.Cancel();
         seekDelay.Tick += (_, _) => { seekDelay.Stop(); BeginPreview(); };
-        foreach (var list in new[] { themes, narrowThemes }) list.SelectedIndexChanged += (_, _) => ChooseTheme(list.SelectedIndex);
+        foreach (var list in new[] { themes, narrowThemes }) WindowTheme.Follow(list, text => ShowError("Temavalet är inte sparat", text));
         band.StopSelected += (_, e) =>
         {
             if (e.Stop == WayStop.HandOver) OpenPrompt();
@@ -287,22 +282,6 @@ public sealed partial class VideoReviewForm : Form
         else MessageForm.Tell(this, heading, text);
     }
 
-    private void ChooseTheme(int index)
-    {
-        if (syncing || index < 0) return;
-        try { new AppSettings { Theme = (ThemeChoice)index }.Save(); ApplyTheme(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { ShowError("Temavalet är inte sparat", "Temavalet kunde inte sparas."); }
-    }
-    private void ApplyTheme()
-    {
-        var theme = AppSettings.Load().Theme;
-        syncing = true;
-        try { themes.SelectedIndex = narrowThemes.SelectedIndex = (int)theme; }
-        finally { syncing = false; }
-        Palette.Refresh(this, theme);
-        preview.Invalidate();
-    }
-
     // The window is drawn before it is seen, so that it does not open as an empty surface.
     protected override void OnLoad(EventArgs e) { Native.Cloak(this, true); base.OnLoad(e); }
     protected override void OnShown(EventArgs e)
@@ -312,7 +291,6 @@ public sealed partial class VideoReviewForm : Form
         base.OnShown(e);
         if (!DiagnosticMode) SetPosition(Project.TrimStart);
     }
-    protected override void OnActivated(EventArgs e) { base.OnActivated(e); ApplyTheme(); }
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         // NumericUpDown's edit field and ordinary text boxes keep their native copy/undo behavior.

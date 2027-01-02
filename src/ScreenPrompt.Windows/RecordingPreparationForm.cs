@@ -18,7 +18,7 @@ public sealed class RecordingPreparationForm : UiFittedForm
         Fill(new UiStack(gap: 16) { Edges = new(22, 20, 22, 16) }.Add(text)
             .Add(new UiProgress { Value = null, AccessibleName = "Förbereder inspelningen" })
             .Add(new UiStack(StackFlow.Row).Add(cancelButton, push: true)));
-        Palette.Apply(this, AppSettings.Load().Theme);
+        WindowTheme.Join(this);
     }
 
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); RecordingWindows.ExcludeFromCapture(Handle); }

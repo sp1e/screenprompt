@@ -356,10 +356,9 @@ public sealed class PromptAppearance : Panel
     private readonly PromptLabel label = new("Utseende", TextStep.Strong14);
     public UiComboBox List { get; } = new() { Name = "theme", AccessibleName = "Utseende: följ systemet, ljust eller mörkt" };
 
-    public PromptAppearance(ThemeChoice chosen)
+    public PromptAppearance(Action<string> failed)
     {
-        List.Items.AddRange(["Följ systemet", "Ljust", "Mörkt"]);
-        List.SelectedIndex = (int)chosen;
+        WindowTheme.Follow(List, failed);
         Controls.Add(label); Controls.Add(List);
         Size = PreferredSize;
     }

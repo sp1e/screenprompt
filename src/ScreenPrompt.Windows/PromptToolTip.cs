@@ -19,7 +19,7 @@ public sealed class PromptToolTip : ToolTip
 
     internal static void Paint(Graphics g, Rectangle bounds, Control control, string text)
     {
-        var p = (control as IThemed)?.Colors ?? Palette.For(AppSettings.Load().Theme);
+        var p = (control as IThemed)?.Colors ?? Palette.For(WindowTheme.Choice);
         Ui.Fill(g, bounds, p.Foreground);
         Ui.DrawText(g, text, Ui.FontFor(control, TextStep.Small14), bounds, p.Background, HorizontalAlignment.Center);
     }
