@@ -24,6 +24,7 @@ internal static class PromptLayoutChecks
         CheckColumns(run);
         CheckImagesInBox(run);
         CheckScrollBars(run);
+        CheckPageBars(run);
         CheckWriting(run);
         CheckMoves(run);
         CheckSuggestion(run);
@@ -127,7 +128,7 @@ internal static class PromptLayoutChecks
     {
         using var form = Sized(run, 1180, 788);
         var button = Named<Button>(form, "copyCombined");
-        var status = Named<PromptStatus>(form, "jobStatus");
+        var status = Named<UiStatus>(form, "jobStatus");
         var places = new List<(int Height, int Top)>();
         foreach (var (text, kind) in new[]
         {
@@ -224,6 +225,22 @@ internal static class PromptLayoutChecks
         form.ClientSize = new(Ui.Scale(form, 700), Ui.Scale(form, 480)); Application.DoEvents();
         record("The scroll bar follows into a narrow window", HasBar(draft) && field.Width - draft.Right == Ui.Scale(form, 4));
     }
+
+    // A scroll bar for the contents of the earlier size takes room from the new one, and then a second bar comes below.
+    private static void CheckPageBars(string run) => AtScales(scale =>
+    {
+        using var form = Sized(run, 1180, 788);
+        form.MaximumSize = new(6000, 6000);
+        var body = (Panel)Named<TextBox>(form, "promptDraft").Parent!.Parent!;
+        var right = true;
+        for (var height = 1500; height >= 500; height -= 125)
+            foreach (var (width, lower) in new[] { (1180, 0), (1180, 1), (700, 0), (700, 1), (1180, 0) })
+            {
+                form.ClientSize = new(Ui.Scale(form, width), Ui.Scale(form, height) - lower);
+                right &= !body.HorizontalScroll.Visible && body.VerticalScroll.Visible == body.AutoScrollMinSize.Height > body.Height;
+            }
+        record($"The page has a scroll bar only when its contents are taller than the window, {scale} %", right);
+    });
 
     private static void CheckWriting(string run)
     {

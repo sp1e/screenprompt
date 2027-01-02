@@ -39,7 +39,8 @@ internal static partial class Program
     private static NumericUpDown Number(VideoReviewForm review, string name) => Field<NumericUpDown>(review, name);
     private static int UndoSteps(VideoReviewForm review) => Field<EditedProject>(review, "edited").UndoCount;
     private static UiStatus Status(VideoReviewForm review) => Field<UiStatus>(review, "message");
-    private static StatusKind Kind(VideoReviewForm review) => Field<StatusKind>(Status(review), "kind");
+    private static StatusKind Kind(VideoReviewForm review) => Status(review).Kind;
+    private static UiComboBox Themes(VideoReviewForm review) => Field<PromptAppearance>(review, "appearance").List;
     private static string? Says(WayBand band, WayStop stop) => Field<string?[]>(band, "status")[(int)stop];
     /// <summary>The place of a time on the review's timeline, which spans the track between three pixels at each side.</summary>
     private static Point At(TimelineView line, double time, int y = 50) => new(3 + (int)Math.Round(time / line.Duration * (line.Width - 6)), y);
@@ -61,7 +62,7 @@ internal static partial class Program
     {
         using var review = OpenReview(NewProject(source), root);
         var band = Field<WayBand>(review, "band");
-        Record("The band stands at Granska and says how far the work has come", band.Current == WayStop.Review && Says(band, WayStop.Record) == "Video öppnad" && Says(band, WayStop.Review) == "Inga bilder valda" && Says(band, WayStop.HandOver) == "Ingen text än");
+        Record("The band stands at Granska and says how far the work has come", band.Current == WayStop.Review && Says(band, WayStop.Record) == "Video öppnad" && Says(band, WayStop.Review) == "Inga bilder valda" && Says(band, WayStop.HandOver) == "Inget transkript");
         Record("Spela in is closed until the recording's owner has connected it", !band.IsStopEnabled(WayStop.Record) && band.IsStopEnabled(WayStop.HandOver));
         var asked = 0;
         Set(review, "RecordRequested", (Action)(() => asked++));
@@ -70,9 +71,10 @@ internal static partial class Program
         CurrentProject(review).SelectedImagePaths.Add("bild.png"); CurrentProject(review).Prompt.SelectedImagePaths.Add("bild.png"); CurrentProject(review).Prompt.Draft = "Formuläret nollställs.";
         Call(review, "SyncControls");
         Record("The band follows the chosen images and the text", Says(band, WayStop.Review) == "1 bild vald" && Says(band, WayStop.HandOver) == "Text klar");
-        CurrentProject(review).SelectedImagePaths.Clear(); CurrentProject(review).Prompt.SelectedImagePaths.Clear();
+        CurrentProject(review).SelectedImagePaths.Clear(); CurrentProject(review).Prompt.SelectedImagePaths.Clear(); Call(review, "SyncControls");
         Press(band, Keys.End); Press(band, Keys.Enter);
         Record("Lämna över opens the prompt window", Application.OpenForms.OfType<PromptReviewForm>().Count() == 1);
+        CheckSameWords(review, Application.OpenForms.OfType<PromptReviewForm>().Single());
         Record("The review closes with its prompt window", Closes(review));
         using var pictures = OpenReview(NewProject(source), root);
         var editor = OpenFrame(pictures);
@@ -84,6 +86,22 @@ internal static partial class Program
         var session = new WorkSession(Path.Combine(root, "band")); var film = Path.Combine(session.DirectoryPath, "recording.mp4"); File.Copy(source, film);
         using var recorded = new VideoReviewForm(NewProject(film), session) { DiagnosticMode = true };
         Record("A recording shows its length in the band", Says(Field<WayBand>(recorded, "band"), WayStop.Record) == "2 s inspelat");
+    }
+
+    /// <summary>Both windows show one project, so their bands say the same after every change, whichever window made it.</summary>
+    private static void CheckSameWords(VideoReviewForm review, PromptReviewForm prompt)
+    {
+        var edited = Field<EditedProject>(review, "edited"); WayBand[] bands = [Field<WayBand>(review, "band"), Field<WayBand>(prompt, "band")];
+        bool Say(string recorded, string chosen, string text) => bands.All(band => Says(band, WayStop.Record) == recorded && Says(band, WayStop.Review) == chosen && Says(band, WayStop.HandOver) == text);
+        Record("The prompt window opens with the same words as the review", Say("Video öppnad", "Inga bilder valda", "Text klar"));
+        edited.EditPrompt(workspace => workspace.Draft = "");
+        Record("Both bands say that there is no transcript", Say("Video öppnad", "Inga bilder valda", "Inget transkript"));
+        edited.EditPrompt(workspace => { workspace.Draft = "Text"; workspace.OriginalTranscript = new("Ord.", [new(0, 1, "Ord.")], "sv", "syntetisk", new('A', 64), new('B', 64), ["mixed"], MediaEngine.GetTranscriptionFingerprint(edited.Current), DateTimeOffset.UtcNow); });
+        Record("Both bands say that the text is ready", Say("Video öppnad", "Inga bilder valda", "Text klar"));
+        edited.Edit(project => project.Cuts.Add(new(0.5, 0.75)));
+        Record("Both bands say that a cut made the transcript out of date", Say("Video öppnad", "Inga bilder valda", "Transkript inaktuellt"));
+        edited.Undo();
+        Record("Both bands follow when the cut is undone", Say("Video öppnad", "Inga bilder valda", "Text klar"));
     }
 
     // ---- The timeline ------------------------------------------------------------------------------------------
@@ -283,7 +301,7 @@ internal static partial class Program
             {
                 using var review = OpenReview(EditedProject(source), root);
                 review.MaximumSize = new(6000, 6000);
-                foreach (var (width, height) in new[] { (1280, 983), (1190, 900), (1189, 800), (908, 700), (640, 480) })
+                foreach (var (width, height) in new[] { (1280, 983), (1280, 982), (1190, 900), (1189, 800), (908, 700), (640, 480) })
                 {
                     review.ClientSize = new(width * scale / 100, height * scale / 100);
                     for (var tab = 0; tab < 4; tab++)
@@ -360,13 +378,18 @@ internal static partial class Program
         try
         {
             Wide(1100);
-            Field<UiComboBox>(review, "themes").SelectedIndex = 1;
+            Themes(review).SelectedIndex = 1;
+            review.ActiveControl = Themes(review);
             Wide(860);
-            Field<UiComboBox>(review, "narrowThemes").SelectedIndex = 2;
+            var look = Field<PromptAppearance>(review, "appearance"); var light = Palette.For(ThemeChoice.Light);
+            Record("A narrow window has Utseende with its label last among the contents, in the window's colors", look.Parent == Field<Panel>(review, "body") && look.ShowLabel && !look.List.Bare
+                && ((IThemed)look.List).Colors == light && look.TabIndex == look.Parent.Controls.Cast<Control>().Max(part => part.TabIndex));
+            Record("Utseende keeps the keyboard when the width moves it", review.ActiveControl == look.List);
+            Themes(review).SelectedIndex = 2;
             Wide(1100);
-            var bar = Field<Control>(review, "themeBar"); var dark = Palette.For(ThemeChoice.Dark);
-            Record("Utseende has the colors of the window when it comes back to the band", bar.Parent is not null
-                && ((IThemed)Field<UiComboBox>(review, "themes")).Colors == dark.Quiet && ((IThemed)Field<WayBand>(review, "band")).Colors == dark.Quiet);
+            var dark = Palette.For(ThemeChoice.Dark);
+            Record("Utseende has the colors of the window when it comes back to the band", look.Parent == Field<WayBand>(review, "band") && !look.ShowLabel && review.ActiveControl == look.List
+                && ((IThemed)Themes(review)).Colors == dark.Quiet && ((IThemed)Field<WayBand>(review, "band")).Colors == dark.Quiet);
             var panel = Field<ReviewPanel>(review, "bookmarkPanel"); var wrong = new List<string>();
             foreach (var width in new[] { 1100, 1300, 1100, 1300 })
             {
@@ -382,11 +405,11 @@ internal static partial class Program
     private static void CheckReviewThemes(string source, string root)
     {
         using var review = OpenReview(EditedProject(source), root);
-        var list = Field<UiComboBox>(review, "themes");
+        var list = Themes(review);
         try
         {
             list.SelectedIndex = 2;
-            Record("The theme is chosen in the window and kept", AppSettings.Load().Theme == ThemeChoice.Dark && review.BackColor == Palette.For(ThemeChoice.Dark).Background && Field<UiComboBox>(review, "narrowThemes").SelectedIndex == 2);
+            Record("The theme is chosen in the window and kept", AppSettings.Load().Theme == ThemeChoice.Dark && review.BackColor == Palette.For(ThemeChoice.Dark).Background);
             var before = Native.GetGuiResources(Native.GetCurrentProcess(), 0);
             for (var i = 0; i < 20; i++) { list.SelectedIndex = 1 + i % 2; Call(review, "SyncControls"); review.Refresh(); }
             Application.DoEvents();

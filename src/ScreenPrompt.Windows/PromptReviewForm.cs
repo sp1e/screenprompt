@@ -6,7 +6,7 @@ namespace ScreenPrompt;
 
 /// <summary>The stop Lämna över: prompt, original transcript and the pictures that follow with it. The window's parts are in
 /// PromptReviewForm.Layout.cs, transcription in PromptReviewForm.Jobs.cs and the picture list in PromptReviewForm.Pictures.cs.</summary>
-public sealed partial class PromptReviewForm : PromptScaledForm
+public sealed partial class PromptReviewForm : ReviewForm
 {
     private readonly EditedProject edited;
     private readonly string workDirectory;
@@ -29,7 +29,7 @@ public sealed partial class PromptReviewForm : PromptScaledForm
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Func<MessageText, DialogResult>? Ask { get; set; }
 
-    public PromptReviewForm(EditedProject edited, string workDirectory, PromptTranscriptionOperation? transcribe = null, Action? saveOpenImages = null)
+    public PromptReviewForm(EditedProject edited, string workDirectory, PromptTranscriptionOperation? transcribe = null, Action? saveOpenImages = null) : base(WayStop.HandOver, 20)
     {
         ArgumentNullException.ThrowIfNull(edited);
         if (!Path.IsPathFullyQualified(workDirectory)) throw new ArgumentException("Arbetsmappen behöver en fullständig lokal sökväg.", nameof(workDirectory));
@@ -39,7 +39,6 @@ public sealed partial class PromptReviewForm : PromptScaledForm
         injectedTranscriber = transcribe is not null;
         this.saveOpenImages = saveOpenImages;
         thumbnails = new(() => { if (!disposed) images.Invalidate(); });
-        appearance = new(text => SetStatus(text, StatusKind.Error));
         Text = "ScreenPrompt · Granska prompt och bilder";
         StartPosition = FormStartPosition.CenterParent;
         BuildParts();
@@ -67,7 +66,7 @@ public sealed partial class PromptReviewForm : PromptScaledForm
     private void ConnectParts()
     {
         cancel.Click += (_, _) => operationCancellation?.Cancel();
-        draft.TextChanged += (_, _) => { if (!syncing && !closing) { edited.EditPrompt(prompt => prompt.Draft = draft.Text); UpdateBand(); } };
+        draft.TextChanged += (_, _) => { if (!syncing && !closing) { edited.EditPrompt(prompt => prompt.Draft = draft.Text); } };
         language.SelectedIndexChanged += (_, _) =>
         {
             if (!syncing && language.SelectedIndex >= 0) edited.EditPrompt(prompt => prompt.Language = Languages[language.SelectedIndex]);
@@ -84,7 +83,6 @@ public sealed partial class PromptReviewForm : PromptScaledForm
             var chosen = Rows.Where((_, i) => i == e.Index ? e.NewValue == CheckState.Checked : images.GetItemChecked(i)).Select(PathOf).ToList();
             edited.EditPrompt(prompt => prompt.SelectedImagePaths = chosen);
             UpdateCovers();
-            UpdateBand();
         };
         images.SelectedIndexChanged += (_, _) => { if (!syncing) { ShowSelectedImage(); UpdateMoves(); } };
         band.StopSelected += (_, e) =>
@@ -132,14 +130,7 @@ public sealed partial class PromptReviewForm : PromptScaledForm
     private static string EngineLabel(string engine) => engine.StartsWith("external:", StringComparison.Ordinal)
         ? $"extern tjänst ({engine["external:".Length..]})" : $"lokal ({engine})";
 
-    private void UpdateBand()
-    {
-        var prompt = Project.Prompt;
-        band.SetStatus(WayStop.Record, PromptWords.Recorded(Project.DurationSeconds));
-        band.SetStatus(WayStop.Review, PromptWords.Chosen(prompt.SelectedImagePaths.Count));
-        band.SetStatus(WayStop.HandOver, busy ? jobWord : stale ? "Transkript inaktuellt" : prompt.OriginalTranscript is null ? "Inget transkript"
-            : string.IsNullOrWhiteSpace(prompt.Draft) ? "Ingen text" : "Text klar");
-    }
+    private void UpdateBand() => PromptWords.ShowProgress(band, edited, workDirectory, busy ? jobWord : null);
 
     private Task RegenerateDraftAsync()
     {
@@ -151,7 +142,6 @@ public sealed partial class PromptReviewForm : PromptScaledForm
         edited.EditPrompt(prompt => prompt.Draft = PromptBuilder.Build(prompt.OriginalTranscript, prompt.SelectedImagePaths.Count));
         syncing = true;
         try { draft.Text = workspace.Draft; } finally { syncing = false; }
-        UpdateBand();
         return Task.CompletedTask;
     }
     private DialogResult Question(MessageText text, MessageChoice safe, MessageChoice other) => Ask?.Invoke(text) ?? MessageForm.Ask(this, text, safe, other);
@@ -176,12 +166,13 @@ public sealed partial class PromptReviewForm : PromptScaledForm
         SetStatus($"Kopierat: {(includeText && !string.IsNullOrWhiteSpace(text) ? "prompttext" : "ingen text")} och {paths.Count} {(paths.Count == 1 ? "bild" : "bilder")}. Klistra in och kontrollera i mottagarappen.{warning}", warning.Length > 0 ? coverWarning.Kind : StatusKind.Done);
         return Task.CompletedTask;
     }
-    private void SetStatus(string value, StatusKind kind = StatusKind.Plain) { if (!disposed && !IsDisposed) status.Show(value, kind); }
-    // This window makes the prompt changes itself and has already shown them.
+    private void SetStatus(string value, StatusKind kind = StatusKind.Plain) { if (!disposed && !IsDisposed) message.Show(value, kind); }
+    // This window makes the prompt changes itself, so only the band has to follow them.
     private void ShowChange(ProjectChange change)
     {
         if (change == ProjectChange.Video) { RefreshSources(); UpdateCovers(); }
         else if (change == ProjectChange.Pictures) RefreshImages();
+        else UpdateBand();
     }
 
     public Task CloseForParentAsync() => closeTask ??= CloseCoreAsync();
@@ -223,13 +214,27 @@ public sealed partial class PromptReviewForm : PromptScaledForm
         }
         base.Dispose(disposing);
         // The list draws the thumbnails, so it goes first.
-        if (disposing) { thumbnails.Dispose(); tips.Dispose(); }
+        if (disposing) thumbnails.Dispose();
     }
 }
 
 /// <summary>The short words that the band shows under the stops.</summary>
 internal static class PromptWords
 {
+    /// <summary>Says in the band how far the project has come. The video review and the prompt window show the same project, so both take their words here.</summary>
+    /// <param name="job">What the prompt window is doing with the transcript right now.</param>
+    public static void ShowProgress(WayBand band, EditedProject edited, string workFolder, string? job = null)
+    {
+        band.SetStatus(WayStop.Record, edited.IsNewRecording(workFolder) ? Recorded(edited.Current.DurationSeconds) : "Video öppnad");
+        band.SetStatus(WayStop.Review, Chosen(edited.Current.Prompt.SelectedImagePaths.Count));
+        band.SetStatus(WayStop.HandOver, job ?? edited.Prompt switch
+        {
+            PromptState.Outdated => "Transkript inaktuellt",
+            PromptState.Ready => "Text klar",
+            PromptState.NoTranscript => "Inget transkript",
+            _ => "Ingen text",
+        });
+    }
     public static string Recorded(double seconds)
     {
         var whole = Math.Max(1, (int)Math.Round(seconds));

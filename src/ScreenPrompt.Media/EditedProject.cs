@@ -5,6 +5,9 @@ public enum ProjectChange { Video, Pictures, Prompt, Saved, Unsaved }
 
 public enum TranscriptState { None, Current, Outdated, Unknown }
 
+/// <summary>How far the prompt has come. A transcript that no longer holds comes first, because the text may quote what has been removed.</summary>
+public enum PromptState { NoTranscript, NoText, Outdated, Ready }
+
 /// <summary>A project that is being edited: its undo history, whether work is unsaved and where it was saved. The windows change the project
 /// only through this module, so no window has to remember what must follow a change. Used from one thread, the window's.</summary>
 public sealed class EditedProject(VideoProject project)
@@ -104,6 +107,14 @@ public sealed class EditedProject(VideoProject project)
             catch (ArgumentException) { return TranscriptState.Unknown; }
         }
     }
+
+    public PromptState Prompt => Transcript is TranscriptState.Outdated or TranscriptState.Unknown ? PromptState.Outdated
+        : !string.IsNullOrWhiteSpace(Current.Prompt.Draft) ? PromptState.Ready
+        : Current.Prompt.OriginalTranscript is null ? PromptState.NoTranscript : PromptState.NoText;
+
+    /// <summary>Whether the video was recorded into this work folder and has not been saved as a project. Other videos were opened.</summary>
+    public bool IsNewRecording(string workFolder) => SavedPath is null
+        && Path.GetFullPath(Current.SourcePath).StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(workFolder)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
     private static bool SamePath(string first, string second) => string.Equals(first, second, StringComparison.OrdinalIgnoreCase);
 

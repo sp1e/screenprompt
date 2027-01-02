@@ -9,12 +9,9 @@ public sealed partial class VideoReviewForm
     // The body scrolls between the band and the footer when the window is lower than its content.
     private readonly Panel scroll = new() { AutoScroll = true, Margin = Padding.Empty };
     private readonly Panel body = new() { Margin = Padding.Empty };
-    private readonly ReviewPanel footer = new(ReviewPanel.Shape.Footer);
     private readonly ReviewPanel bookmarkPanel = new(ReviewPanel.Shape.Plain);
     private readonly Panel[] pages = [new(), new(), new(), new()];
     private readonly Panel rangeFields = new();
-    private readonly FlowLayoutPanel themeBar = new() { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
-    private readonly ReviewLabel narrowThemeLabel = new("Utseende", TextStep.Strong14);
     private readonly ReviewLabel currentLabel = new("Originaltid, sekunder", TextStep.Strong14);
     private readonly ReviewLabel previewHelp = new("Stillbild med dina redigeringar. Alla tider gäller originalvideon. Spela upp öppnar den redigerade filen i din videospelare.", TextStep.Small14, UiRole.Muted);
     private readonly ReviewLabel bookmarkHeading = Heading("Markerade tidpunkter", "Bilder markerade under inspelningen");
@@ -34,7 +31,6 @@ public sealed partial class VideoReviewForm
     private UiField[] coverFields = [];
     private bool built, arranging, scrolls;
 
-    private int S(int value) => Ui.Scale(this, value);
     private static ReviewLabel Heading(string text, string? spoken = null) => new(text, TextStep.Heading18) { AccessibleName = spoken };
 
     // ---- Building ----------------------------------------------------------------------------------------------
@@ -53,15 +49,14 @@ public sealed partial class VideoReviewForm
         addCover = InlineButton("Lägg till svart övertäckning", AddCover, UiIcon.Cover, ButtonRole.Strong, compact: false);
         BuildFields();
 
-        themeBar.Controls.Add(themes);
-        tips.SetToolTip(themes, "Utseende");
+        tips.SetToolTip(copyVideo, "Kopiera video (Ctrl+C)");
         copyVideo.Role = ButtonRole.Quiet; copyVideo.Sign = openPrompt.Sign = true;
         BuildPages();
         // The order of adding is also the order of the Tab key.
-        body.Controls.AddRange([timing, undoButton, redoButton, preview, playVideo, currentLabel, currentField, frameButton, timeline, tabs, editPanel, bookmarkPanel, previewHelp, narrowThemeLabel, narrowThemes]);
+        body.Controls.AddRange([timing, undoButton, redoButton, preview, playVideo, currentLabel, currentField, frameButton, timeline, tabs, editPanel, bookmarkPanel, previewHelp]);
         scroll.Controls.Add(body);
-        footer.Controls.AddRange([message, cancelOperation, copyVideo, openPrompt]);
-        Controls.AddRange([band, scroll, footer]);
+        BuildFrame(scroll, [cancelOperation, copyVideo, openPrompt]);
+        ShowButtons();
         tabs.SelectedIndexChanged += (_, _) => Arrange();
         built = true;
     }
@@ -100,76 +95,37 @@ public sealed partial class VideoReviewForm
 
     // ---- The window --------------------------------------------------------------------------------------------
 
-    private void SetWindowSize()
-    {
-        var area = Screen.FromPoint(Cursor.Position).WorkingArea.Size;
-        SetSmallestSize(area);
-        var frame = SizeFromClientSize(Size.Empty);
-        ClientSize = new(Math.Min(S(1280), area.Width - frame.Width), Math.Min(S(983), area.Height - frame.Height));
-    }
-    private void SetSmallestSize(Size area)
-    {
-        var smallest = SizeFromClientSize(new(S(640), S(480)));
-        MinimumSize = new(Math.Min(smallest.Width, area.Width), Math.Min(smallest.Height, area.Height));
-    }
-    protected override void OnDpiChanged(DpiChangedEventArgs e)
-    {
-        base.OnDpiChanged(e);
-        SetSmallestSize(Screen.FromControl(this).WorkingArea.Size);
-        Arrange();
-    }
-    protected override void OnLayout(LayoutEventArgs e) { base.OnLayout(e); Arrange(); }
+    /// <summary>During a job the footer has the button that cancels it in place of the two that deliver.</summary>
+    private void ShowButtons() => footer.ShowOnly(busy ? [cancelOperation] : [copyVideo, openPrompt]);
 
-    private void Arrange()
+    // The footer measures its buttons while the window takes its new size, so their words are set before that.
+    protected override void OnResize(EventArgs e) { FitCopyButton(); base.OnResize(e); }
+    private void FitCopyButton()
     {
-        if (!built || arranging || disposed || ClientSize.Width <= 0 || ClientSize.Height <= 0) return;
+        var text = ClientSize.Width < S(OneRow) ? "" : "Kopiera video";
+        if (!built || copyVideo.Text == text) return;
+        copyVideo.Text = text;
+        footer.PerformLayout();
+    }
+
+    private protected override void Arrange()
+    {
+        if (!built || arranging || disposed || scroll.Width <= 0 || scroll.Height <= 0) return;
         arranging = true;
-        body.SuspendLayout(); footer.SuspendLayout();
+        FitCopyButton();
+        body.SuspendLayout();
         try
         {
-            var width = ClientSize.Width;
-            ArrangeBand(width);
-            var low = ArrangeFooter(width);
-            footer.Bounds = new(0, ClientSize.Height - low, width, low);
-            var view = new Size(width, Math.Max(1, ClientSize.Height - low - band.Height));
-            scroll.Bounds = new(0, band.Height, view.Width, view.Height);
+            var view = scroll.Size;
+            PlaceAppearance(view.Width >= S(OneRow + 40) ? null : body);
             // A scroll bar makes the content narrower, so the last answer is tried first.
             var needed = ArrangeBody(BodyWidth(view.Width), view.Height);
             if (needed > view.Height != scrolls) { scrolls = !scrolls; needed = ArrangeBody(BodyWidth(view.Width), view.Height); }
             body.Bounds = new(scroll.AutoScrollPosition, new(BodyWidth(view.Width), Math.Max(needed, scrolls ? view.Height + 1 : view.Height)));
         }
-        finally { body.ResumeLayout(); footer.ResumeLayout(); arranging = false; }
+        finally { body.ResumeLayout(); arranging = false; }
     }
     private int BodyWidth(int view) => scrolls ? view - SystemInformation.GetVerticalScrollBarWidthForDpi(DeviceDpi) : view;
-
-    private void ArrangeBand(int width)
-    {
-        band.Bounds = new(0, 0, width, S(44));
-        themes.Width = narrowThemes.Width = S(158);
-        var inBand = width >= S(OneRow + 40);
-        if (inBand == (band.Trailing is not null)) return;
-        band.Trailing = inBand ? themeBar : null;
-        // A control outside the window has missed the theme changes.
-        if (inBand) ApplyColors(band);
-    }
-    /// <summary>Gives parts that have moved or changed surface the colors of the window, which Palette.Refresh sees no reason to do.</summary>
-    private void ApplyColors(Control moved) { if (IsHandleCreated) WindowTheme.Repaint(moved); }
-
-    private int ArrangeFooter(int width)
-    {
-        int side = S(20), gap = S(4), right = width - side;
-        var narrow = width < S(OneRow);
-        copyVideo.Text = narrow ? "" : "Kopiera video";
-        tips.SetToolTip(copyVideo, "Kopiera video (Ctrl+C)");
-        UiButton[] shown = busy ? [cancelOperation] : [openPrompt, copyVideo];
-        foreach (var button in shown) { var size = button.GetPreferredSize(Size.Empty); right -= size.Width; button.Bounds = new(right, 0, size.Width, size.Height); right -= gap; }
-        var room = Math.Max(1, right - side - S(12));
-        var text = message.GetPreferredSize(new(room, 0));
-        var height = Math.Max(S(60), text.Height + S(16));
-        foreach (var button in shown) button.Top = (height - button.Height) / 2;
-        message.Bounds = new(side, (height - text.Height) / 2, room, text.Height);
-        return height;
-    }
 
     // ---- The body ----------------------------------------------------------------------------------------------
 
@@ -193,14 +149,12 @@ public sealed partial class VideoReviewForm
         tabs.Bounds = new(side, timeline.Bottom + S(8), left, S(46));
         editPanel.Bounds = new(side, tabs.Bottom, left, Math.Max(panel.Height, wide ? panel.Reference : 0));
         y = editPanel.Bottom;
-        narrowThemes.Visible = narrowThemeLabel.Visible = band.Trailing is null;
         if (wide) return Math.Max(y, ArrangeBookmarkColumn(side + left + S(20), stageTop, S(312), y)) + S(16);
         y = ArrangeBookmarkCard(side, y + S(16), left) + S(12);
         y = Place(previewHelp, side, y, left);
         if (band.Trailing is not null) return y + S(16);
-        narrowThemeLabel.Bounds = new(side, y + S(24), narrowThemeLabel.NaturalWidth, S(20));
-        narrowThemes.Location = new(narrowThemeLabel.Right + S(8), y + S(12));
-        return narrowThemes.Bottom + S(16);
+        appearance.Location = new(side, y + S(12));
+        return appearance.Bottom + S(16);
     }
 
     // Native fields and rows draw with their own font, so it follows the window's scale here.
@@ -281,7 +235,7 @@ public sealed partial class VideoReviewForm
     {
         if (bookmarkPanel.Edges == shape) return;
         bookmarkPanel.Edges = shape;
-        ApplyColors(bookmarkPanel);
+        WindowTheme.Repaint(bookmarkPanel);
     }
     private int ArrangeBookmarks(int x, int y, int width, int gap, int limit)
     {

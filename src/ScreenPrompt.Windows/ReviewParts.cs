@@ -52,8 +52,8 @@ internal sealed class ReviewLabel : Label, IThemed
 /// <summary>Surface behind a group of controls in the video review.</summary>
 internal sealed class ReviewPanel : Panel, IThemed
 {
-    /// <summary>Tabs has no top edge of its own because the tabs' line is there. Footer only has a line at the top.</summary>
-    internal enum Shape { Plain, Tabs, Card, Footer }
+    /// <summary>Tabs has no top edge of its own because the tabs' line is there.</summary>
+    internal enum Shape { Plain, Tabs, Card }
     private Shape edges;
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Palette Colors { get; set; } = Palette.For(ThemeChoice.Light);
@@ -71,7 +71,6 @@ internal sealed class ReviewPanel : Panel, IThemed
     {
         var g = e.Graphics; int line = Ui.Scale(this, 1), radius = Ui.Scale(this, 6);
         Ui.Fill(g, ClientRectangle, edges is Shape.Tabs or Shape.Card ? Colors.Background : BackColor);
-        if (edges == Shape.Footer) Ui.Fill(g, new(0, 0, Width, line), Colors.Border);
         if (edges == Shape.Card) Ui.DrawBox(g, ClientRectangle, radius, Colors.Surface, Colors.Border, line);
         // The upper corners lie above the panel, so the sides meet the tabs' line.
         if (edges == Shape.Tabs) Ui.DrawBox(g, new(0, -radius * 2, Width, Height + radius * 2), radius, Colors.Surface, Colors.Border, line);

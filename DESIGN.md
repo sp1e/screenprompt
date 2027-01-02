@@ -611,7 +611,7 @@ Besked står i foten med en ikon före texten. Webben använder `role="status"` 
 | Fel | varningsikon, `fara`, 600 | varningsikon, `fara`, 600 |
 | Upplysning | text utan ikon | infoikon |
 
-Förlopp med känd andel visas i en 12 px stapel i `text` på `sjunk2`. Varningsikonen används vid fel och vid en vald bild i webben som saknar en svart ruta. Den varningen står på egen rad vid bilden, i `fara` och 600, både under Granska och under Lämna över.
+Förlopp med känd andel visas i en 12 px stapel i `text` på `sjunk2`. Varningsikonen används vid fel och vid en bild som saknar en övertäckning från videon. I webben står den varningen på egen rad vid bilden, i `fara` och 600, både under Granska och under Lämna över. I Windows står den i videogranskningens bottenrad och på egen rad i promptgranskningen.
 
 ### Frågor
 

@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 namespace ScreenPrompt;
 
 /// <summary>Drawing on a picture: a screenshot from the tray, or a frame from the video review.</summary>
-public sealed class EditorForm : PromptScaledForm
+public sealed class EditorForm : ReviewForm
 {
     /// <summary>Verification answers the close question here; otherwise a message window asks. Yes closes.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -24,10 +24,7 @@ public sealed class EditorForm : PromptScaledForm
     private readonly bool ownerSaves;
     private readonly AnnotationDocument document;
     private readonly AnnotationCanvas canvas;
-    private readonly WayBand band = new() { Quiet = true, Current = WayStop.Review, TabIndex = 0 };
-    private readonly PromptAppearance appearance;
-    private UiComboBox themes => appearance.List;
-    private readonly PromptBar toolbar = new() { Dock = DockStyle.Top, TabIndex = 1 };
+    private readonly PromptBar toolbar = new() { Dock = DockStyle.Top };
     private readonly UiStrip tools;
     private readonly Label[] dividers = [Ui.Role(new Label { AutoSize = false }, UiRole.Frame), Ui.Role(new Label { AutoSize = false }, UiRole.Frame)];
     private readonly UiButton colorButton;
@@ -37,13 +34,10 @@ public sealed class EditorForm : PromptScaledForm
     private const int Eraser = (int)AnnotationTool.Cover + 1;
     private readonly UiButton undo;
     private readonly UiButton redo;
-    private readonly PromptToolTip tips = new();
-    private readonly PromptFooter footer;
-    private PromptStatus message => footer.Status;
     private readonly Action<Bitmap>? acceptedImage;
 
     /// <param name="ownerSaves">The owner saves the markings when the editor closes, so the editor does not ask.</param>
-    public EditorForm(AnnotationDocument document, Action<Bitmap>? acceptedImage = null, bool ownerSaves = false)
+    public EditorForm(AnnotationDocument document, Action<Bitmap>? acceptedImage = null, bool ownerSaves = false) : base(WayStop.Review, 12)
     {
         this.ownerSaves = ownerSaves;
         this.acceptedImage = acceptedImage;
@@ -51,13 +45,9 @@ public sealed class EditorForm : PromptScaledForm
         Text = "ScreenPrompt · Granska skärmbild";
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
-        canvas = Ui.Role(new AnnotationCanvas(document) { Dock = DockStyle.Fill, TabIndex = 2 }, UiRole.Stage);
+        canvas = Ui.Role(new AnnotationCanvas(document), UiRole.Stage);
         canvas.Initialize();
         canvas.Changed += MarkEdited;
-        appearance = new(text => ShowError("Temavalet är inte sparat", text));
-        band.Trailing = appearance;
-        appearance.OnBand(true);
-        tips.SetToolTip(themes, "Utseende");
 
         tools = new(StripStyle.Tools, new StripItem("Penna", UiIcon.Pen) { Hint = "1" }, new StripItem("Ringa in", UiIcon.Ellipse) { Hint = "2" }, new StripItem("Ruta", UiIcon.Rect) { Hint = "3" },
             new StripItem("Pil", UiIcon.Arrow) { Hint = "4" }, new StripItem("Text", UiIcon.Text) { Hint = "5" }, new StripItem("Täck över", UiIcon.Cover) { Hint = "6" },
@@ -80,8 +70,7 @@ public sealed class EditorForm : PromptScaledForm
         tips.SetToolTip(save, "Spara PNG (Ctrl+S)");
         tips.SetToolTip(copyFile, "Kopiera som PNG-fil");
         tips.SetToolTip(copy, "Kopiera bild (Ctrl+C)");
-        footer = new(slim: true, save, copyFile, copy) { Inset = 12, TabIndex = 3 };
-        Controls.AddRange([canvas, footer, toolbar, band]);
+        BuildFrame(canvas, [save, copyFile, copy], above: toolbar);
         ConnectParts();
         SelectTool((int)AnnotationTool.Pen);
         UpdateStatus();
@@ -136,8 +125,6 @@ public sealed class EditorForm : PromptScaledForm
         footer.PerformLayout();
         canvas.Invalidate();
     }
-
-    protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); Arrange(); }
 
     /// <summary>One tight group from the left, as in Lightshot: tools, color and line width, then undo and redo.</summary>
     private void ArrangeTools()
@@ -248,7 +235,7 @@ public sealed class EditorForm : PromptScaledForm
     }
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { document.Dispose(); tips.Dispose(); }
+        if (disposing) document.Dispose();
         base.Dispose(disposing);
     }
 }

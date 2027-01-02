@@ -264,7 +264,7 @@ internal static class Program
         var project = new VideoProject { SourcePath = Path.Combine(run, "synthetic-only.mp4"), DurationSeconds = 10, Width = 1280, Height = 720, SelectedImagePaths = [.. paths] };
         project.Prompt.SelectedImagePaths = [paths[0], paths[2]];
         using var form = Offscreen(new PromptReviewForm(new EditedProject(project), run, null));
-        var warning = Find<PromptStatus>(form, "missingCovers");
+        var warning = Find<UiStatus>(form, "missingCovers");
         var list = Find<CheckedListBox>(form, "promptImages");
         Record("Pictures of unknown origin give no warning while the video has no covers", !warning.Visible && list.Items[0].ToString() == "Bild 1, okänt ursprung");
         project.Redactions.Add(new(0, 5, 10, 10, 100, 50));

@@ -7,11 +7,7 @@ namespace ScreenPrompt;
 public sealed partial class PromptReviewForm
 {
     private const int WideFrom = 940;
-    private readonly WayBand band = new() { Quiet = true, Inset = 20, Current = WayStop.HandOver, TabIndex = 0 };
-    private readonly PromptAppearance appearance;
-    private readonly Panel body = new() { Dock = DockStyle.Fill, AutoScroll = true, TabIndex = 1 };
-    private PromptFooter footer = null!;
-    private readonly ToolTip tips = new();
+    private readonly Panel body = new() { AutoScroll = true };
 
     private readonly PromptLabel promptHeading = new("Prompt", TextStep.Title28);
     private readonly PromptLabel promptNote = new("Granska och ändra texten före kopiering.", TextStep.Small14, UiRole.Muted);
@@ -21,7 +17,7 @@ public sealed partial class PromptReviewForm
 
     private readonly PromptLabel originalHeading = new("Originaltranskript", TextStep.Heading18);
     private readonly PromptLabel originalNote = new("Skrivskyddat. Ändringar i prompten påverkar inte originalet.", TextStep.Small14, UiRole.Muted);
-    private readonly PromptStatus staleWarning = Ui.Role(new PromptStatus { Name = "staleTranscript", Visible = false }, UiRole.Danger);
+    private readonly UiStatus staleWarning = Ui.Role(Line("staleTranscript", false), UiRole.Danger);
     private readonly TextBox original = TextArea("originalTranscript", "Originaltranskript, skrivskyddat", true);
     private UiField originalField = null!;
     private readonly PromptLabel languageLabel = new("Språk", TextStep.Strong14);
@@ -32,7 +28,7 @@ public sealed partial class PromptReviewForm
     private UiButton configureExternal = null!;
     private UiButton installModel = null!;
     private readonly UiButton cancel = new() { Name = "cancelTranscription", Text = "Avbryt jobb", AccessibleName = "Avbryt jobb", Role = ButtonRole.Strong, Icon = UiIcon.Close, Enabled = false, Visible = false, AutoSize = false };
-    private readonly PromptStatus modelStatus = new() { Name = "modelStatus" };
+    private readonly UiStatus modelStatus = Line("modelStatus");
     private readonly PromptCard consentCard = new();
     private readonly UiCheckBox consent = new() { Name = "externalConsent", Text = "Jag godkänner att valda ljudkällor skickas till min konfigurerade tjänst för detta jobb.", AccessibleName = "Jag godkänner att valda ljudkällor skickas till min konfigurerade tjänst för detta jobb.", AutoSize = false, Enabled = false };
     private readonly PromptLabel sources = new("", TextStep.Small13, UiRole.Muted) { Name = "audioSources" };
@@ -41,7 +37,7 @@ public sealed partial class PromptReviewForm
     private readonly PromptLabel imagesNote = new("Ikryssade följer med i denna ordning.", TextStep.Small14, UiRole.Muted);
     private readonly PromptCard imagesCard = new() { Visible = false };
     private readonly UiCheckList images = new() { Name = "promptImages", Thumbnails = true, AccessibleName = "Bilder till prompten, i kopieringsordning" };
-    private readonly PromptStatus coverWarning = new() { Name = "missingCovers", Visible = false };
+    private readonly UiStatus coverWarning = Line("missingCovers", false);
     private UiField imagesField = null!;
     private UiButton up = null!;
     private UiButton down = null!;
@@ -49,12 +45,12 @@ public sealed partial class PromptReviewForm
     private readonly PromptCard previewField = new();
     private readonly PromptLabel previewNote = new("Bara färdigmarkerade bilder visas här. Videon kopierar du i videogranskningen.", TextStep.Small13, UiRole.Muted);
 
-    private PromptStatus status => footer.Status;
     private bool? narrow;
     private bool arranging;
     // Where the content starts in the scrolled view: zero, or above the edge.
     private int origin;
 
+    private static UiStatus Line(string name, bool visible = true) => new() { Name = name, Visible = visible, AutoSize = false, Margin = Padding.Empty };
     private static TextBox TextArea(string name, string accessibleName, bool readOnly) => new PromptTextArea
     {
         Name = name, AccessibleName = accessibleName, ReadOnly = readOnly,
@@ -97,18 +93,15 @@ public sealed partial class PromptReviewForm
         modelStatus.Show("Lokal modell installerad", StatusKind.Done);
         consentCard.Controls.Add(consent);
 
-        // Status and delivery stay visible at the bottom, like the other review windows.
-        footer = new(slim: true, CopyButton("copyText", "Kopiera text", true, false, ButtonRole.Quiet),
+        UiButton[] copies = [CopyButton("copyText", "Kopiera text", true, false, ButtonRole.Quiet),
             CopyButton("copyImages", "Kopiera bilder", false, true, ButtonRole.Quiet),
-            CopyButton("copyCombined", "Kopiera prompt och bilder", true, true, ButtonRole.Primary, UiIcon.Copy)) { TabIndex = 2 };
-        footer.Status.Name = "jobStatus";
-        tips.SetToolTip(appearance.List, "Utseende");
+            CopyButton("copyCombined", "Kopiera prompt och bilder", true, true, ButtonRole.Primary, UiIcon.Copy)];
 
         body.Controls.AddRange([promptHeading, promptNote, draftField, regenerate, originalHeading, originalNote, staleWarning, originalField,
             languageLabel, language, providerLabel, provider, transcribeButton, installModel, configureExternal, cancel, modelStatus, consentCard, sources,
             imagesHeading, imagesCard, imagesNote, coverWarning, imagesField, up, down, previewField, previewNote]);
-        Controls.Add(body); Controls.Add(footer); Controls.Add(band);
-        body.SizeChanged += (_, _) => Arrange();
+        BuildFrame(body, copies);
+        message.Name = "jobStatus";
     }
 
     private UiButton CopyButton(string name, string label, bool text, bool pictures, ButtonRole role, UiIcon icon = UiIcon.None)
@@ -140,8 +133,7 @@ public sealed partial class PromptReviewForm
         images.InRow = value;
         NameMove(up, value ? "Flytta åt vänster" : "Flytta upp", value ? UiIcon.ChevronLeft : UiIcon.ArrowUp);
         NameMove(down, value ? "Flytta åt höger" : "Flytta ned", value ? UiIcon.ChevronRight : UiIcon.ArrowDown);
-        if (value) { band.Trailing = null; appearance.OnBand(false); body.Controls.Add(appearance); }
-        else { body.Controls.Remove(appearance); band.Trailing = appearance; appearance.OnBand(true); }
+        PlaceAppearance(value ? body : null);
         // The tab order follows the order on the screen.
         Control[] order = value
             ? [draftField, regenerate, imagesCard, originalField, language, provider, installModel, transcribeButton, configureExternal, cancel, consentCard, appearance]

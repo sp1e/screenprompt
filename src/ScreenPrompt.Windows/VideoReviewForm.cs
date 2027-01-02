@@ -5,7 +5,7 @@ namespace ScreenPrompt;
 
 /// <summary>Reviews and edits one video. This file holds the state, the controls and the theme. Layout places the controls, Editing changes the project,
 /// Jobs renders, saves and opens frames, and Closing guards unsaved work.</summary>
-public sealed partial class VideoReviewForm : Form
+public sealed partial class VideoReviewForm : ReviewForm
 {
     private const string StartText = "Granska videon. Ctrl+C kopierar den redigerade filen. Ctrl+S sparar projektet.";
 
@@ -17,7 +17,6 @@ public sealed partial class VideoReviewForm : Form
     private readonly CancellationTokenSource lifetime = new();
     private readonly System.Windows.Forms.Timer seekDelay = new() { Interval = 220 };
 
-    private readonly WayBand band = new() { Dock = DockStyle.None, Quiet = true, Inset = 20, Current = WayStop.Review };
     private readonly ReviewPreview preview = new();
     private readonly TimelineView timeline = new() { AccessibleName = "Tidslinje i originalvideons tid" };
     private readonly UiStrip tabs = new(StripStyle.Tabs, new("Klipp", UiIcon.Scissors), new("Täck över", UiIcon.Cover), new("Ljud", UiIcon.Speaker), new("Exportera", UiIcon.Download)) { AccessibleName = "Verktyg" };
@@ -37,16 +36,12 @@ public sealed partial class VideoReviewForm : Form
     private readonly CheckBox systemAudio = new UiCheckBox { Text = "Datorljud i videoexporten", AutoSize = false };
     private readonly CheckBox transcribeMicrophone = new UiCheckBox { Text = "Mikrofon till transkribering", AutoSize = false };
     private readonly CheckBox transcribeSystem = new UiCheckBox { Text = "Datorljud till transkribering", AutoSize = false };
-    private readonly UiComboBox themes = ThemeList(bare: true);
-    private readonly UiComboBox narrowThemes = ThemeList();
     private readonly ReviewLabel timing = new("", TextStep.Small14, UiRole.Muted) { AccessibleRole = AccessibleRole.StaticText };
     private readonly Label cutsEmpty = Empty("Inga borttagna mittavsnitt. Markera ett intervall och välj Ta bort markerat mittavsnitt.");
     private readonly Label coversEmpty = Empty("Inga övertäckningar. Dra i videobilden och välj Lägg till svart övertäckning.");
     private readonly Label bookmarksEmpty = Empty("Inga bilder markerades under inspelningen.");
     private const string DrawRectangle = "Dra i videobilden eller ange rektangelns pixlar.";
     private readonly ReviewLabel rectangleStatus = new(DrawRectangle, TextStep.Small14, UiRole.Muted);
-    private readonly UiStatus message = new() { AutoSize = false, Soft = true };
-    private readonly ToolTip tips = new();
     private readonly UiButton restoreCut;
     private readonly UiButton removeCover;
     private readonly UiButton openBookmark;
@@ -65,23 +60,19 @@ public sealed partial class VideoReviewForm : Form
     private Action? recordRequested;
     private Control? returnFocus;
 
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    internal bool DiagnosticMode { get; set; }
     /// <summary>Verification answers the close question here; otherwise a dialog asks.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Func<string, DialogResult>? Ask { get; set; }
     /// <summary>What the stop Spela in does. The stop is disabled until the owner of the recording sets this.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Action? RecordRequested { get => recordRequested; set { recordRequested = value; UpdateBand(); } }
-    protected override bool ShowWithoutActivation => DiagnosticMode;
 
-    public VideoReviewForm(VideoProject project, WorkSession session)
+    public VideoReviewForm(VideoProject project, WorkSession session) : base(WayStop.Review, 20)
     {
         edited = new(project);
         this.session = session;
         editedVideo = new(media, session.DirectoryPath);
         capturedImages = project.SelectedImagePaths.Count;
-        AutoScaleMode = AutoScaleMode.None;
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
 
@@ -97,14 +88,13 @@ public sealed partial class VideoReviewForm : Form
         edited.Changed += ShowChange;
         SyncControls();
         SetMessage(StartText);
-        SetWindowSize();
+        SetSizes(new(1280, 983), new(640, 480));
         WindowTheme.Join(this);
     }
 
     private static NumericUpDown TimeControl(string name) => new SwedishNumericUpDown { DecimalPlaces = 3, Increment = 0.1m, Maximum = 86400, AccessibleName = name };
     private static NumericUpDown CoordinateControl(string name) => new() { Maximum = 32768, AccessibleName = name };
     private static ReviewLabel Empty(string text) => new(text, TextStep.Small14, UiRole.Muted) { Boxed = true };
-    private static UiComboBox ThemeList(bool bare = false) => new() { AccessibleName = "Utseende: följ systemet, ljust eller mörkt", Margin = Padding.Empty, Bare = bare };
     private UiButton ActionButton(string text, Func<Task> action, ButtonRole role = ButtonRole.Secondary, UiIcon icon = UiIcon.None, string? description = null)
     {
         var button = new UiButton { Text = text, AccessibleName = text, Role = role, Icon = icon, AutoSize = false };
@@ -137,7 +127,6 @@ public sealed partial class VideoReviewForm : Form
         transcribeSystem.CheckedChanged += (_, _) => { if (!syncing) ApplyEdit(video => video.TranscribeSystemAudio = transcribeSystem.Checked); };
         cancelOperation.Click += (_, _) => operationCancellation?.Cancel();
         seekDelay.Tick += (_, _) => { seekDelay.Stop(); BeginPreview(); };
-        foreach (var list in new[] { themes, narrowThemes }) WindowTheme.Follow(list, text => ShowError("Temavalet är inte sparat", text));
         band.StopSelected += (_, e) =>
         {
             if (e.Stop == WayStop.HandOver) OpenPrompt();
@@ -197,19 +186,9 @@ public sealed partial class VideoReviewForm : Form
     /// <summary>Each stop says how far the work has come. Nothing leads away while a job runs.</summary>
     private void UpdateBand()
     {
-        var recorded = Path.GetFullPath(Project.SourcePath).StartsWith(Path.GetFullPath(session.DirectoryPath) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-        var images = Project.Prompt.SelectedImagePaths.Count;
-        var hasText = !string.IsNullOrWhiteSpace(Project.Prompt.OriginalTranscript?.Text) || !string.IsNullOrWhiteSpace(Project.Prompt.Draft);
-        band.SetStatus(WayStop.Record, recorded && edited.SavedPath is null ? $"{Length(Project.DurationSeconds)} inspelat" : "Video öppnad");
-        band.SetStatus(WayStop.Review, images switch { 0 => "Inga bilder valda", 1 => "1 bild vald", _ => $"{images} bilder valda" });
-        band.SetStatus(WayStop.HandOver, hasText ? "Text klar" : "Ingen text än");
+        PromptWords.ShowProgress(band, edited, session.DirectoryPath);
         band.SetStopEnabled(WayStop.Record, !busy && recordRequested is not null);
         band.SetStopEnabled(WayStop.HandOver, !busy);
-    }
-    private static string Length(double seconds)
-    {
-        var whole = (int)Math.Round(seconds);
-        return whole < 60 ? $"{whole} s" : whole % 60 == 0 ? $"{whole / 60} min" : $"{whole / 60} min {whole % 60} s";
     }
 
     private static decimal Clamp(decimal value, NumericUpDown control) => Math.Clamp(value, control.Minimum, control.Maximum);
@@ -248,8 +227,8 @@ public sealed partial class VideoReviewForm : Form
         busy = value;
         foreach (var action in actions) action.Enabled = !value;
         editPanel.Enabled = tabs.Enabled = timeline.Enabled = current.Enabled = preview.Enabled = bookmarks.Enabled = !value;
-        copyVideo.Visible = openPrompt.Visible = !value;
-        cancelOperation.Enabled = cancelOperation.Visible = value;
+        cancelOperation.Enabled = value;
+        ShowButtons();
         MoveFocus();
         UseWaitCursor = value;
         UpdateListActions();
@@ -272,9 +251,7 @@ public sealed partial class VideoReviewForm : Form
 
     private void SetMessage(string text, StatusKind kind = StatusKind.Plain)
     {
-        if (disposed) return;
-        message.Show(text, kind);
-        Arrange();
+        if (!disposed) message.Show(text, kind);
     }
     private void ShowError(string heading, string text)
     {
@@ -282,12 +259,8 @@ public sealed partial class VideoReviewForm : Form
         else MessageForm.Tell(this, heading, text);
     }
 
-    // The window is drawn before it is seen, so that it does not open as an empty surface.
-    protected override void OnLoad(EventArgs e) { Native.Cloak(this, true); base.OnLoad(e); }
     protected override void OnShown(EventArgs e)
     {
-        try { Native.DrawNow(this); }
-        finally { Native.Cloak(this, false); }
         base.OnShown(e);
         if (!DiagnosticMode) SetPosition(Project.TrimStart);
     }
@@ -319,13 +292,11 @@ public sealed partial class VideoReviewForm : Form
             disposed = true;
             applicationExit?.TrySetResult(true);
             lifetime.Cancel(); previewCancellation?.Cancel(); operationCancellation?.Cancel();
-            seekDelay.Dispose(); tips.Dispose();
+            seekDelay.Dispose();
             promptReview?.Dispose(); promptReview = null;
             preview.ClearImage();
             foreach (var thumbnail in thumbnails.Values) thumbnail.Image?.Dispose();
             thumbnails.Clear();
-            // Only one of the two parents is in the window, depending on its width.
-            themeBar.Dispose();
             session.Dispose();
             lifetime.Dispose();
         }

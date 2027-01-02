@@ -101,17 +101,17 @@ internal static class PromptWindowChecks
             && PromptReviewForm.KindOf("Transkriptet är klart för granskning.") == StatusKind.Done);
         var project = Project(run);
         using var form = PromptProof.Show(Window(project, run, async (_, _, _, _, _, _, token) => { await Task.Delay(Timeout.Infinite, token); throw new OperationCanceledException(token); }));
-        var status = Named<PromptStatus>(form, "jobStatus");
+        var status = Named<UiStatus>(form, "jobStatus");
         var start = Named<Button>(form, "transcribe");
         var stop = Named<Button>(form, "cancelTranscription");
-        record("Nothing turns and no cancel button shows before a job", !status.Turning && !stop.Visible);
+        record("Nothing turns and no cancel button shows before a job", !status.Spinning && !stop.Visible);
         start.PerformClick(); Application.DoEvents();
-        record("A job turns the mark, shows cancel and says so in the band", status.Turning && status.Kind == StatusKind.Busy && stop.Visible && Band(form).StatusOf(WayStop.HandOver) == "Transkriberar");
+        record("A job turns the mark, shows cancel and says so in the band", status.Spinning && status.Kind == StatusKind.Busy && stop.Visible && Band(form).StatusOf(WayStop.HandOver) == "Transkriberar");
         record("A job locks the pictures and the choices but not the text or the copying", !Named<Control>(form, "promptImages").Enabled && !Named<Control>(form, "provider").Enabled && !Named<Control>(form, "regenerateDraft").Enabled
             && Named<Control>(form, "promptDraft").Enabled && Named<Control>(form, "copyCombined").Enabled);
         stop.PerformClick();
         Wait(() => !stop.Enabled);
-        record("The timer behind the mark stops with the job", !status.Turning && status.Kind == StatusKind.Info && start.Enabled && !stop.Visible);
+        record("The timer behind the mark stops with the job", !status.Spinning && status.Kind == StatusKind.Info && start.Enabled && !stop.Visible);
     }
 
     private static void CheckMissingModel(string run)

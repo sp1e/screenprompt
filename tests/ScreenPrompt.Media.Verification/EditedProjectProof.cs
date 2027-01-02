@@ -36,6 +36,7 @@ internal static partial class Program
         await Run("edited-project.picture-facts-survive-saving", VerifyPictureFacts);
         await Run("edited-project.save-keeps-later-changes-unsaved", VerifyUnsavedWork);
         await Run("edited-project.transcript-state", VerifyTranscriptState);
+        await Run("edited-project.progress", VerifyProgress);
     }
 
     private static async Task VerifyEditedVideo()
@@ -138,6 +139,24 @@ internal static partial class Program
         Require(edited.HasUnsavedWork, "A change during the save counts as saved");
         using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
         await ThrowsAsync<OperationCanceledException>(() => edited.SaveAsync(path, cancelled.Token)); Require(edited.HasUnsavedWork, "A cancelled save counts as saved");
+    }
+
+    private static async Task VerifyProgress()
+    {
+        var work = Path.Combine(root, "progress");
+        var project = Model(); project.SourcePath = Path.Combine(work, "recording.mp4"); project.AudioTracks = [new("microphone", Path.Combine(root, "microphone.wav"))];
+        var edited = new EditedProject(project);
+        Require(edited.Prompt == PromptState.NoTranscript, "A new project");
+        edited.EditPrompt(p => p.Draft = "Skriven för hand"); Require(edited.Prompt == PromptState.Ready, "A text written without a transcript");
+        edited.EditPrompt(p => { p.Draft = " "; p.OriginalTranscript = Transcript() with { SourceFingerprint = MediaEngine.GetTranscriptionFingerprint(edited.Current) }; });
+        Require(edited.Prompt == PromptState.NoText, "A transcript without a text");
+        edited.EditPrompt(p => p.Draft = "Text"); Require(edited.Prompt == PromptState.Ready, "A text with a current transcript");
+        edited.Edit(p => p.Cuts.Add(new(1, 2))); Require(edited.Prompt == PromptState.Outdated, "Removed speech is hidden behind the finished text");
+        edited.Undo(); Require(edited.Prompt == PromptState.Ready, "Undo did not restore the prompt state");
+
+        Require(edited.IsNewRecording(work) && !edited.IsNewRecording(work + "-other") && !edited.IsNewRecording(Path.Combine(root, "prog")), "Which work folder the recording belongs to");
+        edited.MarkSaved(Path.Combine(root, "progress.screenprompt")); Require(!edited.IsNewRecording(work), "A saved project counts as a new recording");
+        await Task.CompletedTask;
     }
 
     private static Task VerifyTranscriptState()

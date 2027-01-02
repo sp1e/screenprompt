@@ -65,7 +65,7 @@ internal static class PromptProof
         ("fel", (form, _) => Status(form, "Transkriberingen misslyckades. Föregående transkript och prompt finns kvar. Kontrollera källjud, modell och tjänsteinställningar.", StatusKind.Error)),
     ];
 
-    private static void Status(PromptReviewForm form, string text, StatusKind kind) => Named<PromptStatus>(form, "jobStatus").Show(text, kind);
+    private static void Status(PromptReviewForm form, string text, StatusKind kind) => Named<UiStatus>(form, "jobStatus").Show(text, kind);
     public static void Model(PromptReviewForm form, bool installed)
     {
         typeof(PromptReviewForm).GetField("modelInstalled", Hidden)!.SetValue(form, installed);

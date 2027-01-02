@@ -21,10 +21,13 @@ public abstract class PromptScaledForm : Form
     protected void SetSizes(Size wanted, Size smallest)
     {
         this.smallest = smallest;
+        _ = Handle; // Takes the window to its monitor, whose scale and work area decide the size.
         ApplyMinimum();
         var frame = SizeFromClientSize(Size.Empty);
         var area = Screen.FromControl(this).WorkingArea;
         ClientSize = new(Math.Min(S(wanted.Width), area.Width - frame.Width), Math.Min(S(wanted.Height), area.Height - frame.Height));
+        // Windows placed the handle before the window had its size.
+        if (StartPosition == FormStartPosition.CenterScreen) CenterToScreen();
     }
 
     private void ApplyMinimum()
@@ -104,73 +107,6 @@ public sealed class PromptLabel : Label, IThemed
         if (Icon != UiIcon.None && left > 0) UiIcons.Draw(e.Graphics, Icon, new(0, 0, Ui.Scale(this, 20), Ui.Scale(this, 20)), ForeColor);
         else if (left > 0) Ui.DrawParagraph(e.Graphics, Lead, Ui.FontFor(this, TextStep.Bold14), new(0, Ui.Drop(TextFont), left, Height), ForeColor);
         Ui.DrawParagraph(e.Graphics, Text, TextFont, new(left, Ui.Drop(TextFont), Math.Max(1, Width - left), Height), ForeColor);
-    }
-}
-
-/// <summary>Status line with an icon beside the text. The text wraps inside the width. The ring turns only while work goes on and the line is visible.</summary>
-public sealed class PromptStatus : Control, IThemed
-{
-    private System.Windows.Forms.Timer? spinner;
-    private int angle;
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    internal Palette Colors { get; set; } = Palette.For(ThemeChoice.Light);
-    Palette IThemed.Colors { get => Colors; set => Colors = value; }
-    public StatusKind Kind { get; private set; }
-    /// <summary>A plain text stands back, so that an outcome stands out when it comes.</summary>
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    internal bool Soft { get; init; }
-    /// <summary>True while the ring turns.</summary>
-    internal bool Turning => spinner is not null;
-
-    public PromptStatus()
-    {
-        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-        SetStyle(ControlStyles.Selectable, false);
-        TabStop = false; AccessibleRole = AccessibleRole.StatusBar; Font = Ui.Body; Margin = Padding.Empty;
-    }
-
-    public void Show(string text, StatusKind kind = StatusKind.Plain)
-    {
-        Kind = kind; Text = text; AccessibleName = text;
-        AccessibilityNotifyClients(AccessibleEvents.NameChange, -1);
-        UpdateSpinner();
-        Parent?.PerformLayout(this, nameof(PreferredSize)); Invalidate();
-    }
-
-    private void UpdateSpinner()
-    {
-        if (Kind != StatusKind.Busy || !Visible || IsDisposed || !SystemInformation.UIEffectsEnabled) { spinner?.Dispose(); spinner = null; return; }
-        if (spinner is not null) return;
-        spinner = new() { Interval = 80 };
-        spinner.Tick += (_, _) => { angle = (angle + 36) % 360; Invalidate(new Rectangle(0, 0, TextLeft, Height)); };
-        spinner.Start();
-    }
-    protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); UpdateSpinner(); }
-    protected override void Dispose(bool disposing) { if (disposing) { spinner?.Dispose(); spinner = null; } base.Dispose(disposing); }
-
-    private Font TextFont => Ui.FontFor(this, Kind == StatusKind.Error ? TextStep.Strong14 : TextStep.Small14);
-    private int TextLeft => Kind == StatusKind.Plain ? 0 : Ui.Scale(this, 28);
-    // The icon and the first row share a line, as tall as the taller of them.
-    private int IconSize => Ui.Scale(this, 20);
-    private int LineHeight => Ui.Measure("M", TextFont).Height;
-    private int Around => Math.Max(0, IconSize - LineHeight) + Ui.Scale(this, 4);
-    public override Size GetPreferredSize(Size proposedSize)
-    {
-        var limit = proposedSize.Width is > 1 and < short.MaxValue ? proposedSize.Width : 0;
-        var text = Ui.Measure(Text.Length == 0 ? " " : Text, TextFont, limit > TextLeft ? limit - TextLeft : 0);
-        return new(TextLeft + text.Width + 1, text.Height + Around);
-    }
-
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        var g = e.Graphics;
-        Ui.Fill(g, ClientRectangle, BackColor);
-        var ink = Kind == StatusKind.Error ? Colors.Danger : Soft && Kind == StatusKind.Plain ? Colors.Muted : ForeColor;
-        int size = IconSize, line = LineHeight, row = Math.Max(size, line), top = Ui.Scale(this, 2);
-        var mark = new RectangleF(0, top + (row - size) / 2f, size, size);
-        if (Kind == StatusKind.Busy) Ui.DrawSpinner(g, Rectangle.Round(RectangleF.Inflate(mark, -1, -1)), ink, angle, Ui.Scale(this, 3));
-        else if (Kind != StatusKind.Plain) UiIcons.Draw(g, Kind switch { StatusKind.Done => UiIcon.Check, StatusKind.Info => UiIcon.Info, _ => UiIcon.Warning }, mark, ink);
-        Ui.DrawParagraph(g, Text, TextFont, new(TextLeft, top + (row - line) / 2 + Ui.Drop(TextFont), Math.Max(1, Width - TextLeft), Height), ink);
     }
 }
 
@@ -267,10 +203,11 @@ public sealed class PromptFooter : PromptBar
 {
     private readonly UiButton[] buttons;
     private readonly string?[] hints;
+    private UiButton[] shown;
     private readonly bool slim;
     private bool arranging;
 
-    public PromptStatus Status { get; }
+    public UiStatus Status { get; }
 
     public PromptFooter(params UiButton[] buttons) : this(false, buttons) { }
 
@@ -278,12 +215,20 @@ public sealed class PromptFooter : PromptBar
     public PromptFooter(bool slim, params UiButton[] buttons)
     {
         this.slim = slim;
-        this.buttons = buttons;
-        Status = new() { Soft = slim };
+        this.buttons = shown = buttons;
+        Status = new() { Soft = slim, AutoSize = false, Margin = Padding.Empty };
         hints = [.. buttons.Select(button => button.Hint)];
         Dock = DockStyle.Bottom; AutoSize = true;
         for (var i = 0; i < buttons.Length; i++) { buttons[i].AutoSize = false; buttons[i].TabIndex = i; }
         Controls.Add(Status); Controls.AddRange(buttons);
+    }
+
+    /// <summary>Shows these of the bar's buttons, in the order that the bar was built with. The others take no room.</summary>
+    public void ShowOnly(params UiButton[] chosen)
+    {
+        shown = [.. buttons.Where(chosen.Contains)];
+        foreach (var button in buttons) button.Visible = shown.Contains(button);
+        PerformLayout();
     }
 
     private int Between => Ui.Scale(this, slim ? 4 : 12);
@@ -296,7 +241,7 @@ public sealed class PromptFooter : PromptBar
     private int ButtonsWidth(bool withHints)
     {
         for (var i = 0; i < buttons.Length; i++) if (buttons[i].Hint != (withHints ? hints[i] : null)) buttons[i].Hint = withHints ? hints[i] : null;
-        return buttons.Sum(button => button.GetPreferredSize(Size.Empty).Width) + Between * (buttons.Length - 1);
+        return shown.Sum(button => button.GetPreferredSize(Size.Empty).Width) + Between * Math.Max(0, shown.Length - 1);
     }
 
     private readonly record struct Shape(bool Beside, int Row, int Room, int Status, int Height);
@@ -341,7 +286,7 @@ public sealed class PromptFooter : PromptBar
         var top = shape.Beside ? (shape.Height - shape.Status) / 2 : space;
         Status.Bounds = new(side, top, shape.Room, shape.Status);
         var x = Width - side - shape.Row; var y = shape.Beside ? (shape.Height - high) / 2 : shape.Height - space - high;
-        foreach (var button in buttons)
+        foreach (var button in shown)
         {
             var size = button.GetPreferredSize(Size.Empty);
             button.Bounds = new(x, y, size.Width, high);

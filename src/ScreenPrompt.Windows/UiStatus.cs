@@ -8,13 +8,14 @@ public enum StatusKind { Plain, Done, Busy, Error, Info }
 /// <summary>Status line with an icon beside the text. The text wraps inside the width.</summary>
 public sealed class UiStatus : Control, IThemed
 {
-    private StatusKind kind;
     private UiIcon icon;
     private int angle;
     private System.Windows.Forms.Timer? spinner;
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Palette Colors { get; set; } = Palette.For(ThemeChoice.Light);
     Palette IThemed.Colors { get => Colors; set => Colors = value; }
+
+    public StatusKind Kind { get; private set; }
 
     public UiStatus()
     {
@@ -30,7 +31,7 @@ public sealed class UiStatus : Control, IThemed
     /// <summary>An icon of its own replaces the one that belongs to the kind.</summary>
     public void Show(string text, StatusKind kind = StatusKind.Plain, UiIcon icon = UiIcon.None)
     {
-        this.kind = kind; Text = text; AccessibleName = text;
+        Kind = kind; Text = text; AccessibleName = text;
         this.icon = icon != UiIcon.None ? icon : kind switch { StatusKind.Done => UiIcon.Check, StatusKind.Error => UiIcon.Warning, StatusKind.Info => UiIcon.Info, _ => UiIcon.None };
         AccessibilityNotifyClients(AccessibleEvents.NameChange, -1);
         UpdateSpinner();
@@ -39,10 +40,10 @@ public sealed class UiStatus : Control, IThemed
 
     /// <summary>True while the ring turns.</summary>
     internal bool Spinning => spinner is not null;
-    // The same pace as the rings in UiButton and PromptStatus. The timer lives only while the work is shown.
+    // The same pace as the ring in UiButton. The timer lives only while the work is shown.
     private void UpdateSpinner()
     {
-        if (kind != StatusKind.Busy || !Visible || IsDisposed || !SystemInformation.UIEffectsEnabled) { spinner?.Dispose(); spinner = null; return; }
+        if (Kind != StatusKind.Busy || !Visible || IsDisposed || !SystemInformation.UIEffectsEnabled) { spinner?.Dispose(); spinner = null; return; }
         if (spinner is not null) return;
         spinner = new() { Interval = 80 };
         spinner.Tick += (_, _) => { angle = (angle + 36) % 360; Invalidate(new Rectangle(0, 0, TextLeft, Height)); };
@@ -51,8 +52,8 @@ public sealed class UiStatus : Control, IThemed
     protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); UpdateSpinner(); }
     protected override void Dispose(bool disposing) { if (disposing) { spinner?.Dispose(); spinner = null; } base.Dispose(disposing); }
 
-    private Font TextFont => Ui.FontFor(this, kind == StatusKind.Error ? TextStep.Strong14 : TextStep.Small14);
-    private int TextLeft => kind != StatusKind.Busy && icon == UiIcon.None ? 0 : Ui.Scale(this, 28);
+    private Font TextFont => Ui.FontFor(this, Kind == StatusKind.Error ? TextStep.Strong14 : TextStep.Small14);
+    private int TextLeft => Kind != StatusKind.Busy && icon == UiIcon.None ? 0 : Ui.Scale(this, 28);
     // The icon and the first line share a row, as tall as the taller of them.
     private int IconSize => Ui.Scale(this, 20);
     private int LineHeight => Ui.Measure("M", TextFont).Height;
@@ -67,10 +68,10 @@ public sealed class UiStatus : Control, IThemed
     {
         var p = Colors; var g = e.Graphics;
         Ui.Fill(g, ClientRectangle, BackColor);
-        var ink = kind == StatusKind.Error ? p.Danger : Soft && kind == StatusKind.Plain ? p.Muted : ForeColor;
+        var ink = Kind == StatusKind.Error ? p.Danger : Soft && Kind == StatusKind.Plain ? p.Muted : ForeColor;
         int size = IconSize, line = LineHeight, row = Math.Max(size, line), top = Ui.Scale(this, 2);
         var mark = new RectangleF(0, top + (row - size) / 2f, size, size);
-        if (kind == StatusKind.Busy) Ui.DrawSpinner(g, Rectangle.Inflate(Rectangle.Round(mark), -1, -1), ink, angle, Ui.Scale(this, 3));
+        if (Kind == StatusKind.Busy) Ui.DrawSpinner(g, Rectangle.Inflate(Rectangle.Round(mark), -1, -1), ink, angle, Ui.Scale(this, 3));
         else UiIcons.Draw(g, icon, mark, ink);
         Ui.DrawParagraph(g, Text, TextFont, new(TextLeft, top + (row - line) / 2 + Ui.Drop(TextFont), Math.Max(1, Width - TextLeft), Height), ink);
     }
