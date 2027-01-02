@@ -228,7 +228,7 @@ public sealed partial class PromptReviewForm : PromptScaledForm
         }
         base.Dispose(disposing);
         // The list draws the thumbnails, so it goes first.
-        if (disposing) thumbnails.Dispose();
+        if (disposing) { thumbnails.Dispose(); tips.Dispose(); }
     }
 }
 

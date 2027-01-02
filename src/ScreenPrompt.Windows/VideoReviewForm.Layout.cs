@@ -14,7 +14,6 @@ public sealed partial class VideoReviewForm
     private readonly Panel[] pages = [new(), new(), new(), new()];
     private readonly Panel rangeFields = new();
     private readonly FlowLayoutPanel themeBar = new() { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
-    private readonly ReviewLabel themeBarLabel = new("Utseende", TextStep.Strong14);
     private readonly ReviewLabel narrowThemeLabel = new("Utseende", TextStep.Strong14);
     private readonly ReviewLabel currentLabel = new("Originaltid, sekunder", TextStep.Strong14);
     private readonly ReviewLabel previewHelp = new("Stillbild med dina redigeringar. Alla tider gäller originalvideon. Spela upp öppnar den redigerade filen i din videospelare.", TextStep.Small14, UiRole.Muted);
@@ -54,7 +53,9 @@ public sealed partial class VideoReviewForm
         addCover = InlineButton("Lägg till svart övertäckning", AddCover, UiIcon.Cover, ButtonRole.Strong, compact: false);
         BuildFields();
 
-        themeBar.Controls.AddRange([themeBarLabel, themes]);
+        themeBar.Controls.Add(themes);
+        tips.SetToolTip(themes, "Utseende");
+        copyVideo.Role = ButtonRole.Quiet; copyVideo.Sign = openPrompt.Sign = true;
         BuildPages();
         // The order of adding is also the order of the Tab key.
         body.Controls.AddRange([timing, undoButton, redoButton, preview, playVideo, currentLabel, currentField, frameButton, timeline, tabs, editPanel, bookmarkPanel, previewHelp, narrowThemeLabel, narrowThemes]);
@@ -143,9 +144,7 @@ public sealed partial class VideoReviewForm
 
     private void ArrangeBand(int width)
     {
-        band.Bounds = new(0, 0, width, S(64));
-        themeBarLabel.Size = new(themeBarLabel.NaturalWidth, S(20));
-        themeBarLabel.Margin = new(0, S(10), S(8), 0);
+        band.Bounds = new(0, 0, width, S(44));
         themes.Width = narrowThemes.Width = S(158);
         var inBand = width >= S(OneRow + 40);
         if (inBand == (band.Trailing is not null)) return;
@@ -158,16 +157,15 @@ public sealed partial class VideoReviewForm
 
     private int ArrangeFooter(int width)
     {
-        int side = S(20), gap = S(12), right = width - side;
+        int side = S(20), gap = S(4), right = width - side;
         var narrow = width < S(OneRow);
         copyVideo.Text = narrow ? "" : "Kopiera video";
-        copyVideo.Hint = narrow ? null : "Ctrl+C";
-        tips.SetToolTip(copyVideo, narrow ? "Kopiera video (Ctrl+C)" : null);
+        tips.SetToolTip(copyVideo, "Kopiera video (Ctrl+C)");
         UiButton[] shown = busy ? [cancelOperation] : [openPrompt, copyVideo];
         foreach (var button in shown) { var size = button.GetPreferredSize(Size.Empty); right -= size.Width; button.Bounds = new(right, 0, size.Width, size.Height); right -= gap; }
-        var room = Math.Max(1, right - side - S(4));
+        var room = Math.Max(1, right - side - S(12));
         var text = message.GetPreferredSize(new(room, 0));
-        var height = Math.Max(S(76), text.Height + S(24));
+        var height = Math.Max(S(60), text.Height + S(16));
         foreach (var button in shown) button.Top = (height - button.Height) / 2;
         message.Bounds = new(side, (height - text.Height) / 2, room, text.Height);
         return height;

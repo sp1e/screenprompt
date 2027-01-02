@@ -7,10 +7,11 @@ namespace ScreenPrompt;
 public sealed partial class PromptReviewForm
 {
     private const int WideFrom = 940;
-    private readonly WayBand band = new() { Current = WayStop.HandOver, TabIndex = 0 };
+    private readonly WayBand band = new() { Quiet = true, Inset = 20, Current = WayStop.HandOver, TabIndex = 0 };
     private readonly PromptAppearance appearance;
     private readonly Panel body = new() { Dock = DockStyle.Fill, AutoScroll = true, TabIndex = 1 };
     private PromptFooter footer = null!;
+    private readonly ToolTip tips = new();
     private ComboBox theme => appearance.List;
 
     private readonly PromptLabel promptHeading = new("Prompt", TextStep.Title28);
@@ -97,17 +98,26 @@ public sealed partial class PromptReviewForm
         consentCard.Controls.Add(consent);
 
         // Status and delivery stay visible at the bottom, like the other review windows.
-        footer = new(ActionButton("copyText", "Kopiera text", () => CopyAsync(true, false)),
-            ActionButton("copyImages", "Kopiera bilder", () => CopyAsync(false, true)),
-            ActionButton("copyCombined", "Kopiera prompt och bilder", () => CopyAsync(true, true), ButtonRole.Primary, UiIcon.Copy)) { TabIndex = 2 };
+        footer = new(slim: true, CopyButton("copyText", "Kopiera text", true, false, ButtonRole.Quiet),
+            CopyButton("copyImages", "Kopiera bilder", false, true, ButtonRole.Quiet),
+            CopyButton("copyCombined", "Kopiera prompt och bilder", true, true, ButtonRole.Primary, UiIcon.Copy)) { TabIndex = 2 };
         footer.Status.Name = "jobStatus";
-        footer.Note.Text = "Du klistrar in och skickar själv i Claude eller Codex.";
+        tips.SetToolTip(theme, "Utseende");
 
         body.Controls.AddRange([promptHeading, promptNote, draftField, regenerate, originalHeading, originalNote, staleWarning, originalField,
             languageLabel, language, providerLabel, provider, transcribeButton, installModel, configureExternal, cancel, modelStatus, consentCard, sources,
             imagesHeading, imagesCard, imagesNote, imagesField, up, down, previewField, previewNote]);
         Controls.Add(body); Controls.Add(footer); Controls.Add(band);
         body.SizeChanged += (_, _) => Arrange();
+    }
+
+    private UiButton CopyButton(string name, string label, bool text, bool pictures, ButtonRole role, UiIcon icon = UiIcon.None)
+    {
+        const string YouSend = "Du klistrar in och skickar själv i Claude eller Codex.";
+        var button = ActionButton(name, label, () => CopyAsync(text, pictures), role, icon);
+        button.Sign = true; button.AccessibleDescription = YouSend;
+        tips.SetToolTip(button, YouSend);
+        return button;
     }
 
     /// <summary>Moves the picture parts into the box of the narrow window, or back beside the text.</summary>
@@ -130,7 +140,6 @@ public sealed partial class PromptReviewForm
         images.InRow = value;
         NameMove(up, value ? "Flytta åt vänster" : "Flytta upp", value ? UiIcon.ChevronLeft : UiIcon.ArrowUp);
         NameMove(down, value ? "Flytta åt höger" : "Flytta ned", value ? UiIcon.ChevronRight : UiIcon.ArrowDown);
-        footer.ShowNote = !value;
         if (value) { band.Trailing = null; appearance.OnBand(false); body.Controls.Add(appearance); }
         else { body.Controls.Remove(appearance); band.Trailing = appearance; appearance.OnBand(true); }
         // The tab order follows the order on the screen.

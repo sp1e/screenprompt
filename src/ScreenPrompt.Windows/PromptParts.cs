@@ -154,8 +154,6 @@ public sealed class PromptStatus : Control, IThemed
     private int IconSize => Ui.Scale(this, 20);
     private int LineHeight => Ui.Measure("M", TextFont).Height;
     private int Around => Math.Max(0, IconSize - LineHeight) + Ui.Scale(this, 4);
-    /// <summary>Height of the line when its text takes this many rows.</summary>
-    internal int HeightFor(int rows) => LineHeight * rows + Around;
     public override Size GetPreferredSize(Size proposedSize)
     {
         var limit = proposedSize.Width is > 1 and < short.MaxValue ? proposedSize.Width : 0;
@@ -273,14 +271,10 @@ public sealed class PromptFooter : PromptBar
     private bool arranging;
 
     public PromptStatus Status { get; }
-    /// <summary>Second line under the status in a wide window.</summary>
-    public PromptLabel Note { get; } = new("", TextStep.Small14, UiRole.Muted) { Visible = false };
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public bool ShowNote { get; set { if (field == value) return; field = value; Note.Visible = value; PerformLayout(); } }
 
     public PromptFooter(params UiButton[] buttons) : this(false, buttons) { }
 
-    /// <param name="slim">60 pixels high in place of 76, for a window where the picture needs the room.</param>
+    /// <param name="slim">60 pixels high in place of 76, for the windows that review a picture, a video or a prompt.</param>
     public PromptFooter(bool slim, params UiButton[] buttons)
     {
         this.slim = slim;
@@ -289,12 +283,15 @@ public sealed class PromptFooter : PromptBar
         hints = [.. buttons.Select(button => button.Hint)];
         Dock = DockStyle.Bottom; AutoSize = true;
         for (var i = 0; i < buttons.Length; i++) { buttons[i].AutoSize = false; buttons[i].TabIndex = i; }
-        Controls.Add(Status); Controls.Add(Note); Controls.AddRange(buttons);
+        Controls.Add(Status); Controls.AddRange(buttons);
     }
 
     private int Between => Ui.Scale(this, slim ? 4 : 12);
     private int Edge => Ui.Scale(this, slim ? 8 : 12);
-    private int Side => Ui.Scale(this, slim ? 12 : 20);
+    /// <summary>Distance from the window's edge to the status and the last button, the same as for the content above.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public int Inset { get; init; } = 20;
+    private int Side => Ui.Scale(this, Inset);
 
     private int ButtonsWidth(bool withHints)
     {
@@ -302,7 +299,7 @@ public sealed class PromptFooter : PromptBar
         return buttons.Sum(button => button.GetPreferredSize(Size.Empty).Width) + Between * (buttons.Length - 1);
     }
 
-    private readonly record struct Shape(bool Beside, int Row, int Room, int Status, int Note, int Height);
+    private readonly record struct Shape(bool Beside, int Row, int Room, int Status, int Height);
 
     private Shape Measure(int width)
     {
@@ -313,11 +310,10 @@ public sealed class PromptFooter : PromptBar
         var beside = row + words <= inner;
         var room = Math.Max(1, beside ? inner - row - gap : inner);
         var status = Status.Text.Length == 0 ? 0 : Status.GetPreferredSize(new(room, 0)).Height;
-        var note = ShowNote ? Note.SizeFor(room).Height : 0;
-        // The status over the note has room for two rows from the start, so that a longer one does not move the buttons.
-        var least = ShowNote ? Status.HeightFor(2) + note + space * 2 : Ui.Scale(this, slim ? 60 : 76);
-        var height = beside ? Math.Max(least, Math.Max(status + note, high) + space * 2) : status + note + Ui.Scale(this, 8) + high + space * 2;
-        return new(beside, row, room, status, note, height);
+        // Either height has room for a status of two rows, so that a longer one does not move the buttons.
+        var least = Ui.Scale(this, slim ? 60 : 76);
+        var height = beside ? Math.Max(least, Math.Max(status, high) + space * 2) : status + Ui.Scale(this, 8) + high + space * 2;
+        return new(beside, row, room, status, height);
     }
 
     public override Size GetPreferredSize(Size proposedSize)
@@ -342,9 +338,8 @@ public sealed class PromptFooter : PromptBar
     private void Arrange(Shape shape)
     {
         int side = Side, space = Edge, high = Ui.Scale(this, 44);
-        var top = shape.Beside ? (shape.Height - shape.Status - shape.Note) / 2 : space;
+        var top = shape.Beside ? (shape.Height - shape.Status) / 2 : space;
         Status.Bounds = new(side, top, shape.Room, shape.Status);
-        Note.Bounds = new(side, top + shape.Status, shape.Room, shape.Note);
         var x = Width - side - shape.Row; var y = shape.Beside ? (shape.Height - high) / 2 : shape.Height - space - high;
         foreach (var button in buttons)
         {
@@ -373,6 +368,8 @@ public sealed class PromptAppearance : Panel
     internal void OnBand(bool value)
     {
         foreach (Control control in new Control[] { this, label, List }) Ui.Role(control, value ? UiRole.Band : UiRole.Default);
+        // A quiet band has the list alone, without a frame at rest.
+        ShowLabel = !value; List.Bare = value;
         // Lighter than the names of the stops, so that the label does not read as a fourth stop.
         label.Step = value ? TextStep.Small14 : TextStep.Strong14;
         Size = PreferredSize;

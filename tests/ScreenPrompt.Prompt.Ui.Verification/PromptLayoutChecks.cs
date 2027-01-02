@@ -141,6 +141,8 @@ internal static class PromptLayoutChecks
             places.Add((button.Parent!.Height, button.Parent.Top + button.Top));
         }
         record($"The buttons in the footer keep their place when the status changes, {scale} %", places.Distinct().Count() == 1);
+        record($"The prompt review has a quiet band and a low footer, {scale} %", places[0].Height == Ui.Scale(form, 60)
+            && PromptWindowChecks.All(form).OfType<WayBand>().Single() is { Quiet: true } band && band.Height == Ui.Scale(form, 44));
         using var external = Sized(run, 1180, 788);
         Named<ComboBox>(external, "provider").SelectedIndex = 1; Application.DoEvents();
         // The work area limits the window in the largest scales.
@@ -154,7 +156,7 @@ internal static class PromptLayoutChecks
         using var form = PromptProof.Show(PromptWindowChecks.Window(project, run));
         var start = Named<UiButton>(form, "transcribe");
         record("Transcribing steps back when there is a transcript that holds", start.Enabled && start.Role == ButtonRole.Secondary);
-        record("Copying the text and copying the pictures look alike", Named<UiButton>(form, "copyText").Role == ButtonRole.Secondary && Named<UiButton>(form, "copyImages").Role == ButtonRole.Secondary);
+        record("Copying the text and copying the pictures look alike", Named<UiButton>(form, "copyText").Role == ButtonRole.Quiet && Named<UiButton>(form, "copyImages").Role == ButtonRole.Quiet);
         project.Cuts.Add(new(1, 2)); form.RefreshSources();
         record("Transcribing leads the row when the transcript is out of date", start.Role == ButtonRole.Strong && start.Width == start.GetPreferredSize(Size.Empty).Width);
         project.Cuts.Clear(); form.RefreshSources();

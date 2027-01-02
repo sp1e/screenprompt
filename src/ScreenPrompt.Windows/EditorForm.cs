@@ -58,8 +58,6 @@ public sealed class EditorForm : PromptScaledForm
         appearance = new(AppSettings.Load().Theme);
         band.Trailing = appearance;
         appearance.OnBand(true);
-        appearance.ShowLabel = false;
-        themes.Bare = true;
         tips.SetToolTip(themes, "Utseende");
 
         tools = new(StripStyle.Tools, new StripItem("Penna", UiIcon.Pen) { Hint = "1" }, new StripItem("Ringa in", UiIcon.Ellipse) { Hint = "2" }, new StripItem("Ruta", UiIcon.Rect) { Hint = "3" },
@@ -83,7 +81,7 @@ public sealed class EditorForm : PromptScaledForm
         tips.SetToolTip(save, "Spara PNG (Ctrl+S)");
         tips.SetToolTip(copyFile, "Kopiera som PNG-fil");
         tips.SetToolTip(copy, "Kopiera bild (Ctrl+C)");
-        footer = new(slim: true, save, copyFile, copy) { TabIndex = 3 };
+        footer = new(slim: true, save, copyFile, copy) { Inset = 12, TabIndex = 3 };
         Controls.AddRange([canvas, footer, toolbar, band]);
         ConnectParts();
         SelectTool((int)AnnotationTool.Pen);

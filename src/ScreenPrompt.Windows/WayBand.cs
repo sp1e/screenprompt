@@ -38,6 +38,9 @@ public sealed partial class WayBand : UiItemControl
     /// <summary>The low band in a window where the picture matters most: Palette.Quiet, and the same arrival as the high band.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool Quiet { get => quiet; init { quiet = value; Compact = value; } }
+    /// <summary>Distance from the window's edge to the way in a compact band, the same as for the content below.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public int Inset { get; init; } = 12;
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public WayStop Current
     {
@@ -147,8 +150,8 @@ public sealed partial class WayBand : UiItemControl
     private Place[] Places(int here)
     {
         // The block of the first stop stands against the edge, so its node has the same place before and after.
-        var left = here == 0 ? 0 : S(compact ? 12 : 16);
-        var right = trailing is not null ? trailing.PreferredSize.Width + S(compact ? 24 : 52) : here == 2 ? 0 : S(compact ? 12 : 16);
+        var left = here == 0 ? 0 : S(compact ? Inset : 16);
+        var right = trailing is not null ? trailing.PreferredSize.Width + S(compact ? 24 : 52) : here == 2 && !quiet ? 0 : S(compact ? Inset : 16);
         var minimum = LineMargin * 2 + S(compact ? 8 : 14);
         var room = Math.Max(0, Width - left - right);
         var named = Enumerable.Range(0, 3).Sum(i => ContentWidth(i, here, true)) + minimum * 2 <= room;

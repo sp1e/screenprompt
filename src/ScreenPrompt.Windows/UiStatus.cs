@@ -23,6 +23,10 @@ public sealed class UiStatus : Control, IThemed
         TabStop = false; AutoSize = true; AccessibleRole = AccessibleRole.StatusBar; Font = Ui.Body; Margin = new(0, 0, 0, 6);
     }
 
+    /// <summary>A plain text stands back, so that an outcome stands out when it comes.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal bool Soft { get; init; }
+
     /// <summary>An icon of its own replaces the one that belongs to the kind.</summary>
     public void Show(string text, StatusKind kind = StatusKind.Plain, UiIcon icon = UiIcon.None)
     {
@@ -63,7 +67,7 @@ public sealed class UiStatus : Control, IThemed
     {
         var p = Colors; var g = e.Graphics;
         Ui.Fill(g, ClientRectangle, BackColor);
-        var ink = kind == StatusKind.Error ? p.Danger : ForeColor;
+        var ink = kind == StatusKind.Error ? p.Danger : Soft && kind == StatusKind.Plain ? p.Muted : ForeColor;
         int size = IconSize, line = LineHeight, row = Math.Max(size, line), top = Ui.Scale(this, 2);
         var mark = new RectangleF(0, top + (row - size) / 2f, size, size);
         if (kind == StatusKind.Busy) Ui.DrawSpinner(g, Rectangle.Inflate(Rectangle.Round(mark), -1, -1), ink, angle, Ui.Scale(this, 3));

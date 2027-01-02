@@ -45,6 +45,7 @@ internal static partial class Program
             Group("Texts on one line", () => CheckReviewLines(source, root));
             Group("Play row", () => CheckReviewPlayRow(source, root));
             Group("First picture", () => CheckReviewFirstPicture(source, root));
+            Group("Band and footer", () => CheckReviewFooter(source, root));
             Group("Theme after a new width", () => CheckReviewThemeAfterWidth(source, root));
             Record("Review checks raise no unhandled window errors: " + string.Join(", ", unhandled), unhandled.Count == 0);
             Record("Review checks open no message boxes", dialogs == 0);

@@ -17,7 +17,7 @@ public sealed partial class VideoReviewForm : Form
     private readonly CancellationTokenSource lifetime = new();
     private readonly System.Windows.Forms.Timer seekDelay = new() { Interval = 220 };
 
-    private readonly WayBand band = new() { Dock = DockStyle.None, Current = WayStop.Review };
+    private readonly WayBand band = new() { Dock = DockStyle.None, Quiet = true, Inset = 20, Current = WayStop.Review };
     private readonly ReviewPreview preview = new();
     private readonly TimelineView timeline = new() { AccessibleName = "Tidslinje i originalvideons tid" };
     private readonly UiStrip tabs = new(StripStyle.Tabs, new("Klipp", UiIcon.Scissors), new("Täck över", UiIcon.Cover), new("Ljud", UiIcon.Speaker), new("Exportera", UiIcon.Download)) { AccessibleName = "Verktyg" };
@@ -37,7 +37,7 @@ public sealed partial class VideoReviewForm : Form
     private readonly CheckBox systemAudio = new UiCheckBox { Text = "Datorljud i videoexporten", AutoSize = false };
     private readonly CheckBox transcribeMicrophone = new UiCheckBox { Text = "Mikrofon till transkribering", AutoSize = false };
     private readonly CheckBox transcribeSystem = new UiCheckBox { Text = "Datorljud till transkribering", AutoSize = false };
-    private readonly UiComboBox themes = ThemeList();
+    private readonly UiComboBox themes = ThemeList(bare: true);
     private readonly UiComboBox narrowThemes = ThemeList();
     private readonly ReviewLabel timing = new("", TextStep.Small14, UiRole.Muted) { AccessibleRole = AccessibleRole.StaticText };
     private readonly Label cutsEmpty = Empty("Inga borttagna mittavsnitt. Markera ett intervall och välj Ta bort markerat mittavsnitt.");
@@ -45,14 +45,14 @@ public sealed partial class VideoReviewForm : Form
     private readonly Label bookmarksEmpty = Empty("Inga bilder markerades under inspelningen.");
     private const string DrawRectangle = "Dra i videobilden eller ange rektangelns pixlar.";
     private readonly ReviewLabel rectangleStatus = new(DrawRectangle, TextStep.Small14, UiRole.Muted);
-    private readonly UiStatus message = new() { AutoSize = false };
+    private readonly UiStatus message = new() { AutoSize = false, Soft = true };
     private readonly ToolTip tips = new();
     private readonly UiButton restoreCut;
     private readonly UiButton removeCover;
     private readonly UiButton openBookmark;
     private readonly UiButton undoButton;
     private readonly UiButton redoButton;
-    private readonly UiButton cancelOperation = new() { Text = "Avbryt jobb", Role = ButtonRole.Strong, Icon = UiIcon.Close, Hint = "Esc", Enabled = false, Visible = false, AutoSize = false, AccessibleName = "Avbryt jobb" };
+    private readonly UiButton cancelOperation = new() { Text = "Avbryt jobb", Role = ButtonRole.Strong, Icon = UiIcon.Close, Hint = "Esc", Sign = true, Enabled = false, Visible = false, AutoSize = false, AccessibleName = "Avbryt jobb" };
     private readonly List<Control> actions = [];
     private readonly ReviewPanel editPanel = new(ReviewPanel.Shape.Tabs) { AccessibleRole = AccessibleRole.PropertyPage };
 
@@ -103,9 +103,9 @@ public sealed partial class VideoReviewForm : Form
     private static NumericUpDown TimeControl(string name) => new SwedishNumericUpDown { DecimalPlaces = 3, Increment = 0.1m, Maximum = 86400, AccessibleName = name };
     private static NumericUpDown CoordinateControl(string name) => new() { Maximum = 32768, AccessibleName = name };
     private static ReviewLabel Empty(string text) => new(text, TextStep.Small14, UiRole.Muted) { Boxed = true };
-    private static UiComboBox ThemeList()
+    private static UiComboBox ThemeList(bool bare = false)
     {
-        var list = new UiComboBox { AccessibleName = "Utseende: följ systemet, ljust eller mörkt", Margin = Padding.Empty };
+        var list = new UiComboBox { AccessibleName = "Utseende: följ systemet, ljust eller mörkt", Margin = Padding.Empty, Bare = bare };
         list.Items.AddRange(["Följ systemet", "Ljust", "Mörkt"]);
         return list;
     }

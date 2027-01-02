@@ -324,6 +324,28 @@ internal static partial class Program
         return null;
     }
 
+    private static void CheckReviewFooter(string source, string root)
+    {
+        foreach (var scale in new[] { 100, 150, 200 })
+        {
+            Ui.DpiOverride = 96 * scale / 100;
+            try
+            {
+                using var review = OpenReview(EditedProject(source), root);
+                review.ClientSize = new(Ui.Scale(review, 1280), Ui.Scale(review, 900)); Application.DoEvents();
+                var footer = Field<Control>(review, "footer"); var stage = Field<Control>(review, "preview");
+                var places = new HashSet<(Rectangle, Rectangle)>();
+                foreach (var (text, kind) in new[] { ("Granska videon. Ctrl+C kopierar den redigerade filen. Ctrl+S sparar projektet.", StatusKind.Plain),
+                    ("Projektet är sparat med originalmaterial och redigeringar. Exportera video när du vill dela enbart slutresultatet.", StatusKind.Done),
+                    ("Bildrutan kunde inte visas. Kontrollera videofilen och att medieverktyget finns tillgängligt.", StatusKind.Error) })
+                { Call(review, "SetMessage", text, kind); Application.DoEvents(); places.Add((footer.Bounds, stage.Bounds)); }
+                Record($"The video review has a quiet band, a low footer and a picture that no message moves, {scale} %",
+                    places.Count == 1 && footer.Height == Ui.Scale(review, 60) && Field<WayBand>(review, "band") is { Quiet: true } band && band.Height == Ui.Scale(review, 44));
+            }
+            finally { Ui.DpiOverride = null; }
+        }
+    }
+
     // Utseende stands in the band of a wide window and below the tabs of a narrow one, and the marked times change surface with the columns.
     private static void CheckReviewThemeAfterWidth(string source, string root)
     {
@@ -339,7 +361,7 @@ internal static partial class Program
             Wide(1100);
             var bar = Field<Control>(review, "themeBar"); var dark = Palette.For(ThemeChoice.Dark);
             Record("Utseende has the colors of the window when it comes back to the band", bar.Parent is not null
-                && ((IThemed)Field<UiComboBox>(review, "themes")).Colors == dark && Field<Control>(review, "themeBarLabel").ForeColor == dark.BandText);
+                && ((IThemed)Field<UiComboBox>(review, "themes")).Colors.Band == ((IThemed)Field<WayBand>(review, "band")).Colors.Band);
             var panel = Field<ReviewPanel>(review, "bookmarkPanel"); var wrong = new List<string>();
             foreach (var width in new[] { 1100, 1300, 1100, 1300 })
             {
