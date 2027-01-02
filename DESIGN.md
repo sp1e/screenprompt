@@ -323,7 +323,7 @@ Dokumentet beskriver webben (`web/styles.css`, `web/index.html`, `web/app.mjs`) 
 
 **Key Characteristics:**
 
-- Ett ledband med tre stopp och läget i ord, till exempel `42 s inspelat`, `3 bilder valda` och `Text klar`.
+- Ett ledband med tre stopp och läget i ord, till exempel `42 s inspelat`, `3 bilder valda` och `Text klar`. Det lugna bandet skriver bara läget för stoppet här.
 - En signalgul färg med mörk text, avgränsad till bandet, primärknappen, det valda och spelhuvudet.
 - Big Shoulders i rubriker (600 och 700) och Barlow i övrig text (400, 600 och 700). Siffror i tidsvärden har tabellbredd på webben.
 - Kontroller som är 44 px höga, med radien 6 px.
@@ -441,7 +441,7 @@ Versalernas mitt ligger i radens mitt. Webben flyttar raden med `ascent-override
 Nästa handling är gul och har en fast plats.
 
 - **Webben:** foten ligger fast i fönstrets nederkant med beskedet till vänster och primärknappen längst till höger, 56 px hög. Den heter `Starta inspelning` eller `Stoppa` på Spela in, `Vidare till prompten` på Granska, `Kopiera prompt` på Lämna över och `Behåll bilden` i bildeditorn.
-- **Windows, granskning:** foten har beskedet till vänster och primärknappen till höger: `Transkript och prompt…` i videogranskningen, `Kopiera prompt och bilder` i promptgranskningen och `Kopiera bild` i bildeditorn. Foten är 60 px hög, och de sekundära knapparna saknar kant. Beskedet i vila är dämpat. Kortkommandon och förklaringar står i verktygstipsen. Bildeditorns fot visar bildens mått i dämpad färg, för en bildruta ur videon även `Sparas när du stänger`.
+- **Windows, granskning:** foten har beskedet till vänster och primärknappen till höger: `Transkript och prompt…` i videogranskningen, `Kopiera prompt och bilder` i promptgranskningen och `Kopiera bild` i bildeditorn. Foten är 60 px hög, och de sekundära knapparna saknar kant. Beskedet i vila är dämpat. Kortkommandon och förklaringar står i verktygstipsen, utom `Esc` som syns på `Avbryt jobb`. Bildeditorns fot visar bildens mått i dämpad färg, för en bildruta ur videon även `Sparas när du stänger`.
 - **Windows, hemmet och snabbpanelen:** primärknappen ligger överst, `Ny skärmbild`. Under inspelning är `Stoppa och granska` gul i båda.
 - **Windows, inspelningsraden:** `Stoppa och granska` ligger först i raden, under bandet.
 
@@ -472,7 +472,7 @@ Brytpunkter:
 
 ### Avstånd
 
-Webbens steg är 4, 8, 12, 16, 20, 24, 28 och 32 px. Paneler har 20 px inre marginal och 16 px vid högst 760 px. Granskningsfönstren i Windows har 20 px sidmarginal, även i band och fot. Bildeditorn har 12 px i bandet och hemmet 32 px.
+Webbens steg är 4, 8, 12, 16, 20, 24, 28 och 32 px. Paneler har 20 px inre marginal och 16 px vid högst 760 px. Granskningsfönstren i Windows har 20 px sidmarginal, även i band och fot. Bildeditorn har 12 px i band och fot, och hemmet 32 px.
 
 ## Elevation & Depth
 
@@ -505,7 +505,7 @@ Kanter är 1 px. Lägets handling, kryssrutor, växlar och fel har 2 px. Ikonern
 
 ### Ledbandet
 
-Bandet är navigering och lägesrad. Varje stopp visar en nod, namnet och läget i ord.
+Bandet är navigering och lägesrad. Varje stopp visar en nod, namnet och läget i ord. I det lugna bandet står de andra stoppens läge i verktygstipset.
 
 - **Här:** ett block i `plats` med fylld nod och fetare namn. Det går över bandets hela höjd.
 - **Passerat:** fylld nod med bock. Det kompakta bandet saknar bocken. Linjen fram till stoppet är heldragen.
@@ -640,7 +640,7 @@ Webben låter webbläsaren byta färger och har inga regler för `forced-colors`
 
 ### Do:
 
-- **Do** visa läget i ord vid varje stopp i bandet.
+- **Do** visa läget i ord vid varje stopp i bandet, och i verktygstipset för de andra stoppen i det lugna bandet.
 - **Do** ha en gul primärknapp per fönster eller stopp, och namnge den efter det som händer.
 - **Do** använd `pa-gul` för text och ikoner på gul yta i båda teman.
 - **Do** hämta färger från rollerna i `web/styles.css` och `Palette`, och ändra båda i samma ändring.

@@ -34,7 +34,7 @@ internal static class BandProof
         foreach (var width in new[] { 1200, 640 })
             foreach (var current in Enum.GetValues<WayStop>())
             {
-                var look = new PromptAppearance(ThemeChoice.System) { ShowLabel = width > 900 }; look.OnBand(true);
+                var look = new PromptAppearance(ThemeChoice.System); look.OnBand(true);
                 yield return Draw(Band(current), width, band => { band.Trailing = look; look.OnBand(true); Palette.Apply(band, ThemeChoice.Light); });
             }
         yield return Draw(Band(WayStop.Review), 1200, band => Program.HoverStop(band, WayStop.Record));

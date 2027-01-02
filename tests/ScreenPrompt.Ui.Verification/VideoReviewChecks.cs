@@ -341,6 +341,11 @@ internal static partial class Program
                 { Call(review, "SetMessage", text, kind); Application.DoEvents(); places.Add((footer.Bounds, stage.Bounds)); }
                 Record($"The video review has a quiet band, a low footer and a picture that no message moves, {scale} %",
                     places.Count == 1 && footer.Height == Ui.Scale(review, 60) && Field<WayBand>(review, "band") is { Quiet: true } band && band.Height == Ui.Scale(review, 44));
+                review.ClientSize = new(Ui.Scale(review, 640), Ui.Scale(review, 480)); Application.DoEvents();
+                Call(review, "SetMessage", "Bildrutan kunde inte visas. Kontrollera videofilen och att medieverktyget finns tillgängligt.", StatusKind.Error); Application.DoEvents();
+                var parts = footer.Controls.Cast<Control>().Where(part => part.Visible).ToArray();
+                Record($"A long error fits beside the buttons of a narrow video review, {scale} %", parts.Length >= 3
+                    && parts.All(part => footer.ClientRectangle.Contains(part.Bounds)) && parts.All(part => parts.All(other => other == part || !other.Bounds.IntersectsWith(part.Bounds))));
             }
             finally { Ui.DpiOverride = null; }
         }
@@ -361,7 +366,7 @@ internal static partial class Program
             Wide(1100);
             var bar = Field<Control>(review, "themeBar"); var dark = Palette.For(ThemeChoice.Dark);
             Record("Utseende has the colors of the window when it comes back to the band", bar.Parent is not null
-                && ((IThemed)Field<UiComboBox>(review, "themes")).Colors.Band == ((IThemed)Field<WayBand>(review, "band")).Colors.Band);
+                && ((IThemed)Field<UiComboBox>(review, "themes")).Colors == dark.Quiet && ((IThemed)Field<WayBand>(review, "band")).Colors == dark.Quiet);
             var panel = Field<ReviewPanel>(review, "bookmarkPanel"); var wrong = new List<string>();
             foreach (var width in new[] { 1100, 1300, 1100, 1300 })
             {

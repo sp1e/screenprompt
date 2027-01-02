@@ -350,7 +350,7 @@ public sealed class PromptFooter : PromptBar
     }
 }
 
-/// <summary>The appearance list with its label, for the right end of the band.</summary>
+/// <summary>The appearance list, for the right end of the band or, with its label, among the contents.</summary>
 public sealed class PromptAppearance : Panel
 {
     private readonly PromptLabel label = new("Utseende", TextStep.Strong14);
@@ -370,12 +370,10 @@ public sealed class PromptAppearance : Panel
         foreach (Control control in new Control[] { this, label, List }) Ui.Role(control, value ? UiRole.Band : UiRole.Default);
         // A quiet band has the list alone, without a frame at rest.
         ShowLabel = !value; List.Bare = value;
-        // Lighter than the names of the stops, so that the label does not read as a fourth stop.
-        label.Step = value ? TextStep.Small14 : TextStep.Strong14;
         Size = PreferredSize;
     }
 
-    /// <summary>A narrow band drops the label; the list keeps its name for screen readers.</summary>
+    /// <summary>The band has no room for the label; the list keeps its name for screen readers.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool ShowLabel { get; set { if (field == value) return; field = value; label.Visible = value; Size = PreferredSize; } } = true;
     private int LabelWidth => ShowLabel ? label.SizeFor().Width + Ui.Scale(this, 8) : 0;

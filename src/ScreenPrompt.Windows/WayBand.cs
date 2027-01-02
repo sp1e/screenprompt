@@ -151,7 +151,7 @@ public sealed partial class WayBand : UiItemControl
     {
         // The block of the first stop stands against the edge, so its node has the same place before and after.
         var left = here == 0 ? 0 : S(compact ? Inset : 16);
-        var right = trailing is not null ? trailing.PreferredSize.Width + S(compact ? 24 : 52) : here == 2 && !quiet ? 0 : S(compact ? Inset : 16);
+        var right = trailing is not null ? trailing.PreferredSize.Width + S(compact ? Inset + 12 : 52) : here == 2 && !quiet ? 0 : S(compact ? Inset : 16);
         var minimum = LineMargin * 2 + S(compact ? 8 : 14);
         var room = Math.Max(0, Width - left - right);
         var named = Enumerable.Range(0, 3).Sum(i => ContentWidth(i, here, true)) + minimum * 2 <= room;
@@ -176,7 +176,7 @@ public sealed partial class WayBand : UiItemControl
         if (trailing is null) return;
         // The preferred size is right before the control's own layout has run.
         var size = trailing.PreferredSize;
-        trailing.Location = new(Width - S(compact ? 12 : 20) - size.Width, (Height - size.Height) / 2);
+        trailing.Location = new(Width - S(compact ? Inset : 20) - size.Width, (Height - size.Height) / 2);
     }
 
     // ---- Mouse and keyboard ------------------------------------------------------------------------------------
@@ -186,7 +186,9 @@ public sealed partial class WayBand : UiItemControl
         var before = HotItem; base.OnMouseMove(e);
         if (HotItem == before) return;
         Cursor = HotItem >= 0 && HotItem != (int)current && ItemEnabled(HotItem) ? Cursors.Hand : Cursors.Default;
-        if (HotItem < 0 || ShowsAllNames) { tip?.Hide(this); return; }
+        // A quiet band writes the status word of the current stop only, so the others answer the pointer with theirs.
+        var silent = HotItem >= 0 && quiet && HotItem != (int)current && status[HotItem] is { Length: > 0 };
+        if (HotItem < 0 || ShowsAllNames && !silent) { tip?.Hide(this); return; }
         tip ??= new ToolTip();
         tip.SetToolTip(this, ItemName(HotItem));
     }
