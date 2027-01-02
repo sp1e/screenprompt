@@ -71,7 +71,7 @@ internal static partial class Program
             Require(d.Undo() && d.Markings.SequenceEqual(all), "One undo did not bring the whole drag back in its order");
             Require(d.Redo() && d.Markings.SequenceEqual([all[2]]) && d.Erase(all[2]) && d.Count == 0 && d.CanUndo && !d.Redo(), "An empty picture could not be undone");
             Require(d.Undo() && d.Undo() && d.Markings.SequenceEqual(all) && d.Undo() && d.Count == 3, "Undo stopped at the erased markings");
-            Require(!d.Erase() && d.RedoCount == 1, "Erasing nothing dropped the steps to redo");
+            Require(d.RedoCount == 3 && !d.Erase() && d.RedoCount == 3, "Erasing nothing dropped the steps to redo");
         });
         Run("erase.hits-what-you-see", () =>
         {
