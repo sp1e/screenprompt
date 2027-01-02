@@ -43,7 +43,7 @@ public sealed class RecordingInkOverlay : Form
     {
         get
         {
-            var created = base.CreateParams; created.ExStyle |= RecordingWindows.Layered;
+            var created = base.CreateParams; created.ExStyle |= RecordingWindows.Layered | RecordingWindows.Topmost;
             if (!drawing) created.ExStyle |= RecordingWindows.ClickThrough;
             return created;
         }
@@ -249,6 +249,7 @@ internal static class RecordingWindows
         }
     }
     public const int Layered = 0x80000; // WS_EX_LAYERED. Without it, clicks cannot pass through to other programs.
+    public const int Topmost = 0x8; // WS_EX_TOPMOST. Above every ordinary window.
     public const int ClickThrough = 0x20; // WS_EX_TRANSPARENT. Clicks go to the program below.
     [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(IntPtr window, int key, byte strength, int flags);
     [StructLayout(LayoutKind.Sequential)] private struct BLURBEHIND { public int Flags, Enable; public IntPtr Region; public int OnMaximized; }

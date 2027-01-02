@@ -61,6 +61,7 @@ internal static partial class Program
         bool Reached() => Native.WindowFromPoint(middle) == ink.Handle;
         bool Passes() => (Native.GetWindowLongPtr(ink.Handle, -20).ToInt64() & RecordingWindows.ClickThrough) != 0 && !Reached();
         ink.Show(); Settled();
+        Record("The ink lies above ordinary windows from the start", (Native.GetWindowLongPtr(ink.Handle, -20).ToInt64() & RecordingWindows.Topmost) != 0);
         Record("A click goes through the ink to the program below when the recording starts", Passes());
         using var bar = HomeProof.Bar(ink); Offscreen(bar);
         Record("A click still goes through the ink when the bar has opened", Passes());

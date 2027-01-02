@@ -29,6 +29,14 @@ internal static partial class Program
             BandProof.Write(Path.GetFullPath(bands));
             return 0;
         }
+        if (args.Contains("--ink-clicks"))
+        {
+            Environment.SetEnvironmentVariable("SCREENPROMPT_DATA_ROOT", Path.Combine(root, "ink-clicks"));
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2); Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
+            CheckInkLetsClicksThrough();
+            foreach (var check in checks) Console.WriteLine($"{(check.Passed ? "PASS" : "FAIL")} {check.Name}");
+            return checks.All(check => check.Passed) ? 0 : 1;
+        }
         if (args.Contains("--band-cost"))
         {
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2); Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
