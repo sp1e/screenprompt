@@ -38,7 +38,16 @@ public sealed class RecordingInkOverlay : Form
     /// <summary>The user wants to draw, but the recording holds no more changes.</summary>
     public event Action? Full;
     protected override bool ShowWithoutActivation => true;
-    protected override CreateParams CreateParams { get { var created = base.CreateParams; created.ExStyle |= RecordingWindows.Layered; return created; } }
+    /// <summary>Windows Forms writes the style from here again after the window is created, so the click-through flag must live here too.</summary>
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var created = base.CreateParams; created.ExStyle |= RecordingWindows.Layered;
+            if (!drawing) created.ExStyle |= RecordingWindows.ClickThrough;
+            return created;
+        }
+    }
 
     public RecordingInkOverlay(Rectangle bounds, string directory, Func<double> time)
     {
@@ -58,6 +67,13 @@ public sealed class RecordingInkOverlay : Form
         RecordingWindows.ShowOnlyPixels(Handle);
         CanExcludeFromCapture = RecordingWindows.ExcludeFromCapture(Handle);
         ApplyDrawingMode();
+    }
+    /// <summary>A click draws but never activates the ink. An activated ink would rise above the recording bar and hide its buttons.</summary>
+    protected override void WndProc(ref Message m)
+    {
+        const int MouseActivate = 0x0021, NoActivate = 3;
+        if (m.Msg == MouseActivate) { m.Result = NoActivate; return; }
+        base.WndProc(ref m);
     }
     public void SetDrawing(bool enabled)
     {
@@ -233,6 +249,7 @@ internal static class RecordingWindows
         }
     }
     public const int Layered = 0x80000; // WS_EX_LAYERED. Without it, clicks cannot pass through to other programs.
+    public const int ClickThrough = 0x20; // WS_EX_TRANSPARENT. Clicks go to the program below.
     [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(IntPtr window, int key, byte strength, int flags);
     [StructLayout(LayoutKind.Sequential)] private struct BLURBEHIND { public int Flags, Enable; public IntPtr Region; public int OnMaximized; }
     [DllImport("dwmapi.dll", PreserveSig = false)] private static extern void DwmEnableBlurBehindWindow(IntPtr window, ref BLURBEHIND blur);
@@ -254,7 +271,7 @@ internal static class RecordingWindows
     public static void SetClickThrough(IntPtr window, bool enabled)
     {
         var style = GetWindowLongPtr(window, -20).ToInt64();
-        style = enabled ? style | 0x20 : style & ~0x20;
+        style = enabled ? style | ClickThrough : style & ~ClickThrough;
         SetWindowLongPtr(window, -20, new IntPtr(style));
     }
     public static Rectangle Bounds(long window)

@@ -29,6 +29,7 @@ internal static partial class Program
             BandProof.Write(Path.GetFullPath(bands));
             return 0;
         }
+        if (args.Contains("--ink-clicks")) { CheckInkLetsClicksThrough(); foreach (var c in checks) Console.WriteLine($"{(c.Passed ? "passed" : "failed")}: {c.Name}"); return checks.All(c => c.Passed) ? 0 : 1; }
         if (args.Contains("--band-cost"))
         {
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2); Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
@@ -119,7 +120,7 @@ internal static partial class Program
             CheckVideoReview(source, testRoot);
             CheckComponents();
             CheckHome(); CheckTrayMenu(); CheckPanelBand(); CheckTrayMessages();
-            CheckRecordingBar(); CheckPreparation(); CheckSetup(); CheckShade();
+            CheckRecordingBar(); CheckInkLetsClicksThrough(); CheckPreparation(); CheckSetup(); CheckShade();
             CheckDrawing();
         }
         catch (Exception error)
@@ -305,6 +306,7 @@ internal static partial class Program
             return false;
         }
         [DllImport("user32.dll")] internal static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] internal static extern IntPtr WindowFromPoint(Point point);
         [DllImport("user32.dll")] internal static extern bool GetKeyboardState(byte[] keys);
         [DllImport("user32.dll")] internal static extern bool SetKeyboardState(byte[] keys);
         [DllImport("user32.dll")] internal static extern bool ReleaseCapture();

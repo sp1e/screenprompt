@@ -50,6 +50,32 @@ internal static partial class Program
         bar.Close(); Record("The bar closes when the recording is finished", bar.IsDisposed);
     }
 
+    /// <summary>Asks Windows which window a click would reach. No click is sent.</summary>
+    private static void CheckInkLetsClicksThrough()
+    {
+        var area = Screen.PrimaryScreen!.WorkingArea;
+        var place = new Rectangle(area.Right - 96, area.Bottom - 72, 80, 56);
+        var middle = new Point(place.Left + place.Width / 2, place.Top + place.Height / 2);
+        using var ink = new RecordingInkOverlay(place, Path.GetTempPath(), () => 0);
+        // WindowFromPoint asks Windows which window a click at the point would reach. No click is sent.
+        bool Reached() => Native.WindowFromPoint(middle) == ink.Handle;
+        bool Passes() => (Native.GetWindowLongPtr(ink.Handle, -20).ToInt64() & RecordingWindows.ClickThrough) != 0 && !Reached();
+        ink.Show(); Settled();
+        Record("A click goes through the ink to the program below when the recording starts", Passes());
+        using var bar = HomeProof.Bar(ink); Offscreen(bar);
+        Record("A click still goes through the ink when the bar has opened", Passes());
+        ink.SetDrawing(true); Settled();
+        Record("In drawing mode the ink takes the click", Reached());
+        // WM_MOUSEACTIVATE asks the window what a click does to it. An activated ink would rise above the bar and hide its buttons.
+        var answer = Native.SendMessage(ink.Handle, 0x0021, ink.Handle, (0x0201 << 16) | 1);
+        Record("A click on the ink leaves the bar above it", answer == 3);
+        ink.SetDrawing(false); Settled();
+        Record("After drawing mode a click goes through the ink again", Passes());
+        ink.Location = place.Location with { X = place.X - 1 }; ink.Location = place.Location; ink.ClearInk(); Settled();
+        Record("Moving and clearing the ink leaves clicks going through", Passes());
+        bar.Finalizing(); bar.Close(); ink.Close();
+    }
+
     private static void CheckBarShortcuts(RecordingInkOverlay ink, Form bar)
     {
         using var without = new RecordingBarForm(() => 27, new() { Target = new("display", "Skärm 1") }, ink, stopShortcut: false, captureShortcut: false);
