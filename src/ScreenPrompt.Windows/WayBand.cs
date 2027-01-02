@@ -7,7 +7,7 @@ public enum WayStop { Record, Review, HandOver }
 public enum WayState { Passed, Here, Remaining }
 public sealed class WayStopEventArgs(WayStop stop) : EventArgs { public WayStop Stop { get; } = stop; }
 
-/// <summary>The band with the three stops on the way: Spela in, Granska and Lämna över. 64 pixels high, or 44 when Compact.
+/// <summary>The band with the three stops on the way: Spela in, Granska and Lämna över. 44 pixels high when Compact or Quiet, otherwise 64.
 /// The band never moves by itself: StopSelected asks the owner, who sets Current when the window has changed.
 /// A change of state is drawn as a short transition, see WayBand.Paint.cs. Everything else reads the new state at once.</summary>
 public sealed partial class WayBand : UiItemControl
@@ -35,7 +35,7 @@ public sealed partial class WayBand : UiItemControl
     /// <summary>The low band for the quick panel, the recording bar and the preparation window.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool Compact { get => compact; set { compact = value; SetHeight(); Invalidate(); } }
-    /// <summary>The low band in a window where the picture matters most: Palette.Quiet, and the same arrival as the high band.</summary>
+    /// <summary>The low band in the review windows and the image editor: Palette.Quiet, and the same arrival as the high band.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool Quiet { get => quiet; init { quiet = value; Compact = value; } }
     /// <summary>Distance from the window's edge to the way in a compact band, the same as for the content below.</summary>

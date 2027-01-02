@@ -150,7 +150,7 @@ public sealed partial class VideoReviewForm
         if (inBand == (band.Trailing is not null)) return;
         band.Trailing = inBand ? themeBar : null;
         // A control outside the window has missed the theme changes.
-        if (inBand) ApplyColors(themeBar);
+        if (inBand) ApplyColors(band);
     }
     /// <summary>Gives parts that have moved or changed surface the colors of the window, which Palette.Refresh sees no reason to do.</summary>
     private void ApplyColors(Control moved) { if (IsHandleCreated) Palette.Apply(moved, AppSettings.Load().Theme); }
