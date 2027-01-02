@@ -28,6 +28,7 @@ internal static partial class Program
                 Record($"A theme chosen in one window reaches every open window ({clock.ElapsedMilliseconds} ms)", All(ThemeChoice.Dark) && AppSettings.Load().Theme == ThemeChoice.Dark);
 
                 CheckThemeNotSaved(home, lists, All);
+                CheckThemeNotRead(home, lists, All);
                 CheckThemeForProof(home);
             }
             CheckReviewFrame(source, root);
@@ -83,6 +84,20 @@ internal static partial class Program
         finally { File.SetAttributes(AppPaths.Settings, FileAttributes.Normal); }
         lists[1].SelectedIndex = (int)ThemeChoice.Dark;
         Record("The next choice is saved again", all(ThemeChoice.Dark) && AppSettings.Load().Theme == ThemeChoice.Dark);
+    }
+
+    /// <summary>Another program can hold the settings for a moment. The lists then show what was read, but only the user changes what is saved.</summary>
+    private static void CheckThemeNotRead(HomeForm home, ComboBox[] lists, Func<ThemeChoice, bool> all)
+    {
+        var held = File.Open(AppPaths.Settings, FileMode.Open, FileAccess.Read, FileShare.None);
+        var followed = 0;
+        void Release(object? sender, EventArgs e) { followed++; held.Dispose(); }
+        foreach (var list in lists) list.TextChanged += Release;
+        try { Call(home, "OnActivated", EventArgs.Empty); }
+        finally { held.Dispose(); foreach (var list in lists) list.TextChanged -= Release; }
+        Record("A theme that could not be read for a moment is not written over", followed > 0 && AppSettings.Load().Theme == ThemeChoice.Dark);
+        Call(home, "OnActivated", EventArgs.Empty);
+        Record("The saved theme is back the next time the window becomes active", all(ThemeChoice.Dark));
     }
 
     private static void CheckThemeForProof(HomeForm home)

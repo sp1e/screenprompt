@@ -33,12 +33,22 @@ internal static class WindowTheme
     {
         list.Items.AddRange(["Följ systemet", "Ljust", "Mörkt"]);
         list.SelectedIndex = (int)Choice;
+        // Only what the user picks is saved. If the settings could not be read for a moment, the list must not write that back.
+        var following = false;
         list.SelectedIndexChanged += (_, _) =>
         {
+            if (following) return;
             var picked = (ThemeChoice)list.SelectedIndex;
             if (Enum.IsDefined(picked) && picked != Choice && !Choose(picked)) failed(NotSaved);
         };
-        Listen(list, () => { var current = (int)Choice; if (list.SelectedIndex != current) list.SelectedIndex = current; });
+        Listen(list, () =>
+        {
+            var current = (int)Choice;
+            if (list.SelectedIndex == current) return;
+            following = true;
+            try { list.SelectedIndex = current; }
+            finally { following = false; }
+        });
     }
 
     /// <summary>For parts that have moved or changed role in a window that keeps its theme.</summary>

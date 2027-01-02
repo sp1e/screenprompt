@@ -84,10 +84,10 @@ public sealed partial class VideoReviewForm : ReviewForm
         BuildLayout();
         ConnectFields();
         ConnectTimeline();
-        picturesMissingCover = MissingCovers().Length;
         edited.Changed += ShowChange;
         SyncControls();
         SetMessage(StartText);
+        WarnAboutPictures();
         SetSizes(new(1280, 983), new(640, 480));
         WindowTheme.Join(this);
     }
@@ -262,7 +262,10 @@ public sealed partial class VideoReviewForm : ReviewForm
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
-        if (!DiagnosticMode) SetPosition(Project.TrimStart);
+        if (DiagnosticMode) return;
+        SetPosition(Project.TrimStart);
+        // A saved project can open with a picture that misses a cover. The first preview leaves that warning.
+        quietPreview = pictureWarning is not null;
     }
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {

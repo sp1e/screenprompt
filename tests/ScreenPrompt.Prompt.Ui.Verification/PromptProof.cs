@@ -61,6 +61,7 @@ internal static class PromptProof
             Status(form, "Installera den lokala modellen först. Transkriberingen behöver sedan inget nätverk.", StatusKind.Info);
         }),
         ("inaktuellt", (form, project) => { project.Cuts.Add(new(4, 9)); form.RefreshSources(); }),
+        ("tackning-saknas", (form, project) => { project.Redactions.Add(new(7, 10, 300, 250, 460, 80)); form.RefreshImages(); }),
         ("transkriberar", (form, _) => { Named<Button>(form, "transcribe").PerformClick(); Status(form, "Transkriberar ljudet lokalt. Inget skickas från datorn.", StatusKind.Busy); }),
         ("fel", (form, _) => Status(form, "Transkriberingen misslyckades. Föregående transkript och prompt finns kvar. Kontrollera källjud, modell och tjänsteinställningar.", StatusKind.Error)),
     ];
@@ -76,6 +77,8 @@ internal static class PromptProof
     private static void Prompt(string path, string work, IReadOnlyList<string> pictures, Action<PromptReviewForm, VideoProject> prepare, Size size)
     {
         var project = new VideoProject { SourcePath = Path.Combine(work, "synthetic-only.mp4"), DurationSeconds = 42, Width = 1280, Height = 720, TrimEnd = 42, SelectedImagePaths = [.. pictures] };
+        project.TakenPictures = [.. pictures.Select((picture, index) => index % 3 == 2 ? TakenPicture.FromRecording(4 + 4 * index, picture)
+            : TakenPicture.FromVideo(project, 4 + 4 * index, picture) with { Marked = index % 3 == 0 })];
         project.Prompt.SelectedImagePaths = [.. pictures.Take(3)];
         project.Prompt.Draft = Draft;
         project.Prompt.OriginalTranscript = new TranscriptDocument(Words, [new(0, 1, Words)], "sv", "whisper.cpp base", new('A', 64), new('B', 64), ["microphone"], MediaEngine.GetTranscriptionFingerprint(project), DateTimeOffset.UtcNow);

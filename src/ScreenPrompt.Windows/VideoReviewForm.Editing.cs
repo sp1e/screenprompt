@@ -19,28 +19,34 @@ public sealed partial class VideoReviewForm
     }
     private void Undo() { if (!busy) edited.Undo(); }
     private void Redo() { if (!busy) edited.Redo(); }
-    private int picturesMissingCover;
+    private IReadOnlyList<string> picturesMissingCover = [];
+    private string? pictureWarning;
     private string[] MissingCovers() => [.. Project.SelectedImagePaths.Where(path => edited.CoverOf(path) == PictureCover.Missing)];
     private void ShowChange(ProjectChange change)
     {
         SyncControls();
         if (change is not (ProjectChange.Video or ProjectChange.Pictures)) return;
-        var warned = WarnAboutPictures();
+        var warning = WarnAboutPictures();
         if (change != ProjectChange.Video) return;
         // The next preview would otherwise replace the warning with its own message.
-        quietPreview = warned;
+        quietPreview = warning;
         QueuePreview();
     }
 
-    /// <summary>A picture that is already taken keeps what it shows. Returns true when the change made more pictures show something that the video hides.</summary>
+    /// <summary>A picture that is already taken keeps what it shows. The footer warns when another picture shows something that the video hides,
+    /// and the warning goes away when no picture does. Returns true while the footer shows the warning.</summary>
     private bool WarnAboutPictures()
     {
         var missing = MissingCovers();
-        var more = missing.Length > picturesMissingCover;
-        picturesMissingCover = missing.Length;
-        if (more) SetMessage(missing.Length == 1 ? $"Bilden från {FormatTime(edited.Taken(missing[0])!.SourceSeconds)} saknar en övertäckning. Ta om bilden."
-            : $"{missing.Length} bilder saknar en övertäckning. Ta om bilderna.", StatusKind.Error);
-        return more;
+        var another = missing.Except(picturesMissingCover).Any();
+        var shown = pictureWarning is not null && message.Text == pictureWarning;
+        picturesMissingCover = missing;
+        if (!another && !shown) return false;
+        if (missing.Length == 0) { pictureWarning = null; SetMessage(StartText); return false; }
+        pictureWarning = missing.Length == 1 ? $"Bilden från {FormatTime(edited.Taken(missing[0])!.SourceSeconds)} saknar en övertäckning. Ta om bilden."
+            : $"{missing.Length} bilder saknar en övertäckning. Ta om bilderna.";
+        SetMessage(pictureWarning, StatusKind.Error);
+        return true;
     }
 
     private bool ValidRange(out double start, out double end)
