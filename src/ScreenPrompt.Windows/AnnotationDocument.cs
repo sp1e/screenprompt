@@ -23,6 +23,14 @@ public sealed class AnnotationDocument(Bitmap source) : IDisposable
     public int RedoCount => undone.Count;
     internal IReadOnlyList<Annotation> Markings => actions;
 
+    /// <summary>The covers as the picture gets them. Only whole pixels count, so a cover is never described as larger than it is.</summary>
+    internal IReadOnlyList<ScreenPrompt.Media.CoverArea> Covers => [.. actions.Where(action => action.Tool == AnnotationTool.Cover).Select(action => Inside(Bounds(action.Points[0], action.Points[^1]))).Where(area => area is { Width: > 0, Height: > 0 })];
+    private static ScreenPrompt.Media.CoverArea Inside(RectangleF area)
+    {
+        int left = (int)MathF.Ceiling(area.Left), top = (int)MathF.Ceiling(area.Top);
+        return new(left, top, (int)MathF.Floor(area.Right) - left, (int)MathF.Floor(area.Bottom) - top);
+    }
+
     public void Add(Annotation annotation)
     {
         if (annotation.Points.Length == 0 || annotation.Width <= 0 || !float.IsFinite(annotation.Width))

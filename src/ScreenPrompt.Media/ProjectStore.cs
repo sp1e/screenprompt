@@ -31,6 +31,7 @@ public static class ProjectStore
         portable.AudioTracks = source.AudioTracks.Select(a => a with { Path = Register(a.Path, a.Name) }).ToList();
         portable.Overlays = source.Overlays.Select(o => o with { ImagePath = Register(o.ImagePath, "overlay") }).ToList();
         portable.SelectedImagePaths = source.SelectedImagePaths.Select(p => Register(p, "image")).ToList();
+        portable.TakenPictures = source.TakenPictures.Select(t => t with { Path = Register(t.Path, "image") }).ToList();
         portable.Prompt.SelectedImagePaths = source.Prompt.SelectedImagePaths.Select(p => Register(p, "image")).ToList();
         Timeline.Validate(portable);
         var manifestBytes = JsonSerializer.SerializeToUtf8Bytes(new Manifest(2, portable), JsonOptions);
@@ -98,6 +99,7 @@ public static class ProjectStore
             p.AudioTracks = p.AudioTracks.Select(a => a with { Path = Resolve(a.Path) }).ToList();
             p.Overlays = p.Overlays.Select(o => o with { ImagePath = Resolve(o.ImagePath) }).ToList();
             p.SelectedImagePaths = p.SelectedImagePaths.Select(Resolve).ToList();
+            p.TakenPictures = p.TakenPictures.Select(t => t with { Path = Resolve(t.Path) }).ToList();
             p.Prompt.SelectedImagePaths = p.Prompt.SelectedImagePaths.Select(Resolve).ToList();
             Timeline.Validate(p);
             var referenced = new HashSet<string>(new[] { p.SourcePath }.Concat(p.AudioTracks.Select(a => a.Path)).Concat(p.Overlays.Select(o => o.ImagePath)).Concat(p.SelectedImagePaths), StringComparer.OrdinalIgnoreCase);

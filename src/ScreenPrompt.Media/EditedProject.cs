@@ -48,19 +48,29 @@ public sealed class EditedProject(VideoProject project)
         Touch(ProjectChange.Prompt);
     }
 
-    public void AddPicture(string path)
+    public void AddPicture(TakenPicture picture)
     {
-        Current.SelectedImagePaths.Add(path);
+        Current.SelectedImagePaths.Add(picture.Path);
+        Current.TakenPictures.Add(picture);
         Touch(ProjectChange.Pictures);
     }
 
-    /// <summary>Markings give a picture a new file. It keeps its place in the project and in the prompt.</summary>
-    public void ReplacePicture(string path, string replacement)
+    /// <summary>Markings give a picture a new file. It keeps its place in the project and in the prompt. Drawn are all covers that the picture now has from the image editor.</summary>
+    public void ReplacePicture(string path, string replacement, IReadOnlyList<CoverArea> drawn)
     {
+        if (Current.TakenPictures.FindIndex(taken => SamePath(taken.Path, path)) is >= 0 and var description)
+            Current.TakenPictures[description] = Current.TakenPictures[description] with { Path = replacement, Marked = true, Drawn = drawn };
         foreach (var list in new[] { Current.SelectedImagePaths, Current.Prompt.SelectedImagePaths })
             if (list.IndexOf(path) is >= 0 and var index) list[index] = replacement;
         Touch(ProjectChange.Pictures);
     }
+
+    /// <summary>How a picture was taken, or null for a picture from an older project.</summary>
+    public TakenPicture? Taken(string path) => Current.TakenPictures.Find(taken => SamePath(taken.Path, path));
+
+    /// <summary>Whether a picture hides what the video hides now. Without covers in the video every picture is complete.</summary>
+    public PictureCover CoverOf(string path) => Current.Redactions.Count == 0 ? PictureCover.Complete
+        : Taken(path) is not { } taken ? PictureCover.Unknown : taken.Misses(Current.Redactions) ? PictureCover.Missing : PictureCover.Complete;
 
     /// <summary>Work outside the project file, such as markings in an open image editor. Raises Changed only when the saved project becomes outdated.</summary>
     public void MarkUnsaved()
@@ -95,6 +105,8 @@ public sealed class EditedProject(VideoProject project)
         }
     }
 
+    private static bool SamePath(string first, string second) => string.Equals(first, second, StringComparison.OrdinalIgnoreCase);
+
     private bool Step(LinkedList<VideoProject> from, LinkedList<VideoProject> to)
     {
         if (from.Last is not { } last) return false;
@@ -110,6 +122,7 @@ public sealed class EditedProject(VideoProject project)
     {
         earlier.Prompt = Current.Prompt;
         earlier.SelectedImagePaths = Current.SelectedImagePaths;
+        earlier.TakenPictures = Current.TakenPictures;
         Current = earlier;
     }
     private void Saved(string path, int saved)

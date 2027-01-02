@@ -1,5 +1,6 @@
 using ScreenPrompt;
 using ScreenPrompt.Capture;
+using ScreenPrompt.Media;
 
 /// <summary>Drives RecordingRun by itself, with a host that answers without any window of the app.</summary>
 internal static partial class Program
@@ -20,7 +21,7 @@ internal static partial class Program
             await run.StopAsync(discard: true);
             await stop;
             var ended = host.Ended.Single();
-            Require(ended is { Project.SelectedImagePaths.Count: 1, Project.Bookmarks.Count: <= 1, Work: not null, Leftovers: null } && File.Exists(ended.Project!.SourcePath), "The delivered recording is incomplete");
+            Require(ended is { Project.SelectedImagePaths.Count: 1, Project.TakenPictures: [{ Origin: PictureOrigin.Recording }], Project.Bookmarks.Count: <= 1, Work: not null, Leftovers: null } && File.Exists(ended.Project!.SourcePath), "The delivered recording is incomplete");
             Equal("choose Starting, deliver Idle, settled Idle", host.Log, "Calls to the host");
             Require(!run.ShowBar() && !Application.OpenForms.OfType<RecordingBarForm>().Any(), "The bar remained");
             ended.Work!.Dispose();

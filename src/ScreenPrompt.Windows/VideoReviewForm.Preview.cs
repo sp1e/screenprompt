@@ -116,7 +116,7 @@ public sealed partial class VideoReviewForm
             token.ThrowIfCancellationRequested();
             var key = JsonSerializer.Serialize(new
             {
-                Covers = whole.Redactions.Where(cover => cover.Start <= time && time < cover.End),
+                Covers = Timeline.CoversAt(whole, time),
                 Images = whole.Overlays.Where(overlay => overlay.Start <= time && time < overlay.End),
             });
             if (thumbnails.TryGetValue(time, out var ready) && ready.Key == key) continue;

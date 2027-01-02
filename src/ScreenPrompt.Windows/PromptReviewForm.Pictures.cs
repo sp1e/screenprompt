@@ -1,3 +1,5 @@
+using ScreenPrompt.Media;
+
 namespace ScreenPrompt;
 
 public sealed partial class PromptReviewForm
@@ -26,7 +28,7 @@ public sealed partial class PromptReviewForm
             SetText(draft, project.Prompt.Draft);
             images.Items.Clear();
             for (var i = 0; i < ordered.Length; i++)
-                images.Items.Add(new UiListRow(RowTitle(i), Origin(ordered[i]), thumbnails.Get(ordered[i]), ordered[i]), selected.Contains(ordered[i]));
+                images.Items.Add(new UiListRow(RowTitle(i), Detail(ordered[i]), thumbnails.Get(ordered[i]), ordered[i]), selected.Contains(ordered[i]));
             thumbnails.Keep(ordered);
             images.ItemsChanged();
             var focusIndex = Array.FindIndex(ordered, path => string.Equals(path, focused, StringComparison.OrdinalIgnoreCase));
@@ -36,20 +38,53 @@ public sealed partial class PromptReviewForm
         finally { images.EndUpdate(); syncing = false; }
         ShowSelectedImage();
         UpdateMoves();
+        UpdateCovers();
         RefreshSources();
     }
 
     // An unchanged text keeps the insertion point where the user is writing.
     private static void SetText(TextBox field, string text) { if (field.Text != text) field.Text = text; }
     private static string RowTitle(int row) => $"Bild {row + 1}";
-    // File names carry a GUID; the list shows the row number and where the image came from.
-    private static string Origin(string path) => Path.GetFileName(path) switch
+    /// <summary>The row says where the picture came from, or that it shows something that the video hides.</summary>
+    private string Detail(string path) => edited.CoverOf(path) == PictureCover.Missing ? "saknar en övertäckning" : edited.Taken(path) switch
     {
-        var name when name.StartsWith("frame-", StringComparison.OrdinalIgnoreCase) => "bildruta ur videon",
-        var name when name.StartsWith("annotated-", StringComparison.OrdinalIgnoreCase) => "bildruta med ritning",
-        var name when name.StartsWith("selected-", StringComparison.OrdinalIgnoreCase) => "tagen under inspelningen",
-        var name => Path.GetFileNameWithoutExtension(name),
+        null => "okänt ursprung",
+        { Marked: true } => "bildruta med ritning",
+        { Origin: PictureOrigin.Recording } => "tagen under inspelningen",
+        _ => "bildruta ur videon",
     };
+
+    // Visible also depends on the window, which is hidden during a recording.
+    private bool HasCoverWarning => coverWarning.Text.Length > 0;
+
+    /// <summary>A cover that was added after the picture was taken is not in the picture. The chosen pictures get a warning with their numbers.</summary>
+    private void UpdateCovers()
+    {
+        var chosen = Project.Prompt.SelectedImagePaths.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        List<int> missing = [], unknown = [];
+        for (var i = 0; i < images.Items.Count; i++)
+        {
+            var row = (UiListRow)images.Items[i];
+            var path = PathOf(row);
+            if (Detail(path) is var detail && detail != row.Detail) ReplaceRow(i, row with { Detail = detail });
+            if (!chosen.Contains(path)) continue;
+            if (edited.CoverOf(path) is PictureCover.Missing) missing.Add(i + 1); else if (edited.CoverOf(path) is PictureCover.Unknown) unknown.Add(i + 1);
+        }
+        var text = PromptWords.MissingCovers(missing, unknown);
+        if (text == coverWarning.Text) return;
+        coverWarning.Show(text, missing.Count > 0 ? StatusKind.Error : StatusKind.Info);
+        coverWarning.Visible = HasCoverWarning;
+        Arrange();
+    }
+
+    // The list forgets the check mark and the focus of a row that is replaced.
+    private void ReplaceRow(int index, UiListRow row)
+    {
+        var (before, on, focused) = (syncing, images.GetItemChecked(index), images.SelectedIndex);
+        syncing = true;
+        try { images.Items[index] = row; images.SetItemChecked(index, on); images.SelectedIndex = focused; }
+        finally { syncing = before; }
+    }
 
     private void ShowSelectedImage()
     {
@@ -75,16 +110,13 @@ public sealed partial class PromptReviewForm
             images.Items.RemoveAt(index); images.Items.Insert(destination, item); images.SetItemChecked(destination, check);
             // Keep "Bild n" equal to the row position after the swap.
             foreach (var row in new[] { index, destination })
-            {
-                var on = images.GetItemChecked(row);
-                images.Items[row] = (UiListRow)images.Items[row] with { Title = RowTitle(row) };
-                images.SetItemChecked(row, on);
-            }
+                ReplaceRow(row, (UiListRow)images.Items[row] with { Title = RowTitle(row) });
             images.SelectedIndex = destination;
         }
         finally { syncing = false; }
         var chosen = images.CheckedItems.Cast<UiListRow>().Select(PathOf).ToList();
         edited.EditPrompt(prompt => prompt.SelectedImagePaths = chosen);
+        UpdateCovers();
         ShowSelectedImage();
         UpdateMoves();
     }

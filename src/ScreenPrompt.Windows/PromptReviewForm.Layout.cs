@@ -41,6 +41,7 @@ public sealed partial class PromptReviewForm
     private readonly PromptLabel imagesHeading = new("Bilder", TextStep.Section22);
     private readonly PromptLabel imagesNote = new("Ikryssade följer med i denna ordning.", TextStep.Small14, UiRole.Muted);
     private readonly PromptCard imagesCard = new() { Visible = false };
+    private readonly PromptStatus coverWarning = new() { Name = "missingCovers", Visible = false };
     private readonly UiCheckList images = new() { Name = "promptImages", Thumbnails = true, AccessibleName = "Bilder till prompten, i kopieringsordning" };
     private UiField imagesField = null!;
     private UiButton up = null!;
@@ -106,7 +107,7 @@ public sealed partial class PromptReviewForm
 
         body.Controls.AddRange([promptHeading, promptNote, draftField, regenerate, originalHeading, originalNote, staleWarning, originalField,
             languageLabel, language, providerLabel, provider, transcribeButton, installModel, configureExternal, cancel, modelStatus, consentCard, sources,
-            imagesHeading, imagesCard, imagesNote, imagesField, up, down, previewField, previewNote]);
+            imagesHeading, imagesCard, imagesNote, coverWarning, imagesField, up, down, previewField, previewNote]);
         Controls.Add(body); Controls.Add(footer); Controls.Add(band);
         body.SizeChanged += (_, _) => Arrange();
     }
@@ -127,7 +128,7 @@ public sealed partial class PromptReviewForm
         narrow = value;
         var focused = ActiveControl;
         Control home = value ? imagesCard : body;
-        foreach (var control in new Control[] { imagesNote, up, down, previewField }) if (control.Parent != home) home.Controls.Add(control);
+        foreach (var control in new Control[] { imagesNote, coverWarning, up, down, previewField }) if (control.Parent != home) home.Controls.Add(control);
         // In the box the pictures stand without a frame of their own.
         Control frame = value ? imagesCard : imagesField;
         if (images.Parent != frame) frame.Controls.Add(images);
@@ -280,15 +281,23 @@ public sealed partial class PromptReviewForm
         var explanation = previewNote.SizeFor(width).Height;
         int buttons = S(36), full = images.Items.Count * images.ItemHeight + S(1) * 2, picture = PreviewHeight(width);
         // A long list and the preview share the height that the window has.
-        var room = body.Height - S(18) - (y - origin) - S(8) - buttons - S(12) - S(8) - explanation;
+        var warning = HasCoverWarning ? coverWarning.GetPreferredSize(new(width, 0)).Height + S(8) : 0;
+        var room = body.Height - S(18) - (y - origin) - S(8) - buttons - warning - S(12) - S(8) - explanation;
         var list = Math.Max(S(142), Math.Min(full, room - picture));
         if (list < full) picture = Math.Max(S(120), Math.Min(picture, room - list));
         imagesField.Bounds = new(x, y, width, list);
-        y = PlaceMoves(x, y + list + S(8)) + S(12);
+        y = PlaceCoverWarning(x, PlaceMoves(x, y + list + S(8)) + S(12), width);
         if (PlacePreview(x, y, width, picture)) y += picture + S(8);
         previewNote.Bounds = new(x, y, width, explanation);
         return y + explanation;
     }
+    private int PlaceCoverWarning(int x, int y, int width)
+    {
+        if (!HasCoverWarning) return y;
+        coverWarning.Bounds = new(x, y, width, coverWarning.GetPreferredSize(new(width, 0)).Height);
+        return coverWarning.Bottom + S(8);
+    }
+
 
     private int PreviewHeight(int width) => preview.Image is { } picture ? Math.Clamp((int)Math.Round((double)width * picture.Height / picture.Width), S(120), S(240)) : width * 9 / 16;
 
@@ -341,7 +350,7 @@ public sealed partial class PromptReviewForm
         int left = S(14), inner = width - left * 2, top = S(12);
         var note = imagesNote.SizeFor().Height;
         imagesNote.Bounds = new(left, top, inner, note);
-        top += note + S(6);
+        top = PlaceCoverWarning(left, top + note + S(6), inner);
         images.Bounds = new(S(2), top, width - S(4), images.RowHeight(width - S(4)));
         top += images.Height + S(8);
         var bottom = PlaceMoves(left, top);

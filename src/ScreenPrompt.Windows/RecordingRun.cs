@@ -35,7 +35,8 @@ internal sealed class RecordingRun(IRecordingHost host, Control dispatcher, bool
     private const int MaxPictures = 100;
     private readonly List<double> bookmarks = [];
     private readonly List<string> stopNotices = [];
-    private List<string> pictures = [];
+    private List<TakenPicture> pictures = [];
+    private readonly Dictionary<string, double> snapshotTimes = new(StringComparer.OrdinalIgnoreCase);
     private RecordingChoice? choice;
     private CaptureClient? client;
     private WorkSession? work;
@@ -104,7 +105,7 @@ internal sealed class RecordingRun(IRecordingHost host, Control dispatcher, bool
         var bounds = request.Target.Kind == "window" ? RecordingWindows.Bounds(request.Target.WindowHandle)
             : new Rectangle(request.Target.X, request.Target.Y, request.Target.Width, request.Target.Height);
         if (bounds.Width < 8 || bounds.Height < 8) throw new IOException("Det valda inspelningsområdet är för litet.");
-        bookmarks.Clear(); pictures = []; stopNotices.Clear();
+        bookmarks.Clear(); pictures = []; snapshotTimes.Clear(); stopNotices.Clear();
         await Task.Delay(180, token);
         preparation.Show();
         // A message that was already open stays open, but outside the recording.
@@ -158,8 +159,10 @@ internal sealed class RecordingRun(IRecordingHost host, Control dispatcher, bool
         try
         {
             if (bookmarks.Count >= MaxPictures) { bar?.ShowNotice("100 bilder är markerade. Fler bildrutor kan hämtas efter stopp.", StatusKind.Info); return; }
-            bookmarks.Add(client.ElapsedSeconds);
-            await client.SnapshotAsync($"snapshot-{Guid.NewGuid():N}.png");
+            var name = $"snapshot-{Guid.NewGuid():N}.png";
+            snapshotTimes[name] = client.ElapsedSeconds;
+            bookmarks.Add(snapshotTimes[name]);
+            await client.SnapshotAsync(name);
         }
         catch (Exception e) when (ExpectedFailure.Is(e)) { host.Failed(e); }
     }
@@ -173,7 +176,8 @@ internal sealed class RecordingRun(IRecordingHost host, Control dispatcher, bool
             using (var graphics = Graphics.FromImage(flattened))
             using (var layer = ink.CurrentInk()) graphics.DrawImage(layer, new Rectangle(Point.Empty, flattened.Size));
             var selected = Path.Combine(work.DirectoryPath, $"selected-{Guid.NewGuid():N}.png");
-            flattened.Save(selected, System.Drawing.Imaging.ImageFormat.Png); pictures.Add(selected);
+            flattened.Save(selected, System.Drawing.Imaging.ImageFormat.Png);
+            pictures.Add(TakenPicture.FromRecording(snapshotTimes[Path.GetFileName(path)], selected));
             bar?.ShowNotice($"Bild {pictures.Count} tagen. Du kan markera och kopiera bildrutor efter stopp.", StatusKind.Plain, UiIcon.Camera);
         }
         catch (Exception e) when (ExpectedFailure.Is(e)) { host.Failed(e); }
@@ -227,7 +231,9 @@ internal sealed class RecordingRun(IRecordingHost host, Control dispatcher, bool
             TrimEnd = info.DurationSeconds, AudioTracks = result.AudioTracks.Select(t => new AudioTrack(t.Name, t.Path, t.OffsetSeconds)).ToList(),
             TranscribeMicrophone = result.TranscribeMicrophone, TranscribeSystemAudio = result.TranscribeSystemAudio,
             IncludeMicrophone = choice?.Request.Microphone ?? false, IncludeSystemAudio = choice?.Request.SystemAudio ?? false,
-            Bookmarks = bookmarks.Where(t => t >= 0 && t < info.DurationSeconds).ToList(), SelectedImagePaths = pictures,
+            Bookmarks = bookmarks.Where(t => t >= 0 && t < info.DurationSeconds).ToList(),
+            SelectedImagePaths = [.. pictures.Select(picture => picture.Path)],
+            TakenPictures = [.. pictures.Select(picture => picture with { SourceSeconds = Math.Clamp(picture.SourceSeconds, 0, info.DurationSeconds) })],
             Overlays = drawn,
             Prompt = new() { AutoTranscribe = choice?.TranscribeAfterStop ?? true, Language = choice?.Language ?? "auto", LiveTranscription = choice?.LiveTranscription ?? false },
         };

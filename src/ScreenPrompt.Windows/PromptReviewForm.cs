@@ -83,6 +83,7 @@ public sealed partial class PromptReviewForm : PromptScaledForm
             if (syncing || theme.SelectedIndex < 0) return;
             Palette.Apply(this, (ThemeChoice)theme.SelectedIndex);
             try { new AppSettings { Theme = (ThemeChoice)theme.SelectedIndex }.Save(); }
+            UpdateCovers();
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus("Temat visas, men valet kunde inte sparas.", StatusKind.Error); }
         };
         images.ItemCheck += (_, e) =>
@@ -178,14 +179,15 @@ public sealed partial class PromptReviewForm : PromptScaledForm
         if (paths.Any(path => !Project.SelectedImagePaths.Contains(path, StringComparer.OrdinalIgnoreCase)))
             throw new InvalidDataException("En vald promptbild saknas i projektets granskade bilder.");
         CopyBundle(text, paths);
-        SetStatus($"Kopierat: {(includeText && !string.IsNullOrWhiteSpace(text) ? "prompttext" : "ingen text")} och {paths.Count} {(paths.Count == 1 ? "bild" : "bilder")}. Klistra in och kontrollera i mottagarappen.", StatusKind.Done);
+        var warning = HasCoverWarning && paths.Count > 0 ? " " + coverWarning.Text : "";
+        SetStatus($"Kopierat: {(includeText && !string.IsNullOrWhiteSpace(text) ? "prompttext" : "ingen text")} och {paths.Count} {(paths.Count == 1 ? "bild" : "bilder")}. Klistra in och kontrollera i mottagarappen.{warning}", warning.Length > 0 ? coverWarning.Kind : StatusKind.Done);
         return Task.CompletedTask;
     }
     private void SetStatus(string value, StatusKind kind = StatusKind.Plain) { if (!disposed && !IsDisposed) status.Show(value, kind); }
     // This window makes the prompt changes itself and has already shown them.
     private void ShowChange(ProjectChange change)
     {
-        if (change == ProjectChange.Video) RefreshSources();
+        if (change == ProjectChange.Video) { RefreshSources(); UpdateCovers(); }
         else if (change == ProjectChange.Pictures) RefreshImages();
     }
 
@@ -234,6 +236,13 @@ public sealed partial class PromptReviewForm : PromptScaledForm
 
 /// <summary>The short words that the band shows under the stops.</summary>
 internal static class PromptWords
+    public static string MissingCovers(IReadOnlyList<int> missing, IReadOnlyList<int> unknown)
+    {
+        var first = missing.Count == 0 ? "" : $"Bild {Numbers(missing)} saknar en övertäckning. Ta om {(missing.Count == 1 ? "bilden" : "bilderna")}.";
+        var second = unknown.Count == 0 ? "" : $"Det är okänt om bild {Numbers(unknown)} saknar en övertäckning. Kontrollera {(unknown.Count == 1 ? "bilden" : "bilderna")}.";
+        return first.Length > 0 && second.Length > 0 ? $"{first} {second}" : first + second;
+    }
+    private static string Numbers(IReadOnlyList<int> rows) => rows.Count == 1 ? $"{rows[0]}" : $"{string.Join(", ", rows.SkipLast(1))} och {rows[^1]}";
 {
     public static string Recorded(double seconds)
     {

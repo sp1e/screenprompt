@@ -93,6 +93,7 @@ public sealed partial class VideoReviewForm : Form
         BuildLayout();
         ConnectFields();
         ConnectTimeline();
+        picturesMissingCover = MissingCovers().Length;
         edited.Changed += ShowChange;
         SyncControls();
         SetMessage(StartText);

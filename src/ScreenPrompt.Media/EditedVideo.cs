@@ -31,7 +31,7 @@ public sealed class EditedVideo(MediaEngine engine, string directory)
     {
         var video = project.Snapshot();
         video.Prompt = new();
-        video.SelectedImagePaths = [];
+        video.SelectedImagePaths = []; video.TakenPictures = [];
         video.Bookmarks = [];
         video.TranscribeMicrophone = video.TranscribeSystemAudio = true;
         return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(video)));

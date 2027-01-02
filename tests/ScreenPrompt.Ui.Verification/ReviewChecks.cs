@@ -34,6 +34,8 @@ internal static partial class Program
             Group("Failed preview", () => CheckFailedPreview(root));
             Group("Unexpected job error", () => CheckUnexpectedJobError(source, root));
             Group("Open image editor and prompt", () => CheckOpenEditorReachesPrompt(source, root));
+            Group("Picture without a later cover", () => CheckPictureWithoutLaterCover(source, root));
+            Group("Picture covered by hand", () => CheckPictureCoveredByHand(source, root));
             Group("Image that cannot be saved", () => CheckUnsavableImage(source, root));
             Group("Stale transcript", () => CheckStaleTranscript(source, root));
             Group("Close with open image editor", () => CheckCloseWithOpenEditor(source, root));

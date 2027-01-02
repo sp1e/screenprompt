@@ -135,7 +135,8 @@ public sealed partial class VideoReviewForm
         bool retained = false;
         try
         {
-            await media.ExtractFrameAsync(Project, (double)current.Value, path, token);
+            var taken = TakenPicture.FromVideo(Project, (double)current.Value, path);
+            await media.ExtractFrameAsync(Project, taken.SourceSeconds, path, token);
             token.ThrowIfCancellationRequested();
             using var stream = File.OpenRead(path);
             using var file = new Bitmap(stream);
@@ -143,7 +144,7 @@ public sealed partial class VideoReviewForm
             var editor = new EditorForm(document, ownerSaves: true) { DiagnosticMode = DiagnosticMode };
             var frame = new FrameEditorSession(editor, document, path);
             frameEditors.Add(frame);
-            retained = true; edited.AddPicture(path);
+            retained = true; edited.AddPicture(taken);
             FollowEditor(frame);
             if (recordRequested is not null) editor.RecordRequested += (_, _) => recordRequested?.Invoke();
             editor.HandOverRequested += (_, _) => OpenPrompt();
@@ -185,7 +186,7 @@ public sealed partial class VideoReviewForm
         rendered.Save(flattenedPath, System.Drawing.Imaging.ImageFormat.Png);
         var previous = frame.Path;
         frame.Path = flattenedPath; frame.SavedVersion = frame.Editor.Version;
-        edited.ReplacePicture(previous, flattenedPath);
+        edited.ReplacePicture(previous, flattenedPath, frame.Document.Covers);
     }
 
     // ---- The next stop -----------------------------------------------------------------------------------------

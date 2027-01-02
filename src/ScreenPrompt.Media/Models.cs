@@ -29,6 +29,8 @@ public sealed class VideoProject
     public bool IncludeMicrophone { get; set; } = true;
     public bool IncludeSystemAudio { get; set; } = true;
     public List<string> SelectedImagePaths { get; set; } = [];
+    /// <summary>How the pictures were taken. A picture without a description comes from an older project.</summary>
+    public List<TakenPicture> TakenPictures { get; set; } = [];
 
     public PromptWorkspace Prompt { get; set; } = new();
 
@@ -39,7 +41,7 @@ public sealed class VideoProject
         Overlays = [.. Overlays], Bookmarks = [.. Bookmarks], AudioTracks = [.. AudioTracks],
         TranscribeMicrophone = TranscribeMicrophone, TranscribeSystemAudio = TranscribeSystemAudio,
         IncludeMicrophone = IncludeMicrophone, IncludeSystemAudio = IncludeSystemAudio,
-        SelectedImagePaths = [.. SelectedImagePaths], Prompt = Prompt.Snapshot()
+        SelectedImagePaths = [.. SelectedImagePaths], TakenPictures = [.. TakenPictures], Prompt = Prompt.Snapshot()
     };
 
     /// <summary>True for every file the project reads: video, sound, drawings and pictures. Such a file must never be replaced by an export.</summary>
@@ -88,8 +90,12 @@ public static class Timeline
         if (p.AudioTracks.Select(a => a.Name).Distinct(StringComparer.Ordinal).Count() != p.AudioTracks.Count)
             throw new ArgumentException("En ljudkälla förekommer flera gånger.");
         foreach (var path in p.SelectedImagePaths) if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("Ogiltig bildreferens.");
+        TakenPicture.Validate(p);
         PromptWorkspace.Validate(p.Prompt, p.SelectedImagePaths);
     }
+
+    /// <summary>The covers that hide something at one time of the original video.</summary>
+    public static IEnumerable<TimedRedaction> CoversAt(VideoProject p, double sourceSeconds) => p.Redactions.Where(r => r.Start <= sourceSeconds && sourceSeconds < r.End);
 
     public static IReadOnlyList<TimeRange> KeepRanges(VideoProject p)
     {

@@ -39,7 +39,7 @@ internal static class Program
             var project = new VideoProject
             {
                 SourcePath = Path.Combine(run, "synthetic-only.mp4"), DurationSeconds = 10, Width = 1280, Height = 720,
-                SelectedImagePaths = paths.ToList(), Prompt = new()
+                SelectedImagePaths = paths.ToList(), TakenPictures = [.. paths.Select(path => new TakenPicture(path, PictureOrigin.Frame, 1, []) { Marked = true })], Prompt = new()
                 {
                     OriginalTranscript = Transcript("Original words in English."), Draft = "My reviewed draft", SelectedImagePaths = [paths[1]],
                 },
@@ -102,6 +102,8 @@ internal static class Program
             var sourceText = Find<Label>(form, "audioSources").Text;
             Record("Original's sources and language use Swedish words", !sourceText.Contains("microphone", StringComparison.Ordinal) && !sourceText.Contains("språk: en ·", StringComparison.Ordinal) && !sourceText.Contains("språk: auto ·", StringComparison.Ordinal));
             Record("Image rows show position and origin, not GUID file names", list.Items.Cast<object>().Select(item => item.ToString()).SequenceEqual(["Bild 1, bildruta med ritning", "Bild 2, bildruta med ritning", "Bild 3, bildruta med ritning"]));
+
+            CheckUnknownPictures(run, paths);
 
             foreach (var selection in new[] { ThemeChoice.Light, ThemeChoice.Dark })
             {
@@ -255,6 +257,20 @@ internal static class Program
             Find<Button>(form, "copyImages").PerformClick();
             Record("A failed write stops the copy with a message", copies.Count == 1 && Find<Control>(form, "jobStatus").Text.Contains("Inget kopierades", StringComparison.Ordinal));
         }
+    }
+    // Older project files do not say how their pictures were taken.
+    private static void CheckUnknownPictures(string run, string[] paths)
+    {
+        var project = new VideoProject { SourcePath = Path.Combine(run, "synthetic-only.mp4"), DurationSeconds = 10, Width = 1280, Height = 720, SelectedImagePaths = [.. paths] };
+        project.Prompt.SelectedImagePaths = [paths[0], paths[2]];
+        using var form = Offscreen(new PromptReviewForm(new EditedProject(project), run, null));
+        var warning = Find<PromptStatus>(form, "missingCovers");
+        var list = Find<CheckedListBox>(form, "promptImages");
+        Record("Pictures of unknown origin give no warning while the video has no covers", !warning.Visible && list.Items[0].ToString() == "Bild 1, okänt ursprung");
+        project.Redactions.Add(new(0, 5, 10, 10, 100, 50));
+        form.RefreshImages();
+        Record("Pictures of unknown origin ask for a check when the video has covers", warning.Visible && warning.Kind == StatusKind.Info
+            && warning.Text == "Det är okänt om bild 1 och 2 saknar en övertäckning. Kontrollera bilderna.");
     }
     private static PromptReviewForm Offscreen(PromptReviewForm form)
     {

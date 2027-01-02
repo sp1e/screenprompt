@@ -73,7 +73,7 @@ public sealed class MediaEngine
         // Seek before decoding and keep only effects active at the requested SOURCE instant.
         // The decoded frame starts at t=0, so active effects are rebased to that single frame.
         p.Overlays = p.Overlays.Where(o => o.Start <= sourceSeconds && sourceSeconds < o.End).Select(o => o with { Start = 0, End = 1 }).ToList();
-        p.Redactions = p.Redactions.Where(r => r.Start <= sourceSeconds && sourceSeconds < r.End).Select(r => r with { Start = 0, End = 1 }).ToList();
+        p.Redactions = Timeline.CoversAt(p, sourceSeconds).Select(r => r with { Start = 0, End = 1 }).ToList();
         var seek = Math.Max(0, sourceSeconds - 2);
         RequireDistinctOutput(p, outputPng);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPng))!);

@@ -32,6 +32,8 @@ internal static partial class Program
             return Task.CompletedTask;
         });
         await Run("edited-project.pictures-and-events", VerifyPictures);
+        await Run("edited-project.picture-covers", VerifyPictureCovers);
+        await Run("edited-project.picture-facts-survive-saving", VerifyPictureFacts);
         await Run("edited-project.save-keeps-later-changes-unsaved", VerifyUnsavedWork);
         await Run("edited-project.transcript-state", VerifyTranscriptState);
     }
@@ -42,7 +44,7 @@ internal static partial class Program
         var video = new EditedVideo(Engine, directory); var p = Model(); p.Cuts = [new(1, 2)];
         var first = await video.EnsureAsync(p); var written = File.GetLastWriteTimeUtc(first.Path);
         Require(first.Encoder is not null, "The encoder is unknown after a render");
-        p.Prompt.Draft = "Ny text"; p.Prompt.Language = "sv"; p.SelectedImagePaths = [Path.Combine(root, "overlay.png")]; p.Bookmarks = [.5]; p.TranscribeMicrophone = false;
+        p.Prompt.Draft = "Ny text"; p.Prompt.Language = "sv"; p.SelectedImagePaths = [Path.Combine(root, "overlay.png")]; p.TakenPictures = [TakenPicture.FromRecording(1, p.SelectedImagePaths[0])]; p.Bookmarks = [.5]; p.TranscribeMicrophone = false;
         Require(await video.EnsureAsync(p) == first && File.GetLastWriteTimeUtc(first.Path) == written, "A prompt change rendered the video again");
         Require((await new EditedVideo(Engine, directory).EnsureAsync(p)).Encoder is null, "An existing file claims a known encoder");
         var names = new HashSet<string> { EditedVideo.Fingerprint(p) };
@@ -61,10 +63,10 @@ internal static partial class Program
         var edited = new EditedProject(Model()); var prompt = edited.Current.Prompt; var pictures = edited.Current.SelectedImagePaths;
         Require(!edited.Undo() && !edited.Redo(), "Empty history");
         Require(edited.Edit(p => p.TrimStart = .5) && edited.Edit(p => p.Cuts.Add(new(1, 2))), "Edits were rejected");
-        edited.EditPrompt(p => p.Draft = "Text"); edited.AddPicture("a.png");
+        edited.EditPrompt(p => p.Draft = "Text"); edited.AddPicture(TakenPicture.FromRecording(1, "a.png"));
         Require(edited.Undo() && edited.Current.Cuts.Count == 0 && edited.Current.TrimStart == .5, "Undo took the wrong step");
         Require(edited.Undo() && edited.Current.TrimStart == 0, "Second undo");
-        Require(ReferenceEquals(prompt, edited.Current.Prompt) && ReferenceEquals(pictures, edited.Current.SelectedImagePaths) && prompt.Draft == "Text" && pictures.Count == 1, "Undo touched the prompt or the pictures");
+        Require(ReferenceEquals(prompt, edited.Current.Prompt) && ReferenceEquals(pictures, edited.Current.SelectedImagePaths) && prompt.Draft == "Text" && pictures.Count == 1 && edited.Taken("a.png") is not null, "Undo touched the prompt or the pictures");
         Require(edited.Redo() && edited.Redo() && edited.Current.Cuts.Count == 1 && !edited.Redo(), "Redo");
         edited.Undo(); edited.Edit(p => p.TrimEnd = 2.5); Require(!edited.Redo(), "A new edit kept the redo history");
         for (var i = 0; i < 50; i++) edited.Edit(p => p.TrimStart += .01);
@@ -77,11 +79,52 @@ internal static partial class Program
     private static Task VerifyPictures()
     {
         var edited = new EditedProject(Model()); List<ProjectChange> changes = []; edited.Changed += changes.Add;
-        edited.AddPicture("a.png"); edited.AddPicture("b.png"); edited.EditPrompt(p => p.SelectedImagePaths = ["b.png"]);
-        edited.ReplacePicture("b.png", "c.png"); edited.Edit(p => p.TrimStart = 1);
+        edited.AddPicture(TakenPicture.FromRecording(1, "a.png")); edited.AddPicture(TakenPicture.FromRecording(2, "b.png")); edited.EditPrompt(p => p.SelectedImagePaths = ["b.png"]);
+        edited.ReplacePicture("b.png", "c.png", []); edited.Edit(p => p.TrimStart = 1);
         Require(edited.Current.SelectedImagePaths.SequenceEqual(["a.png", "c.png"]) && edited.Current.Prompt.SelectedImagePaths.SequenceEqual(["c.png"]), "A marked picture lost its place");
         Require(changes.SequenceEqual([ProjectChange.Pictures, ProjectChange.Pictures, ProjectChange.Prompt, ProjectChange.Pictures, ProjectChange.Video]), "Events: " + string.Join(", ", changes));
         return Task.CompletedTask;
+    }
+
+    private static Task VerifyPictureCovers()
+    {
+        var edited = new EditedProject(Model());
+        edited.Edit(p => p.Redactions.Add(new(0, 2, 10, 10, 20, 20)));
+        edited.AddPicture(TakenPicture.FromVideo(edited.Current, 1, "frame.png")); edited.AddPicture(TakenPicture.FromRecording(1, "recorded.png"));
+        edited.Current.SelectedImagePaths.Add("old.png");
+        PictureCover Cover(string path) => edited.CoverOf(path);
+        Require(Cover("frame.png") == PictureCover.Complete, "A cover that was there when the picture was taken is reported");
+        Require(Cover("recorded.png") == PictureCover.Missing && Cover("old.png") == PictureCover.Unknown, "A raw or an undescribed picture counts as covered");
+        edited.Edit(p => p.Redactions.Add(new(.5, 1.5, 15, 15, 30, 10)));
+        Require(Cover("frame.png") == PictureCover.Missing, "A later cover is not reported");
+        // The first cover already hides 15 to 30. A cover drawn in the picture hides the rest.
+        edited.ReplacePicture("frame.png", "drawn.png", [new(30, 15, 15, 10)]);
+        Require(Cover("drawn.png") == PictureCover.Complete && edited.Taken("drawn.png") is { Marked: true, Covers.Count: 1 }, "A cover drawn in the picture does not count");
+        edited.ReplacePicture("drawn.png", "erased.png", []); Require(Cover("erased.png") == PictureCover.Missing, "An erased cover still counts");
+        edited.Undo(); Require(Cover("erased.png") == PictureCover.Complete, "Undo of the cover keeps the warning");
+        edited.Edit(p => p.Redactions.Add(new(1.01, 1.5, 0, 0, 90, 90))); Require(Cover("erased.png") == PictureCover.Complete, "A cover at another time is reported");
+        edited.Edit(p => p.Redactions.Clear()); Require(Cover("recorded.png") == PictureCover.Complete && Cover("old.png") == PictureCover.Complete, "A video without covers gives a warning");
+        // The recorder clock differs a little from the finished file.
+        edited.Edit(p => p.Redactions.Add(new(1.2, 2, 0, 0, 20, 20))); Require(Cover("recorded.png") == PictureCover.Missing, "The recorder clock is trusted to the millisecond");
+        return Task.CompletedTask;
+    }
+
+    private static async Task VerifyPictureFacts()
+    {
+        var overlay = Path.Combine(root, "overlay.png"); var edited = new EditedProject(Model());
+        edited.Edit(p => p.Redactions.Add(new(0, 2, 10, 10, 20, 20)));
+        edited.AddPicture(TakenPicture.FromVideo(edited.Current, 1, overlay) with { Marked = true, Drawn = [new(1, 2, 3, 4)] });
+        var path = Path.Combine(root, "facts.screenprompt"); await edited.SaveAsync(path);
+        var opened = new EditedProject(await ProjectStore.OpenAsync(path, Path.Combine(root, "facts")));
+        var picture = opened.Current.SelectedImagePaths.Single(); var taken = opened.Taken(picture);
+        Require(taken is { Origin: PictureOrigin.Frame, SourceSeconds: 1, Marked: true } && taken.Covers.SequenceEqual([new(10, 10, 20, 20)]) && taken.Drawn.SequenceEqual([new(1, 2, 3, 4)]), "How the picture was taken is lost in the project file");
+        Require(opened.CoverOf(picture) == PictureCover.Complete, "The opened picture is reported");
+        opened.Edit(p => p.Redactions.Add(new(0, 2, 50, 50, 10, 10))); Require(opened.CoverOf(picture) == PictureCover.Missing, "A cover added after opening is not reported");
+        var older = Path.Combine(root, "facts-older.screenprompt"); await RewriteManifest(path, older, node => ((System.Text.Json.Nodes.JsonObject)node["Project"]!).Remove("TakenPictures"));
+        var old = new EditedProject(await ProjectStore.OpenAsync(older, Path.Combine(root, "facts"))); Require(old.CoverOf(old.Current.SelectedImagePaths.Single()) == PictureCover.Unknown, "An older project claims to know its pictures");
+        foreach (var broken in new Action<VideoProject>[] { p => p.TakenPictures.Add(p.TakenPictures[0]), p => p.TakenPictures[0] = p.TakenPictures[0] with { Path = "other.png" },
+            p => p.TakenPictures[0] = p.TakenPictures[0] with { SourceSeconds = double.NaN }, p => p.TakenPictures[0] = p.TakenPictures[0] with { Covers = [new(0, 0, 0, 1)] }, p => p.TakenPictures = null! })
+        { var bad = edited.Current.Snapshot(); broken(bad); Throws<ArgumentException>(() => Timeline.Validate(bad)); }
     }
 
     private static async Task VerifyUnsavedWork()
