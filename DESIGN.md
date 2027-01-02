@@ -441,7 +441,7 @@ Versalernas mitt ligger i radens mitt. Webben flyttar raden med `ascent-override
 Nästa handling är gul och har en fast plats.
 
 - **Webben:** foten ligger fast i fönstrets nederkant med beskedet till vänster och primärknappen längst till höger, 56 px hög. Den heter `Starta inspelning` eller `Stoppa` på Spela in, `Vidare till prompten` på Granska, `Kopiera prompt` på Lämna över och `Behåll bilden` i bildeditorn.
-- **Windows, granskning:** foten har beskedet till vänster och primärknappen till höger: `Transkript och prompt…` i videogranskningen, `Kopiera prompt och bilder` i promptgranskningen och `Kopiera bild` i bildeditorn. Bildeditorns fot är 60 px hög, med `Spara…` och `Kopiera som fil` utan kant. Den visar bildens mått i dämpad färg och kortkommandona i verktygstipsen.
+- **Windows, granskning:** foten har beskedet till vänster och primärknappen till höger: `Transkript och prompt…` i videogranskningen, `Kopiera prompt och bilder` i promptgranskningen och `Kopiera bild` i bildeditorn. Bildeditorns fot är 60 px hög, med `Spara…` och `Kopiera som fil` utan kant. Den visar bildens mått i dämpad färg, för en bildruta ur videon även `Sparas när du stänger.`, och kortkommandona i verktygstipsen.
 - **Windows, hemmet och snabbpanelen:** primärknappen ligger överst, `Ny skärmbild`. Under inspelning är `Stoppa och granska` gul i båda.
 - **Windows, inspelningsraden:** `Stoppa och granska` ligger först i raden, under bandet.
 

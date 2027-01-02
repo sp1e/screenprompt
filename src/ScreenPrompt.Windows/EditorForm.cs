@@ -184,7 +184,7 @@ public sealed class EditorForm : PromptScaledForm
 
     private void UpdateStatus()
     {
-        message.Show(canvas.Erasing ? "Klicka på eller dra över det som ska bort." : $"{document.Source.Width} × {document.Source.Height} px");
+        message.Show(canvas.Erasing ? "Klicka på eller dra över det som ska bort." : $"{document.Source.Width} × {document.Source.Height} px{(ownerSaves && delivered is null ? ". Sparas när du stänger." : "")}");
         UpdateSteps();
         UpdateBand();
     }
@@ -206,8 +206,9 @@ public sealed class EditorForm : PromptScaledForm
     private void MarkDelivered(string word, string text) { savedVersion = Version; delivered = word; message.Show(text, StatusKind.Done); UpdateBand(); }
 
     private void MarkEdited() { Version++; delivered = null; UpdateStatus(); Edited?.Invoke(); }
-    private void Undo() { if (document.Undo()) MarkEdited(); canvas.Invalidate(); }
-    private void Redo() { if (document.Redo()) MarkEdited(); canvas.Invalidate(); }
+    // In the middle of a marking or a drag, the step to take back is the one that is going on.
+    private void Undo() { if (canvas.CancelPending()) return; if (document.Undo()) MarkEdited(); canvas.Invalidate(); }
+    private void Redo() { if (canvas.CancelPending()) return; if (document.Redo()) MarkEdited(); canvas.Invalidate(); }
     private void ShowError(string heading, string? explanation = null)
     {
         if (DiagnosticMode) message.Show(explanation is null ? heading + "." : $"{heading}. {explanation}", StatusKind.Error);
@@ -238,6 +239,8 @@ public sealed class EditorForm : PromptScaledForm
     }
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
+        // The picture that is handed over is the one on the screen, without what a drag was about to erase.
+        if (keyData is (Keys.Control | Keys.C) or (Keys.Control | Keys.S)) canvas.CancelPending();
         if (keyData == (Keys.Control | Keys.C)) { CopyImage(); return true; }
         if (keyData == (Keys.Control | Keys.S)) { SaveImage(); return true; }
         if (keyData == (Keys.Control | Keys.Z)) { Undo(); return true; }

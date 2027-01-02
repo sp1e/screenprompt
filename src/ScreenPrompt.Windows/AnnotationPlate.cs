@@ -12,11 +12,12 @@ internal sealed class AnnotationPlate(AnnotationDocument document) : IDisposable
     private (Size Size, float Scale, PointF Offset, Color Back) view;
 
     /// <summary>The finished surface. It belongs to the plate and is only valid until the next call.</summary>
-    public Bitmap Get(Size size, float scale, PointF offset, Color back)
+    /// <param name="shown">The markings to draw, when some of those in the document are to be left out.</param>
+    public Bitmap Get(Size size, float scale, PointF offset, Color back, IReadOnlyList<Annotation>? shown = null)
     {
         var wanted = (size, scale, offset, back);
         if (picture is null || view != wanted) { Clear(); view = wanted; picture = DrawPicture(); }
-        var markings = document.Markings;
+        var markings = shown ?? document.Markings;
         // Undo takes the last marking away, and then the rest is drawn again from the clean picture.
         if (plate is null || drawn.Count > markings.Count || drawn.Where((marking, i) => !ReferenceEquals(marking, markings[i])).Any())
         {

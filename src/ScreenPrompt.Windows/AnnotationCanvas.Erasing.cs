@@ -3,7 +3,8 @@ using System.ComponentModel;
 namespace ScreenPrompt;
 
 /// <summary>The eraser takes whole markings. A click takes the top one. A drag takes every line on its way as one step to undo,
-/// but no cover: that needs a click of its own, so that what it hides is not shown by mistake.</summary>
+/// but no cover: that needs a click of its own, so that what it hides is not shown by mistake.
+/// The document changes when the button is released, so a drag that is cancelled leaves no trace in it.</summary>
 public sealed partial class AnnotationCanvas
 {
     /// <summary>The marking that a click would take, framed in the picture.</summary>
@@ -11,18 +12,21 @@ public sealed partial class AnnotationCanvas
     /// <summary>Where the button went down, while it is held.</summary>
     private Point? pressed;
     private PointF reached;
-    private bool dragging, erased;
+    private bool dragging;
+    /// <summary>What the drag has taken so far. It is out of sight but still in the document.</summary>
+    private readonly List<Annotation> wiped = [];
+    private IReadOnlyList<Annotation> Shown => wiped.Count == 0 ? document.Markings : [.. document.Markings.Where(marking => !wiped.Contains(marking, ReferenceEqualityComparer.Instance))];
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public bool Erasing { get; set { if (field == value) return; field = value; PointAt(null); Cursor = value ? Cursors.Default : Cursors.Cross; } }
+    public bool Erasing { get; set { if (field == value) return; CancelPending(); field = value; PointAt(null); Cursor = value ? Cursors.Default : Cursors.Cross; } }
 
     /// <summary>How far beside a line the eraser takes it, in pixels of the picture.</summary>
     private float EraserReach => Ui.Scale(this, 7) / Transform().Scale;
-    private IEnumerable<Annotation> Under(PointF at) => AnnotationHit.At(document.Markings, at, EraserReach);
+    private IEnumerable<Annotation> Under(PointF at) => AnnotationHit.At(Shown, at, EraserReach);
 
     private void BeginErasing(Point at)
     {
-        pressed = at; reached = ToPicture(at); dragging = erased = false;
+        pressed = at; reached = ToPicture(at); dragging = false;
         trail.Start();
         Capture = true;
     }
@@ -46,32 +50,25 @@ public sealed partial class AnnotationCanvas
         for (var i = 0; i <= parts; i++)
         {
             var at = new PointF(from.X + (to.X - from.X) * i / parts, from.Y + (to.Y - from.Y) * i / parts);
-            foreach (var marking in Under(at).Where(marking => marking.Tool != AnnotationTool.Cover).ToArray()) Take(marking);
+            foreach (var marking in Under(at).Where(marking => marking.Tool != AnnotationTool.Cover).ToArray()) { wiped.Add(marking); Invalidate(); }
         }
-    }
-
-    private void Take(Annotation marking)
-    {
-        if (!document.Erase(marking, sameStep: erased)) return;
-        erased = true;
-        Changed?.Invoke();
-        Invalidate();
     }
 
     private void EndErasing(Point at)
     {
         Erase(at);
         var clicked = dragging ? null : Under(ToPicture(pressed!.Value)).FirstOrDefault();
-        pressed = null; Capture = false;
-        if (clicked is not null) Take(clicked);
+        Annotation[] taken = clicked is null ? [.. wiped] : [clicked];
+        pressed = null; wiped.Clear(); Capture = false;
+        if (document.Erase(taken)) { Changed?.Invoke(); Invalidate(); }
         PointAt(Erasing ? Under(ToPicture(at)).FirstOrDefault() : null);
     }
 
-    private void CancelErasing()
+    private void DropErasing()
     {
-        pressed = null; Capture = false;
-        if (!erased || !document.Undo()) return;
-        Changed?.Invoke();
+        pressed = null;
+        if (wiped.Count == 0) return;
+        wiped.Clear();
         Invalidate();
     }
 

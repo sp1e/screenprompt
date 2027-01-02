@@ -33,15 +33,19 @@ public sealed class AnnotationDocument(Bitmap source) : IDisposable
         undone.Clear();
     }
 
-    /// <summary>Takes one marking away.</summary>
-    /// <param name="sameStep">The marking goes together with the ones erased just before, as in one drag, and they come back together.</param>
-    public bool Erase(Annotation marking, bool sameStep = false)
+    /// <summary>Takes the markings away as one step, so that they come back together.</summary>
+    public bool Erase(params IEnumerable<Annotation> markings)
     {
-        var index = actions.FindIndex(action => ReferenceEquals(action, marking));
-        if (index < 0) return false;
-        if (!sameStep || !done.TryPeek(out var step) || step.Drawn) done.Push(step = new(false, []));
-        step.Markings.Add((index, actions[index]));
-        actions.RemoveAt(index);
+        var step = new Step(false, []);
+        foreach (var marking in markings)
+        {
+            var index = actions.FindIndex(action => ReferenceEquals(action, marking));
+            if (index < 0) continue;
+            step.Markings.Add((index, actions[index]));
+            actions.RemoveAt(index);
+        }
+        if (step.Markings.Count == 0) return false;
+        done.Push(step);
         undone.Clear();
         return true;
     }

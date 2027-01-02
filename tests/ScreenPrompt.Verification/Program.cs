@@ -67,11 +67,11 @@ internal static partial class Program
             for (var i = 0; i < 4; i++) d.Add(new(AnnotationTool.Pen, [new(i * 10, 5)], Color.Black));
             var all = d.Markings.ToArray();
             Require(d.Erase(all[1]) && !d.Erase(all[1]) && d.Markings.SequenceEqual([all[0], all[2], all[3]]), "Erasing took the wrong marking");
-            Require(d.Erase(all[3], sameStep: true) && d.Erase(all[0], sameStep: true) && d.Count == 1, "A drag did not erase everything");
+            Require(d.Undo() && d.Erase(all[1], all[3], all[0]) && d.Count == 1, "A drag did not erase everything");
             Require(d.Undo() && d.Markings.SequenceEqual(all), "One undo did not bring the whole drag back in its order");
             Require(d.Redo() && d.Markings.SequenceEqual([all[2]]) && d.Erase(all[2]) && d.Count == 0 && d.CanUndo && !d.Redo(), "An empty picture could not be undone");
             Require(d.Undo() && d.Undo() && d.Markings.SequenceEqual(all) && d.Undo() && d.Count == 3, "Undo stopped at the erased markings");
-            Require(d.Erase(d.Markings[0], sameStep: true) && d.Undo() && d.Count == 3, "An erased marking joined the marking that was drawn before it");
+            Require(!d.Erase() && d.RedoCount == 1, "Erasing nothing dropped the steps to redo");
         });
         Run("erase.hits-what-you-see", () =>
         {
@@ -87,6 +87,7 @@ internal static partial class Program
             Require(Hit(Mark(AnnotationTool.Text, (100, 100)), 115, 112) && !Hit(Mark(AnnotationTool.Text, (100, 100)), 400, 112), "A text is hit on its letters");
             var cover = Mark(AnnotationTool.Cover, (90, 90), (310, 210));
             Require(AnnotationHit.At([box, cover], new(102, 102), 6).SequenceEqual([cover]), "A marking under a cover cannot be seen and was hit");
+            Require(!AnnotationHit.At([box, cover], new(88, 150), 20).Any() && AnnotationHit.At([ring, Mark(AnnotationTool.Cover, (90, 90), (200, 210))], new(300, 150), 6).Any(), "A wholly hidden marking was hit beside its cover, or a half hidden one was not");
             Require(AnnotationHit.At([cover, box], new(102, 102), 6).SequenceEqual([box, cover]), "The top marking comes first");
             Require(!Hit(Mark(AnnotationTool.Cover, (50, 50)), 50, 50) && !Hit(Mark(AnnotationTool.Rectangle, (50, 50)), 50, 50), "A marking without size was hit");
         });

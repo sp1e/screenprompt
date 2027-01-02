@@ -225,12 +225,29 @@ internal static class PromptWindowChecks
     {
         var document = (AnnotationDocument)typeof(EditorForm).GetField("document", Hidden)!.GetValue(editor)!;
         var undo = All(editor).OfType<UiButton>().Single(button => button.AccessibleName == "Ångra (Ctrl+Z)");
-        foreach (var marking in document.Markings.ToArray()) document.Erase(marking, sameStep: true);
+        document.Erase(document.Markings.ToArray());
         typeof(EditorForm).GetMethod("MarkEdited", Hidden)!.Invoke(editor, null);
         var empty = Band(editor).StatusOf(WayStop.Review);
         record("Undo is there when the last marking is erased", undo.Enabled && empty == "Inga markeringar");
         Key(editor, Keys.Control | Keys.Z);
         record("Undo brings the erased markings back", Band(editor).StatusOf(WayStop.Review) == "3 markeringar");
+        CheckUndoInDrag(editor, document);
+    }
+
+    // Ctrl+Z in the middle of a drag takes the drag back and nothing else, and the picture is still as copied.
+    private static void CheckUndoInDrag(EditorForm editor, AnnotationDocument document)
+    {
+        var canvas = All(editor).OfType<AnnotationCanvas>().Single(); var all = document.Markings.ToArray();
+        void Mouse(string method, int x) => typeof(AnnotationCanvas).GetMethod(method, Hidden)!.Invoke(canvas, [new MouseEventArgs(MouseButtons.Left, 1, x, canvas.Height / 2, 0)]);
+        void Drag() { Mouse("OnMouseDown", 0); Mouse("OnMouseMove", canvas.Width); }
+        typeof(EditorForm).GetMethod("MarkDelivered", Hidden)!.Invoke(editor, ["Kopierad", "Bilden är kopierad."]);
+        Key(editor, Keys.D7);
+        Drag(); Key(editor, Keys.Control | Keys.Z); Mouse("OnMouseUp", canvas.Width);
+        var kept = document.Markings.SequenceEqual(all) && !editor.HasUnsavedChanges && Band(editor).StatusOf(WayStop.HandOver) == "Kopierad";
+        Drag(); Mouse("OnMouseUp", canvas.Width);
+        var erased = document.Count < all.Length;
+        Key(editor, Keys.Control | Keys.Z); Key(editor, Keys.D1);
+        record("Undo in the middle of a drag takes back only the drag", kept && erased && document.Markings.SequenceEqual(all));
     }
 
     private static void CheckEditorBand()
@@ -244,6 +261,8 @@ internal static class PromptWindowChecks
         using var owned = new EditorForm(new AnnotationDocument(new Bitmap(320, 180)), ownerSaves: true);
         owned.HandOverRequested += (_, _) => handed++;
         PromptProof.Show(owned);
+        var words = All(owned).OfType<PromptFooter>().Single().Status;
+        record("The footer says that the owner saves the picture", words.Text == "320 × 180 px. Sparas när du stänger.");
         Band(owned).Activate((int)WayStop.HandOver);
         record("Hand over goes to the listener instead of the clipboard", handed == 1 && Band(owned).StatusOf(WayStop.HandOver) == "Sparas när du stänger");
         var path = Path.Combine(AppPaths.Root, "editor-check.png");

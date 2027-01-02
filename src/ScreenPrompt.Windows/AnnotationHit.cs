@@ -6,16 +6,23 @@ internal static class AnnotationHit
     // So many that the corners between them stay inside the stroke, also around a whole screen.
     private const int EllipseParts = 128;
 
-    /// <summary>The markings that can be seen at the point, the top one first. A cover ends the list, since it hides what lies under it.</summary>
+    /// <summary>The markings that can be seen at the point, the top one first. A cover ends the list, since it hides what lies under it, and a marking wholly under a cover is never hit.</summary>
     /// <param name="reach">How far beside its stroke a marking is still hit, in pixels of the picture.</param>
     public static IEnumerable<Annotation> At(IReadOnlyList<Annotation> markings, PointF point, float reach)
     {
         for (var i = markings.Count - 1; i >= 0; i--)
         {
-            if (!Touches(markings[i], point, reach)) continue;
+            if (!Touches(markings[i], point, reach) || IsHidden(markings, i)) continue;
             yield return markings[i];
             if (markings[i].Tool == AnnotationTool.Cover) yield break;
         }
+    }
+
+    private static bool IsHidden(IReadOnlyList<Annotation> markings, int index)
+    {
+        var extent = Extent(markings[index]);
+        for (var i = index + 1; i < markings.Count; i++) if (markings[i].Tool == AnnotationTool.Cover && Area(markings[i]).Contains(extent)) return true;
+        return false;
     }
 
     /// <summary>The area that the marking is drawn in.</summary>

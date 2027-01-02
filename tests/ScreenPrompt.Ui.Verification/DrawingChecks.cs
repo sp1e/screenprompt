@@ -127,8 +127,16 @@ internal static partial class Program
         Record("One undo brings back a whole drag", document.Undo() && document.Markings.SequenceEqual(all));
         Mouse("OnMouseDown", 40, 150); Mouse("OnMouseMove", 220, 150); Mouse("OnMouseUp", 220, 150);
         Record("A quick drag does not jump over a line", document.Markings.SequenceEqual([all[3], all[4]]) && document.Undo());
-        Drag(40, 140, 150); var cancelled = canvas.CancelPending(); Mouse("OnMouseUp", 140, 150);
-        Record("Esc during a drag brings the markings back", cancelled && document.Markings.SequenceEqual(all) && !canvas.CancelPending());
+        using (var full = Shot(canvas))
+        {
+            int redo = document.RedoCount, before = changes;
+            Drag(40, 140, 150); using var during = Shot(canvas); var cancelled = canvas.CancelPending(); Mouse("OnMouseUp", 140, 150); Mouse("OnMouseMove", 90, 20, MouseButtons.None); using var after = Shot(canvas);
+            Record("Esc during a drag leaves the picture and the history as they were", !Same(full, during) && Same(full, after) && cancelled && document.Markings.SequenceEqual(all) && redo > 0 && document.RedoCount == redo && changes == before && !canvas.CancelPending());
+            Drag(40, 140, 150); canvas.Capture = false; Mouse("OnMouseUp", 140, 150);
+            Record("A drag that loses the pointer erases nothing", document.Markings.SequenceEqual(all) && changes == before);
+            Drag(40, 140, 150); canvas.Erasing = false; Mouse("OnMouseUp", 140, 150); canvas.Erasing = true;
+            Record("Another tool in the middle of a drag erases nothing", document.Markings.SequenceEqual(all) && changes == before);
+        }
         Mouse("OnMouseDown", 350, 120); Mouse("OnMouseUp", 350, 120);
         Record("A click takes a cover away", document.Markings.SequenceEqual(all[..4]));
         canvas.Erasing = false; Drag(40, 220, 20); Mouse("OnMouseUp", 220, 20);

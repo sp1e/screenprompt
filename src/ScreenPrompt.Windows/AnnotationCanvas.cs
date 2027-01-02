@@ -54,7 +54,7 @@ public sealed partial class AnnotationCanvas(AnnotationDocument document) : Cont
         {
             var copy = e.Graphics.CompositingMode;
             e.Graphics.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
-            e.Graphics.DrawImage(plate.Get(ClientSize, scale, offset, BackColor), e.ClipRectangle, e.ClipRectangle, GraphicsUnit.Pixel);
+            e.Graphics.DrawImage(plate.Get(ClientSize, scale, offset, BackColor, Shown), e.ClipRectangle, e.ClipRectangle, GraphicsUnit.Pixel);
             e.Graphics.CompositingMode = copy;
         }
         if (pending.Current is { } marking)
@@ -114,10 +114,10 @@ public sealed partial class AnnotationCanvas(AnnotationDocument document) : Cont
         Redraw(covered);
     }
 
-    /// <summary>Drops a started marking, or brings back what a started drag has erased. Returns false when neither was going on.</summary>
+    /// <summary>Drops a started marking, or shows again what a started drag would have erased. Returns false when neither was going on.</summary>
     public bool CancelPending()
     {
-        if (pressed is not null) { CancelErasing(); return true; }
+        if (pressed is not null) { Capture = false; DropErasing(); return true; }
         if (!pending.Active) return false;
         Redraw(pending.Cancel());
         Capture = false;
@@ -129,7 +129,7 @@ public sealed partial class AnnotationCanvas(AnnotationDocument document) : Cont
         base.OnMouseCaptureChanged(e);
         // Cancellation from outside must not leave a ghost preview behind.
         if (!Capture && pending.Active) Redraw(pending.Cancel());
-        if (!Capture) pressed = null;
+        if (!Capture) DropErasing();
     }
 
     protected override void Dispose(bool disposing)
