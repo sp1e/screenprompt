@@ -268,6 +268,16 @@ internal static class RecordingWindows
         }
         finally { DeleteObject(nowhere); }
     }
+    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr window, int relation);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, int flags);
+    /// <summary>True when the other window lies above this one on the screen.</summary>
+    public static bool IsBelow(IntPtr window, IntPtr other)
+    {
+        for (var above = GetWindow(window, 3); above != IntPtr.Zero; above = GetWindow(above, 3)) if (above == other) return true;
+        return false;
+    }
+    /// <summary>Puts the window above all others without moving, resizing or activating it.</summary>
+    public static void Raise(IntPtr window) => SetWindowPos(window, new(-1), 0, 0, 0, 0, 0x13);
     public static void SetClickThrough(IntPtr window, bool enabled)
     {
         var style = GetWindowLongPtr(window, -20).ToInt64();

@@ -47,7 +47,7 @@ public sealed class RecordingBarForm : UiFittedForm
         PrepareBand();
         Fill(body, band);
         Palette.Apply(this, AppSettings.Load().Theme);
-        timer.Tick += (_, _) => { ShowTime(elapsed()); if (FollowTarget() is not null) StopRequested?.Invoke(); };
+        timer.Tick += (_, _) => { ShowTime(elapsed()); StayAboveInk(); if (FollowTarget() is not null) StopRequested?.Invoke(); };
         ShowTime(elapsed());
         timer.Start();
         FormClosing += (_, e) => { if (!finalizing) { e.Cancel = true; StopRequested?.Invoke(); } };
@@ -105,6 +105,11 @@ public sealed class RecordingBarForm : UiFittedForm
         if (!finalizing) band.SetStatus(WayStop.Record, $"{TimeSpan.FromSeconds(seconds):mm\\:ss} av 05:00");
     }
 
+    /// <summary>Keeps the buttons reachable. Closing the text dialog activates the ink, and Windows then puts it above the bar.</summary>
+    public void StayAboveInk()
+    {
+        if (IsHandleCreated && ink.IsHandleCreated && RecordingWindows.IsBelow(Handle, ink.Handle)) RecordingWindows.Raise(Handle);
+    }
     /// <summary>Moves the ink with the recorded window. Returns why the recording cannot go on, or null.</summary>
     public string? FollowTarget()
     {
